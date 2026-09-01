@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { Dialog } from "@/components/dialog";
+import { EvidenceValue } from "@/components/evidence-value";
+import { HonestProgress } from "@/components/honest-progress";
 import { CollectionContextPanel } from "@/components/provider-context";
+import { QueryStateNotice } from "@/components/query-state-notice";
 import { apiFetch } from "@/lib/api";
 import { useDashboardWorkspace } from "@/lib/dashboard-workspace";
 import { collectionContextProvider, type CollectionContext } from "@/lib/provider-context";
+import { LatestQueryStatus, useLatestQuery } from "@/lib/use-latest-query";
 
 type RunProgress = {
   line_offset?: number;
@@ -76,6 +80,14 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
+function runListRequestKey(projectId: string, pageCursor: string | null, search: string, status: string): string {
+  const query = new URLSearchParams({ limit: "50" });
+  if (pageCursor) query.set("cursor", pageCursor);
+  if (search) query.set("q", search);
+  if (status !== "all") query.set("status", status);
+  return `${projectId}?${query.toString()}`;
+}
+
 function describeRunCardStatus(run: Run) {
   const lineOffset = parseLineOffset(run.ingest_progress);
   const lastError = typeof run.ingest_progress?.last_error === "string" ? run.ingest_progress.last_error : null;
@@ -91,8 +103,7 @@ function describeRunCardStatus(run: Run) {
         detail: `${lastError || "The previous worker attempt did not complete."} ${retryAtLabel ? `Next retry: ${retryAtLabel}.` : "The recovery worker will retry when due."}`,
         tone: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200",
         progressTone: "bg-amber-500",
-        progressWidth: "44%",
-        pulse: true,
+        progressState: "active" as const,
       };
     }
     return {
@@ -100,8 +111,7 @@ function describeRunCardStatus(run: Run) {
       detail: "The file is stored and queued. No worker checkpoint has been recorded yet.",
       tone: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200",
       progressTone: "bg-amber-500",
-      progressWidth: "32%",
-      pulse: true,
+      progressState: "active" as const,
     };
   }
 
@@ -114,8 +124,7 @@ function describeRunCardStatus(run: Run) {
           : "Worker started, but no checkpoint line has been written yet.",
       tone: "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-900/40 dark:bg-sky-900/20 dark:text-sky-200",
       progressTone: "bg-sky-500",
-      progressWidth: "72%",
-      pulse: true,
+      progressState: "active" as const,
     };
   }
 
@@ -125,15 +134,14 @@ function describeRunCardStatus(run: Run) {
       detail: lastError || "The worker reported a failure before the run completed.",
       tone: "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-900/40 dark:bg-rose-900/20 dark:text-rose-200",
       progressTone: "bg-rose-500",
-      progressWidth: "100%",
-      pulse: false,
+      progressState: "failed" as const,
     };
   }
 
   return null;
 }
 
-function StatTile({ label, value, detail }: { label: string; value: string; detail: string }) {
+function StatTile({ label, value, detail }: { label: string; value: ReactNode; detail: ReactNode }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-950">
       <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">{label}</p>
@@ -168,23 +176,36 @@ export function ProjectsPage() {
   const [cursor, setCursor] = useState<string | null>(() => readRunFilter("cursor") || null);
   const [cursorHistory, setCursorHistory] = useState<Array<string | null>>(() => readRunFilter("cursor") ? [null] : []);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const runsRequestSequenceRef = useRef(0);
+  const currentRunsRequestKey = selectedProject
+    ? runListRequestKey(selectedProject, cursor, debouncedRunSearch, statusFilter)
+    : null;
+  const currentRunsRequestKeyRef = useRef<string | null>(currentRunsRequestKey);
+  currentRunsRequestKeyRef.current = currentRunsRequestKey;
 
-  const [projectStats, setProjectStats] = useState<ProjectStats | null>(null);
-  const [latestProjectRun, setLatestProjectRun] = useState<Run | null>(null);
-  const [latestRunProjectId, setLatestRunProjectId] = useState<string | null>(null);
-  const [topExtensions, setTopExtensions] = useState<ExtensionStat[]>([]);
-  const [insightsProjectId, setInsightsProjectId] = useState<string | null>(null);
-  const [loadingStats, setLoadingStats] = useState(false);
+  const statsQuery = useLatestQuery<{ projectId: string; value: ProjectStats | null } | null>(null);
+  const extensionsQuery = useLatestQuery<{ projectId: string; value: ExtensionStat[] } | null>(null);
+  const latestRunQuery = useLatestQuery<{ projectId: string; value: Run | null } | null>(null);
   const [runToDelete, setRunToDelete] = useState<Run | null>(null);
+  const [deletingRunId, setDeletingRunId] = useState<string | null>(null);
+  const deletingRunRef = useRef<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [refreshWarning, setRefreshWarning] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [roleProjectId, setRoleProjectId] = useState<string | null>(null);
+  const pageMountedRef = useRef(true);
   const selectedProjectRef = useRef(selectedProject);
   selectedProjectRef.current = selectedProject;
   const previousProjectRef = useRef(routeProjectId || selectedProject);
+
+  useEffect(() => {
+    pageMountedRef.current = true;
+    return () => {
+      pageMountedRef.current = false;
+    };
+  }, []);
 
   async function loadRuns(projectId: string, pageCursor: string | null, signal?: AbortSignal) {
     if (signal?.aborted || selectedProjectRef.current !== projectId) return;
@@ -192,8 +213,16 @@ export function ProjectsPage() {
     if (pageCursor) query.set("cursor", pageCursor);
     if (debouncedRunSearch) query.set("q", debouncedRunSearch);
     if (statusFilter !== "all") query.set("status", statusFilter);
+    const requestKey = `${projectId}?${query.toString()}`;
+    if (currentRunsRequestKeyRef.current !== requestKey) return;
+    const requestSequence = ++runsRequestSequenceRef.current;
     const data = await apiFetch(`/projects/${projectId}/runs?${query.toString()}`, { signal });
-    if (signal?.aborted || selectedProjectRef.current !== projectId) return;
+    if (
+      signal?.aborted ||
+      selectedProjectRef.current !== projectId ||
+      currentRunsRequestKeyRef.current !== requestKey ||
+      runsRequestSequenceRef.current !== requestSequence
+    ) return;
     setRuns((data?.items || []) as Run[]);
     setNextCursor((data?.next_cursor as string | null) || null);
     setRunsProjectId(projectId);
@@ -201,45 +230,31 @@ export function ProjectsPage() {
 
   async function loadProjectInsights(projectId: string, signal?: AbortSignal) {
     if (signal?.aborted || selectedProjectRef.current !== projectId) return;
-    setLoadingStats(true);
-    try {
-      const [statsData, extData, latestRunData] = await Promise.all([
-        apiFetch(`/projects/${projectId}/inventory/stats`, { signal }),
-        apiFetch(`/projects/${projectId}/inventory/extensions?limit=8`, { signal }),
-        apiFetch(`/projects/${projectId}/runs?limit=1`, { signal }),
-      ]);
-      if (signal?.aborted || selectedProjectRef.current !== projectId) return;
-      setProjectStats((statsData || null) as ProjectStats | null);
-      setTopExtensions(((extData?.items as ExtensionStat[]) || []).filter((entry) => !!entry.ext));
-      setLatestProjectRun(((latestRunData?.items as Run[]) || [])[0] || null);
-      setLatestRunProjectId(projectId);
-      setInsightsProjectId(projectId);
-    } finally {
-      if (!signal?.aborted && selectedProjectRef.current === projectId) setLoadingStats(false);
-    }
+    await Promise.all([
+      statsQuery.run(async (querySignal) => {
+        const statsData = await apiFetch(`/projects/${projectId}/inventory/stats`, { signal: querySignal });
+        if (!statsData || typeof statsData !== "object") throw new Error("Inventory metrics returned an invalid response.");
+        return { projectId, value: statsData as ProjectStats };
+      }, "Inventory metrics could not be loaded."),
+      extensionsQuery.run(async (querySignal) => {
+        const extensionData = await apiFetch(`/projects/${projectId}/inventory/extensions?limit=8`, { signal: querySignal });
+        if (!extensionData || !Array.isArray(extensionData.items)) throw new Error("File-type evidence returned an invalid response.");
+        return {
+          projectId,
+          value: (((extensionData?.items as ExtensionStat[]) || []) as ExtensionStat[]).filter((entry) => !!entry.ext),
+        };
+      }, "The file-type breakdown could not be loaded."),
+      latestRunQuery.run(async (querySignal) => {
+        const latestRunData = await apiFetch(`/projects/${projectId}/runs?limit=1`, { signal: querySignal });
+        if (!latestRunData || !Array.isArray(latestRunData.items)) throw new Error("Latest run evidence returned an invalid response.");
+        return { projectId, value: ((latestRunData?.items as Run[]) || [])[0] || null };
+      }, "Latest run evidence could not be loaded."),
+    ]);
   }
 
   async function refreshProjectSnapshot(projectId: string, pageCursor: string | null, signal?: AbortSignal) {
     if (signal?.aborted || selectedProjectRef.current !== projectId) return;
-    const query = new URLSearchParams({ limit: "50" });
-    if (pageCursor) query.set("cursor", pageCursor);
-    if (debouncedRunSearch) query.set("q", debouncedRunSearch);
-    if (statusFilter !== "all") query.set("status", statusFilter);
-    const [runsData, statsData, extData, latestRunData] = await Promise.all([
-      apiFetch(`/projects/${projectId}/runs?${query.toString()}`, { signal }),
-      apiFetch(`/projects/${projectId}/inventory/stats`, { signal }),
-      apiFetch(`/projects/${projectId}/inventory/extensions?limit=8`, { signal }),
-      apiFetch(`/projects/${projectId}/runs?limit=1`, { signal }),
-    ]);
-    if (signal?.aborted || selectedProjectRef.current !== projectId) return;
-    setRuns((runsData?.items || []) as Run[]);
-    setNextCursor((runsData?.next_cursor as string | null) || null);
-    setRunsProjectId(projectId);
-    setProjectStats((statsData || null) as ProjectStats | null);
-    setTopExtensions(((extData?.items as ExtensionStat[]) || []).filter((entry) => !!entry.ext));
-    setLatestProjectRun(((latestRunData?.items as Run[]) || [])[0] || null);
-    setLatestRunProjectId(projectId);
-    setInsightsProjectId(projectId);
+    await Promise.all([loadRuns(projectId, pageCursor, signal), loadProjectInsights(projectId, signal)]);
   }
 
   useEffect(() => {
@@ -267,11 +282,10 @@ export function ProjectsPage() {
     setRuns([]);
     setRunsProjectId(null);
     setNextCursor(null);
-    setProjectStats(null);
-    setLatestProjectRun(null);
-    setLatestRunProjectId(null);
-    setTopExtensions([]);
-    setInsightsProjectId(null);
+    runsRequestSequenceRef.current += 1;
+    statsQuery.reset(null);
+    extensionsQuery.reset(null);
+    latestRunQuery.reset(null);
     setProjectRole(null);
     setRoleProjectId(null);
     setRunToDelete(null);
@@ -295,11 +309,7 @@ export function ProjectsPage() {
       .finally(() => {
         if (!controller.signal.aborted && selectedProjectRef.current === selectedProject) setRunsLoading(false);
       });
-    loadProjectInsights(selectedProject, controller.signal).catch((err) => {
-      if (!controller.signal.aborted && selectedProjectRef.current === selectedProject && !isAbortError(err)) {
-        setError(err.message);
-      }
-    });
+    void loadProjectInsights(selectedProject, controller.signal);
     return () => controller.abort();
   }, [selectedProject, cursor, reloadNonce, debouncedRunSearch, statusFilter]);
 
@@ -328,8 +338,8 @@ export function ProjectsPage() {
   }, [selectedProject, reloadNonce]);
 
   const scopedRuns = runsProjectId === selectedProject ? runs : [];
-  const scopedProjectStats = insightsProjectId === selectedProject ? projectStats : null;
-  const scopedTopExtensions = insightsProjectId === selectedProject ? topExtensions : [];
+  const scopedProjectStats = statsQuery.data?.projectId === selectedProject ? statsQuery.data.value : null;
+  const scopedTopExtensions = extensionsQuery.data?.projectId === selectedProject ? extensionsQuery.data.value : [];
   const scopedProjectRole = roleProjectId === selectedProject ? projectRole : null;
   const shouldPoll = scopedRuns.some((run) => run.status === "UPLOADED" || run.status === "INGESTING");
 
@@ -369,9 +379,26 @@ export function ProjectsPage() {
   }, [cursor, debouncedRunSearch, selectedProject, shouldPoll, statusFilter]);
 
   const visibleRuns = scopedRuns;
-  const latestRun = latestRunProjectId === selectedProject ? latestProjectRun : null;
-  const activeRunCount = scopedProjectStats?.runs_ingesting || 0;
+  const latestRun = latestRunQuery.data?.projectId === selectedProject ? latestRunQuery.data.value : null;
+  const activeRunCount = scopedProjectStats?.runs_ingesting ?? null;
   const runsBusy = runsLoading || runSearch.trim() !== debouncedRunSearch;
+
+  function scopedInsightStatus(dataProjectId: string | undefined, status: LatestQueryStatus): LatestQueryStatus {
+    if (dataProjectId === selectedProject) return status;
+    if (status === "unavailable") return "unavailable";
+    return status === "idle" ? "idle" : "loading";
+  }
+
+  const statsStatus = scopedInsightStatus(statsQuery.data?.projectId, statsQuery.state.status);
+  const extensionsStatus = scopedInsightStatus(extensionsQuery.data?.projectId, extensionsQuery.state.status);
+  const latestRunStatus = scopedInsightStatus(latestRunQuery.data?.projectId, latestRunQuery.state.status);
+  const latestRunEvidenceConfirmed = latestRunQuery.data?.projectId === selectedProject && !!latestRunQuery.state.lastConfirmedAt;
+  const latestRunIsActive = latestRun?.status === "UPLOADED" || latestRun?.status === "INGESTING";
+  const latestRunSupportsActiveState = latestRunIsActive && (latestRunStatus === "ready" || latestRunStatus === "refreshing");
+  const hasActiveRun = latestRunSupportsActiveState || (activeRunCount !== null && activeRunCount > 0);
+  const hasInsightFailure = [statsStatus, extensionsStatus, latestRunStatus].some(
+    (status) => status === "stale" || status === "unavailable",
+  );
 
   function moveNext() {
     if (!nextCursor) return;
@@ -390,36 +417,83 @@ export function ProjectsPage() {
   }
 
   async function deleteRun() {
-    if (!selectedProject || !runToDelete) return;
+    if (!selectedProject || !runToDelete || deletingRunRef.current) return;
     const targetProjectId = selectedProject;
     const targetRun = runToDelete;
+    deletingRunRef.current = targetRun.id;
+    setDeletingRunId(targetRun.id);
     setError(null);
     setInfo(null);
+    setRefreshWarning(null);
     try {
-      await apiFetch(`/projects/${targetProjectId}/runs/${targetRun.id}`, { method: "DELETE" });
-      if (selectedProjectRef.current !== targetProjectId) return;
+      try {
+        await apiFetch(`/projects/${targetProjectId}/runs/${targetRun.id}`, { method: "DELETE" });
+      } catch (err) {
+        if (pageMountedRef.current && selectedProjectRef.current === targetProjectId) {
+          const detail = err instanceof Error ? err.message : "The delete request failed.";
+          setError(`Run ${targetRun.id} could not be deleted. ${detail}`);
+        }
+        return;
+      }
+      if (!pageMountedRef.current || selectedProjectRef.current !== targetProjectId) return;
       setInfo(`Run ${targetRun.id} deleted.`);
       setRunToDelete(null);
-      await loadRuns(targetProjectId, cursor);
-      if (selectedProjectRef.current !== targetProjectId) return;
-      await loadProjectInsights(targetProjectId);
-    } catch (err) {
-      if (selectedProjectRef.current === targetProjectId) {
-        setError(err instanceof Error ? err.message : "Run deletion failed");
+      setRuns((current) => current.filter((run) => run.id !== targetRun.id));
+      setNextCursor(null);
+      if (latestRunQuery.data?.projectId === targetProjectId && latestRunQuery.data.value?.id === targetRun.id) {
+        latestRunQuery.reset(null);
+      }
+
+      const refreshResults = await Promise.allSettled([
+        loadRuns(targetProjectId, cursor),
+        loadProjectInsights(targetProjectId),
+      ]);
+      if (!pageMountedRef.current || selectedProjectRef.current !== targetProjectId) return;
+      const refreshFailures = refreshResults.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+      if (refreshFailures.length > 0) {
+        const detail = refreshFailures
+          .map((result) => (result.reason instanceof Error ? result.reason.message : "Retry project data when the API is available."))
+          .join(" ");
+        setRefreshWarning(`Run ${targetRun.id} was deleted, but project data could not be refreshed. ${detail}`);
+      }
+    } finally {
+      if (deletingRunRef.current === targetRun.id) {
+        deletingRunRef.current = null;
+        if (pageMountedRef.current) setDeletingRunId(null);
       }
     }
   }
 
   const canImport = scopedProjectRole === "operator" || scopedProjectRole === "admin";
   const canDeleteRuns = scopedProjectRole === "admin";
-  const latestRunAtText = scopedProjectStats?.latest_run_at ? new Date(scopedProjectStats.latest_run_at).toLocaleString() : "No completed runs yet";
+  const latestRunAtText = scopedProjectStats?.latest_run_at
+    ? new Date(scopedProjectStats.latest_run_at).toLocaleString()
+    : scopedProjectStats
+      ? "No completed runs yet"
+      : latestRun?.created_at
+        ? new Date(latestRun.created_at).toLocaleString()
+        : statsStatus === "idle" || statsStatus === "loading" || statsStatus === "refreshing"
+          ? "Loading…"
+          : "Unavailable";
   const visibleError = error || projectLoadError;
   const roleLabel = scopedProjectRole ? scopedProjectRole.toUpperCase() : "ROLE UNKNOWN";
-
-  function formatCount(value: number | null | undefined): string {
-    if (value === null || value === undefined) return loadingStats ? "..." : "0";
-    return value.toLocaleString();
-  }
+  const activeRunLabel =
+    latestRunSupportsActiveState && activeRunCount === 0
+      ? "At least one active ingest · metrics updating"
+      : activeRunCount !== null
+        ? `${activeRunCount.toLocaleString()} active ingest${activeRunCount === 1 ? "" : "s"}`
+        : latestRunSupportsActiveState
+          ? "At least one active ingest · total unavailable"
+          : statsStatus === "idle" || statsStatus === "loading" || statsStatus === "refreshing"
+            ? "Loading active ingests…"
+            : "Active ingests unavailable";
+  const latestActivityLabel = latestRun
+    ? latestRun.name
+    : latestRunEvidenceConfirmed
+      ? "No runs yet"
+      : latestRunStatus === "unavailable" || latestRunStatus === "stale"
+        ? "Latest run unavailable"
+        : "Loading latest run…";
 
   function formatFileSize(value: number | null): string {
     if (!value) return "No artifact";
@@ -441,7 +515,7 @@ export function ProjectsPage() {
                     {roleLabel}
                   </span>
                   <span className="rounded-full border border-slate-300 bg-white/70 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] dark:border-slate-700 dark:bg-slate-950/40">
-                    {activeRunCount.toLocaleString()} active ingest{activeRunCount === 1 ? "" : "s"}
+                    {activeRunLabel}
                   </span>
                   <span className="rounded-full border border-slate-300 bg-white/70 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] dark:border-slate-700 dark:bg-slate-950/40">
                     {projectCount.toLocaleString()} project{projectCount === 1 ? "" : "s"}
@@ -493,7 +567,15 @@ export function ProjectsPage() {
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Next action</p>
             <h2 className="mt-2 text-xl font-semibold">
-              {!selectedProject ? "Create or select a project" : activeRunCount > 0 ? "Monitor the active ingest" : latestRun ? "Review the latest run" : "Import the first scan"}
+              {!selectedProject
+                ? "Create or select a project"
+                : hasActiveRun
+                  ? "Monitor the active ingest"
+                  : latestRun
+                    ? "Review the latest run"
+                    : latestRunEvidenceConfirmed
+                      ? "Import the first scan"
+                      : "Confirm the latest project state"}
             </h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
               {!selectedProject
@@ -502,20 +584,22 @@ export function ProjectsPage() {
                   : projectsReady
                     ? "Ask a sysadmin to create a project before review can begin."
                     : "Loading available workspaces."
-                : activeRunCount > 0
+                : hasActiveRun
                   ? `Latest activity ${latestRunAtText}. Keep the run queue visible and follow progress as artifacts ingest.`
                   : latestRun
-                    ? `Latest completed activity ${latestRunAtText}. Open the run diff or move straight into inventory review.`
-                    : canImport
+                    ? `Latest recorded run ${latestRunAtText}. Open the run diff or move straight into inventory review.`
+                    : latestRunEvidenceConfirmed && canImport
                       ? "No runs have been ingested yet. Create one now and land directly in the run explorer when upload completes."
-                      : "No runs have been ingested yet. An operator or admin needs to upload the first artifact."}
+                      : latestRunEvidenceConfirmed
+                        ? "No runs have been ingested yet. An operator or admin needs to upload the first artifact."
+                        : "Latest run evidence is not confirmed yet. Retry project data before concluding that the project has no runs."}
             </p>
 
             <div className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Latest Activity</p>
-                  <p className="mt-1 text-sm font-semibold">{latestRun ? latestRun.name : "No runs yet"}</p>
+                  <p className="mt-1 text-sm font-semibold">{latestActivityLabel}</p>
                 </div>
                 {latestRun ? (
                   <span className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] ${RUN_STATUS_COLORS[latestRun.status] || "bg-slate-200 text-slate-900"}`}>
@@ -587,28 +671,51 @@ export function ProjectsPage() {
         </div>
       ) : null}
 
+      {selectedProject && hasInsightFailure ? (
+        <div className="workspace-section space-y-2">
+          <QueryStateNotice
+            label="overview inventory metrics"
+            state={{ ...statsQuery.state, status: statsStatus }}
+            onRetry={() => setReloadNonce((current) => current + 1)}
+            showRefreshing={false}
+          />
+          <QueryStateNotice
+            label="overview file-type evidence"
+            state={{ ...extensionsQuery.state, status: extensionsStatus }}
+            onRetry={() => setReloadNonce((current) => current + 1)}
+            showRefreshing={false}
+          />
+          <QueryStateNotice
+            label="latest run evidence"
+            state={{ ...latestRunQuery.state, status: latestRunStatus }}
+            onRetry={() => setReloadNonce((current) => current + 1)}
+            showRefreshing={false}
+          />
+        </div>
+      ) : null}
+
       {selectedProject ? (
         <div className="workspace-section space-y-6">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatTile
               label="Runs"
-              value={formatCount(scopedProjectStats?.runs_total)}
-              detail={`Scope: ${formatCount(scopedProjectStats?.scope_runs)} • Complete: ${formatCount(scopedProjectStats?.runs_complete)}`}
+              value={<EvidenceValue status={statsStatus} value={scopedProjectStats?.runs_total} />}
+              detail={<>Scope: <EvidenceValue status={statsStatus} value={scopedProjectStats?.scope_runs} /> • Complete: <EvidenceValue status={statsStatus} value={scopedProjectStats?.runs_complete} /></>}
             />
             <StatTile
               label="Sites & endpoints"
-              value={formatCount(scopedProjectStats?.endpoints)}
-              detail={`Distinct hostnames: ${formatCount(scopedProjectStats?.unique_hosts)} • Ingesting: ${formatCount(scopedProjectStats?.runs_ingesting)}`}
+              value={<EvidenceValue status={statsStatus} value={scopedProjectStats?.endpoints} />}
+              detail={<>Distinct hostnames: <EvidenceValue status={statsStatus} value={scopedProjectStats?.unique_hosts} /> • Ingesting: <EvidenceValue status={statsStatus} value={scopedProjectStats?.runs_ingesting} /></>}
             />
             <StatTile
               label="Resources"
-              value={formatCount(scopedProjectStats?.shares)}
-              detail={`Files: ${formatCount(scopedProjectStats?.files)} • Directories: ${formatCount(scopedProjectStats?.directories)}`}
+              value={<EvidenceValue status={statsStatus} value={scopedProjectStats?.shares} />}
+              detail={<>Files: <EvidenceValue status={statsStatus} value={scopedProjectStats?.files} /> • Directories: <EvidenceValue status={statsStatus} value={scopedProjectStats?.directories} /></>}
             />
             <StatTile
               label="Paths"
-              value={formatCount(scopedProjectStats?.items)}
-              detail={`File types: ${formatCount(scopedProjectStats?.file_types)} • Latest run: ${latestRunAtText}`}
+              value={<EvidenceValue status={statsStatus} value={scopedProjectStats?.items} />}
+              detail={<>File types: <EvidenceValue status={statsStatus} value={scopedProjectStats?.file_types} /> • Latest run: {latestRunAtText}</>}
             />
           </div>
 
@@ -704,7 +811,13 @@ export function ProjectsPage() {
                     ))}
                   </div>
                 </div>
-              ) : null}
+              ) : extensionsQuery.data?.projectId === selectedProject && extensionsQuery.state.lastConfirmedAt ? (
+                <p className="mt-5 text-xs text-slate-500 dark:text-slate-400">No file types were present in the last confirmed inventory scope.</p>
+              ) : extensionsStatus === "unavailable" || extensionsStatus === "stale" ? (
+                <p className="mt-5 text-xs text-amber-700 dark:text-amber-300">File-type evidence is unavailable. Other confirmed dashboard data remain usable.</p>
+              ) : (
+                <p className="mt-5 text-xs text-slate-500 dark:text-slate-400">Loading file-type evidence…</p>
+              )}
             </aside>
 
             <div className="space-y-3">
@@ -749,7 +862,9 @@ export function ProjectsPage() {
                           {canDeleteRuns ? (
                             <button
                               className="rounded-2xl border border-rose-300 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-rose-700 transition hover:bg-rose-50 dark:border-rose-700 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                              disabled={deletingRunId !== null}
                               onClick={() => setRunToDelete(run)}
+                              type="button"
                             >
                               Delete
                             </button>
@@ -771,10 +886,11 @@ export function ProjectsPage() {
                             ) : null}
                           </div>
                           <p className="mt-2 text-sm opacity-90">{runStatusNote.detail}</p>
-                          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/50 dark:bg-slate-950/40">
-                            <div
-                              className={`h-full rounded-full ${runStatusNote.progressTone} ${runStatusNote.pulse ? "animate-pulse" : ""}`}
-                              style={{ width: runStatusNote.progressWidth }}
+                          <div className="mt-3">
+                            <HonestProgress
+                              label={`Pipeline status for ${run.name}`}
+                              state={runStatusNote.progressState}
+                              toneClassName={runStatusNote.progressTone}
                             />
                           </div>
                         </div>
@@ -848,11 +964,14 @@ export function ProjectsPage() {
             ? `Delete ${runToDelete.name}. This removes the run record and all ingested entities created from its artifact.`
             : undefined
         }
-        onClose={() => setRunToDelete(null)}
+        onClose={() => {
+          if (!deletingRunId) setRunToDelete(null);
+        }}
         footer={
           <>
             <button
               className="rounded-2xl border border-slate-300 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] dark:border-slate-700"
+              disabled={deletingRunId !== null}
               onClick={() => setRunToDelete(null)}
               type="button"
             >
@@ -860,12 +979,13 @@ export function ProjectsPage() {
             </button>
             <button
               className="rounded-2xl bg-rose-600 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-rose-500"
+              disabled={deletingRunId !== null}
               onClick={() => {
                 deleteRun().catch(() => undefined);
               }}
               type="button"
             >
-              Delete run
+              {deletingRunId ? "Deleting…" : "Delete run"}
             </button>
           </>
         }

@@ -1,10 +1,12 @@
 import { FormEvent, useEffect, useState } from "react";
 
 import { Dialog } from "@/components/dialog";
+import { QueryStateNotice } from "@/components/query-state-notice";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import { formatAuditActor, formatAuditExportTruncationWarning } from "@/lib/audit";
+import { useLatestQuery } from "@/lib/use-latest-query";
 
 type AuditEventRow = {
   id: number;
@@ -26,6 +28,13 @@ type ProjectOption = {
   name: string;
 };
 
+type AuditPageData = {
+  items: AuditEventRow[];
+  nextCursor: string | null;
+};
+
+const EMPTY_AUDIT_PAGE: AuditPageData = { items: [], nextCursor: null };
+
 function formatTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -33,7 +42,6 @@ function formatTime(value: string): string {
 }
 
 export function SettingsAuditLogsPage() {
-  const [events, setEvents] = useState<AuditEventRow[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<AuditEventRow | null>(null);
 
@@ -41,15 +49,16 @@ export function SettingsAuditLogsPage() {
   const [search, setSearch] = useState("");
   const [projectFilterDraft, setProjectFilterDraft] = useState("all");
   const [projectFilter, setProjectFilter] = useState("all");
-  const [loading, setLoading] = useState(false);
-
   const [cursor, setCursor] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<string | null>>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [exportWarning, setExportWarning] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"csv" | "json" | null>(null);
+  const auditQuery = useLatestQuery<AuditPageData>(EMPTY_AUDIT_PAGE);
+  const events = auditQuery.data.items;
+  const nextCursor = auditQuery.data.nextCursor;
+  const auditBusy = auditQuery.state.status === "loading" || auditQuery.state.status === "refreshing";
 
   async function loadProjects() {
     const data = await apiFetch("/settings/projects");
@@ -57,18 +66,18 @@ export function SettingsAuditLogsPage() {
   }
 
   async function loadAuditLogs() {
-    setLoading(true);
-    try {
+    return auditQuery.run(async (signal) => {
       const query = new URLSearchParams({ limit: "100" });
       if (search.trim()) query.set("q", search.trim());
       if (projectFilter !== "all") query.set("project_id", projectFilter);
       if (cursor) query.set("cursor", cursor);
-      const data = await apiFetch(`/settings/audit?${query.toString()}`);
-      setEvents((data?.items || []) as AuditEventRow[]);
-      setNextCursor((data?.next_cursor as string | null) || null);
-    } finally {
-      setLoading(false);
-    }
+      const data = await apiFetch(`/settings/audit?${query.toString()}`, { signal });
+      if (!data || !Array.isArray(data.items)) throw new Error("Audit events returned an invalid response.");
+      return {
+        items: (data?.items || []) as AuditEventRow[],
+        nextCursor: (data?.next_cursor as string | null) || null,
+      };
+    }, "Failed to load audit logs");
   }
 
   useEffect(() => {
@@ -76,7 +85,8 @@ export function SettingsAuditLogsPage() {
   }, []);
 
   useEffect(() => {
-    loadAuditLogs().catch((err) => setError(err instanceof Error ? err.message : "Failed to load audit logs"));
+    void loadAuditLogs();
+    return auditQuery.cancel;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursor, projectFilter, search]);
 
@@ -225,12 +235,22 @@ export function SettingsAuditLogsPage() {
           </div>
         </div>
 
-        {loading ? (
+        <QueryStateNotice label="audit events" state={auditQuery.state} onRetry={() => void loadAuditLogs()} />
+
+        {auditQuery.state.status === "loading" ? (
           <div className="mt-4">
             <StatePanel title="Loading Audit Events" description="Fetching audit activity." />
           </div>
+        ) : auditQuery.state.status === "unavailable" ? (
+          <div className="mt-4 settings-empty">Audit events are unavailable. Retry the request above.</div>
         ) : events.length === 0 ? (
-          <div className="mt-4 settings-empty">No audit events matched the current filters.</div>
+          <div className="mt-4 settings-empty">
+            {auditQuery.state.status === "stale"
+              ? "The last confirmed result set was empty; the current filters could not be confirmed."
+              : auditQuery.state.status === "refreshing"
+                ? "The last confirmed result set was empty. Refreshing the current filters."
+                : "No audit events matched the current filters."}
+          </div>
         ) : (
           <div className="mt-4 settings-table-wrap">
             <table className="settings-table">
@@ -269,10 +289,10 @@ export function SettingsAuditLogsPage() {
         )}
 
         <div className="mt-4 settings-toolbar">
-          <button className="settings-button" disabled={history.length === 0} onClick={previousPage} type="button">
+          <button className="settings-button" disabled={history.length === 0 || auditBusy} onClick={previousPage} type="button">
             Previous
           </button>
-          <button className="settings-button" disabled={!nextCursor} onClick={nextPage} type="button">
+          <button className="settings-button" disabled={!nextCursor || auditBusy} onClick={nextPage} type="button">
             Next
           </button>
         </div>

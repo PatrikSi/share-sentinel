@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import type { AccessCapabilities } from "@/components/access-capability-cell";
 import { AccessEvidencePanel } from "@/components/access-evidence-panel";
 import { AccessEvidenceSummaryCell } from "@/components/access-evidence-summary";
+import { HonestProgress } from "@/components/honest-progress";
 import { CollectionContextPanel, ExposureBadge, ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
@@ -446,8 +447,7 @@ function describeRunStatus(run: RunInfo | null) {
       headline: "Loading run status",
       detail: "Fetching current queue state, ingest checkpoint, and summary counters.",
       progressTone: "bg-slate-400",
-      progressWidth: "8%",
-      animate: true,
+      progressState: "active" as const,
       metaLabel: "Checkpoint",
       metaValue: "Waiting for run metadata",
       lastError: null as string | null,
@@ -467,8 +467,7 @@ function describeRunStatus(run: RunInfo | null) {
       headline: "Waiting for artifact upload",
       detail: "The run record exists, but no artifact has been attached yet.",
       progressTone: "bg-slate-400",
-      progressWidth: "10%",
-      animate: false,
+      progressState: "idle" as const,
       metaLabel: "Artifact",
       metaValue: "Upload not started",
       lastError,
@@ -481,8 +480,7 @@ function describeRunStatus(run: RunInfo | null) {
         headline: "Ingest retry scheduled",
         detail: `${lastError || "The previous ingest attempt did not complete."} ${retryAtLabel ? `The next attempt is scheduled for ${retryAtLabel}.` : "The worker will retry when the recovery schedule permits."}`,
         progressTone: "bg-amber-500",
-        progressWidth: "44%",
-        animate: true,
+        progressState: "active" as const,
         metaLabel: "Retry",
         metaValue: `Attempt ${attemptCount + 1}${retryAtLabel ? ` · ${retryAtLabel}` : " pending"}`,
         lastError,
@@ -492,8 +490,7 @@ function describeRunStatus(run: RunInfo | null) {
       headline: "Artifact queued for worker pickup",
       detail: "Upload finished. The worker has not started parsing the artifact yet.",
       progressTone: "bg-amber-500",
-      progressWidth: "32%",
-      animate: true,
+      progressState: "active" as const,
       metaLabel: "Checkpoint",
       metaValue: lineOffset > 0 ? `Line ${lineOffset.toLocaleString()}` : "Waiting for first checkpoint",
       lastError,
@@ -508,8 +505,7 @@ function describeRunStatus(run: RunInfo | null) {
           ? `The worker has confirmed progress through line ${lineOffset.toLocaleString()}. Counts below update as records are committed.`
           : "The worker has started, but no progress checkpoint has been written yet.",
       progressTone: "bg-sky-500",
-      progressWidth: "72%",
-      animate: true,
+      progressState: "active" as const,
       metaLabel: "Checkpoint",
       metaValue: lineOffset > 0 ? `Line ${lineOffset.toLocaleString()}` : "Starting parse",
       lastError,
@@ -521,8 +517,7 @@ function describeRunStatus(run: RunInfo | null) {
       headline: "Ingest failed before completion",
       detail: lastError || "The worker reported a failure. Review the collection issues and the last checkpoint below.",
       progressTone: "bg-rose-500",
-      progressWidth: "100%",
-      animate: false,
+      progressState: "failed" as const,
       metaLabel: "Last checkpoint",
       metaValue: lineOffset > 0 ? `Line ${lineOffset.toLocaleString()}` : "No checkpoint recorded",
       lastError,
@@ -534,8 +529,7 @@ function describeRunStatus(run: RunInfo | null) {
       headline: "Ingest completed with collection issues",
       detail: `The ingest finished, but ${issueCount.toLocaleString()} warning or error record${issueCount === 1 ? "" : "s"} ${issueCount === 1 ? "was" : "were"} stored for operator review.`,
       progressTone: "bg-amber-500",
-      progressWidth: "100%",
-      animate: false,
+      progressState: "complete" as const,
       metaLabel: "Checkpoint",
       metaValue: lineOffset > 0 ? `Line ${lineOffset.toLocaleString()}` : "Completed",
       lastError,
@@ -546,8 +540,7 @@ function describeRunStatus(run: RunInfo | null) {
     headline: "Ingest completed cleanly",
     detail: "The worker finished parsing the artifact and no collection issues were recorded.",
     progressTone: "bg-emerald-500",
-    progressWidth: "100%",
-    animate: false,
+    progressState: "complete" as const,
     metaLabel: "Checkpoint",
     metaValue: lineOffset > 0 ? `Line ${lineOffset.toLocaleString()}` : "Completed",
     lastError,
@@ -1475,11 +1468,8 @@ export function RunDetailPage() {
                 </div>
                 <p className="mt-4 text-base font-semibold">{runStatus.headline}</p>
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{runStatus.detail}</p>
-                <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                  <div
-                    className={`h-full rounded-full ${runStatus.progressTone} ${runStatus.animate ? "animate-pulse" : ""}`}
-                    style={{ width: runStatus.progressWidth }}
-                  />
+                <div className="mt-4">
+                  <HonestProgress label="Run ingest status" state={runStatus.progressState} toneClassName={runStatus.progressTone} />
                 </div>
                 <div className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
                   <div className="grid gap-3 sm:grid-cols-2">

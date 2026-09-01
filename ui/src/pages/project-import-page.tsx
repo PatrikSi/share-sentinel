@@ -1,6 +1,7 @@
 import { DragEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { HonestProgress } from "@/components/honest-progress";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch, apiUploadArtifact } from "@/lib/api";
@@ -306,16 +307,11 @@ export function ProjectImportPage() {
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Upload status</p>
             <h2 className="mt-2 text-xl font-semibold">{importing ? "In progress" : "Preflight"}</h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{stageLabel()}</p>
-            <div
-              aria-label="Import progress"
-              aria-valuemax={100}
-              aria-valuemin={0}
-              aria-valuenow={uploadStage === "queueing" ? 100 : uploadStage === "uploading" ? uploadProgressPercent : uploadStage === "creating-run" ? 12 : 0}
-              className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
-              role="progressbar"
-            >
-              <div
-                className={`h-full rounded-full transition-all ${
+            <div className="mt-4">
+              <HonestProgress
+                label="Import progress"
+                state={uploadStage === "idle" ? "idle" : "active"}
+                toneClassName={
                   uploadStage === "uploading"
                     ? "bg-sky-500"
                     : uploadStage === "queueing"
@@ -323,19 +319,8 @@ export function ProjectImportPage() {
                       : uploadStage === "creating-run"
                         ? "bg-amber-500"
                         : "bg-slate-400"
-                }`}
-                style={{
-                  width:
-                    uploadStage === "uploading"
-                      ? `${Math.max(uploadProgressPercent, artifactFile ? 6 : 0)}%`
-                      : uploadStage === "queueing"
-                        ? "100%"
-                        : uploadStage === "creating-run"
-                          ? "12%"
-                          : artifactFile
-                            ? "4%"
-                            : "0%",
-                }}
+                }
+                value={uploadStage === "uploading" && uploadTotalBytes > 0 ? uploadProgressPercent : undefined}
               />
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">

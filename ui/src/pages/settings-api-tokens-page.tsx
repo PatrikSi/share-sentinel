@@ -1,9 +1,11 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { Dialog } from "@/components/dialog";
+import { QueryStateNotice } from "@/components/query-state-notice";
 import { SecretReveal } from "@/components/secret-reveal";
 import { StatePanel } from "@/components/state-panel";
 import { apiFetch } from "@/lib/api";
+import { useLatestQuery } from "@/lib/use-latest-query";
 
 type ApiTokenRow = {
   id: string;
@@ -37,6 +39,20 @@ type PendingTokenAction =
   | { kind: "revoke"; token: ApiTokenRow }
   | null;
 
+type TokenInventoryPage = {
+  items: ApiTokenRow[];
+  nextCursor: string | null;
+  queryKey: string | null;
+};
+
+type OwnerOptionsResult = {
+  items: UserOption[];
+  queryKey: string | null;
+};
+
+const EMPTY_TOKEN_INVENTORY: TokenInventoryPage = { items: [], nextCursor: null, queryKey: null };
+const EMPTY_OWNER_OPTIONS: OwnerOptionsResult = { items: [], queryKey: null };
+
 const ROLES = ["viewer", "operator", "admin"];
 
 function formatTime(value: string | null): string {
@@ -53,6 +69,17 @@ function parseScopesCsv(raw: string): string[] {
     .filter(Boolean);
 }
 
+function tokenInventoryRequest(search: string, projectFilter: string, cursor: string | null): {
+  key: string;
+  query: URLSearchParams;
+} {
+  const query = new URLSearchParams({ limit: "100" });
+  if (search.trim()) query.set("q", search.trim());
+  if (projectFilter !== "all") query.set("project_id", projectFilter);
+  if (cursor) query.set("cursor", cursor);
+  return { key: query.toString(), query };
+}
+
 function tokenStatus(token: ApiTokenRow): { label: string; className: string } {
   if (token.revoked_at) return { label: "Revoked", className: "settings-badge settings-badge-danger" };
   if (!token.expires_at) return { label: "Never expires", className: "settings-badge settings-badge-warning" };
@@ -64,15 +91,11 @@ function tokenStatus(token: ApiTokenRow): { label: string; className: string } {
 }
 
 export function SettingsApiTokensPage() {
-  const [tokens, setTokens] = useState<ApiTokenRow[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [scopeCatalog, setScopeCatalog] = useState<ScopeCatalog | null>(null);
-  const [ownerOptions, setOwnerOptions] = useState<UserOption[]>([]);
   const [ownerQuery, setOwnerQuery] = useState("");
   const [selectedOwnerId, setSelectedOwnerId] = useState("");
-  const [ownerLoading, setOwnerLoading] = useState(false);
 
-  const [loading, setLoading] = useState(false);
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
   const [projectFilterDraft, setProjectFilterDraft] = useState("all");
@@ -80,7 +103,6 @@ export function SettingsApiTokensPage() {
 
   const [cursor, setCursor] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<string | null>>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [createProjectId, setCreateProjectId] = useState("");
@@ -104,6 +126,30 @@ export function SettingsApiTokensPage() {
   const [pendingActionSubmitting, setPendingActionSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const currentInventoryRequest = tokenInventoryRequest(search, projectFilter, cursor);
+  const currentInventoryRequestRef = useRef(currentInventoryRequest);
+  currentInventoryRequestRef.current = currentInventoryRequest;
+  const tokenInventoryQuery = useLatestQuery<TokenInventoryPage>(EMPTY_TOKEN_INVENTORY);
+  const ownerOptionsQuery = useLatestQuery<OwnerOptionsResult>(EMPTY_OWNER_OPTIONS);
+  const tokens = tokenInventoryQuery.data.items;
+  const nextCursor = tokenInventoryQuery.data.nextCursor;
+  const currentOwnerQueryKey = ownerQuery.trim();
+  const ownerOptionsScopeConfirmed =
+    !!ownerOptionsQuery.state.lastConfirmedAt &&
+    ownerOptionsQuery.state.status === "ready" &&
+    ownerOptionsQuery.data.queryKey === currentOwnerQueryKey;
+  const ownerOptions = ownerOptionsScopeConfirmed ? ownerOptionsQuery.data.items : [];
+  const tokenInventoryBusy = tokenInventoryQuery.state.status === "loading" || tokenInventoryQuery.state.status === "refreshing";
+  const ownerLoading = ownerOptionsQuery.state.status === "loading" || ownerOptionsQuery.state.status === "refreshing";
+  const tokenMutationBusy = createSubmitting || editSubmitting || pendingActionSubmitting;
+  const tokenInventoryScopeConfirmed =
+    !!tokenInventoryQuery.state.lastConfirmedAt && tokenInventoryQuery.data.queryKey === currentInventoryRequest.key;
+  const tokenActionsEnabled =
+    tokenInventoryScopeConfirmed && tokenInventoryQuery.state.status === "ready" && !tokenMutationBusy;
+  const tokenPaginationEnabled =
+    tokenInventoryScopeConfirmed && tokenInventoryQuery.state.status === "ready" && !tokenMutationBusy;
+  const selectedOwner = ownerOptions.find((owner) => owner.id === selectedOwnerId) || null;
+  const ownerSelectionConfirmed = ownerOptionsScopeConfirmed && selectedOwner !== null;
 
   const editToken = useMemo(() => tokens.find((token) => token.id === editTokenId) || null, [tokens, editTokenId]);
   const tokenStats = useMemo(() => {
@@ -121,30 +167,30 @@ export function SettingsApiTokensPage() {
   }
 
   async function loadOwnerOptions(queryText: string) {
-    setOwnerLoading(true);
-    try {
+    const queryKey = queryText.trim();
+    return ownerOptionsQuery.run(async (signal) => {
       const query = new URLSearchParams({ limit: "30", is_active: "true", is_approved: "true" });
-      if (queryText.trim()) query.set("search", queryText.trim());
-      const data = await apiFetch(`/users?${query.toString()}`);
-      setOwnerOptions((((data?.items as UserOption[]) || []) as UserOption[]).sort((a, b) => a.email.localeCompare(b.email)));
-    } finally {
-      setOwnerLoading(false);
-    }
+      if (queryKey) query.set("search", queryKey);
+      const data = await apiFetch(`/users?${query.toString()}`, { signal });
+      if (!data || !Array.isArray(data.items)) throw new Error("Owner search returned an invalid response.");
+      return {
+        items: ((((data?.items as UserOption[]) || []) as UserOption[]).sort((a, b) => a.email.localeCompare(b.email))),
+        queryKey,
+      };
+    }, "Failed to search users");
   }
 
   async function loadTokens() {
-    setLoading(true);
-    try {
-      const query = new URLSearchParams({ limit: "100" });
-      if (search.trim()) query.set("q", search.trim());
-      if (projectFilter !== "all") query.set("project_id", projectFilter);
-      if (cursor) query.set("cursor", cursor);
-      const data = await apiFetch(`/settings/api-tokens?${query.toString()}`);
-      setTokens((data?.items || []) as ApiTokenRow[]);
-      setNextCursor((data?.next_cursor as string | null) || null);
-    } finally {
-      setLoading(false);
-    }
+    const request = currentInventoryRequestRef.current;
+    return tokenInventoryQuery.run(async (signal) => {
+      const data = await apiFetch(`/settings/api-tokens?${request.query.toString()}`, { signal });
+      if (!data || !Array.isArray(data.items)) throw new Error("API token inventory returned an invalid response.");
+      return {
+        items: (data?.items || []) as ApiTokenRow[],
+        nextCursor: (data?.next_cursor as string | null) || null,
+        queryKey: request.key,
+      };
+    }, "Failed to load token inventory");
   }
 
   useEffect(() => {
@@ -152,15 +198,20 @@ export function SettingsApiTokensPage() {
   }, []);
 
   useEffect(() => {
-    loadTokens().catch((err) => setError(err instanceof Error ? err.message : "Failed to load token inventory"));
+    void loadTokens();
+    return tokenInventoryQuery.cancel;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursor, projectFilter, search]);
 
   useEffect(() => {
+    ownerOptionsQuery.cancel();
     const timer = window.setTimeout(() => {
-      loadOwnerOptions(ownerQuery).catch((err) => setError(err instanceof Error ? err.message : "Failed to search users"));
+      void loadOwnerOptions(ownerQuery);
     }, 200);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      ownerOptionsQuery.cancel();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerQuery]);
 
@@ -176,14 +227,15 @@ export function SettingsApiTokensPage() {
   async function createToken(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (createSubmitting) return;
-    if (!selectedOwnerId || !createProjectId) {
-      setError("Select both an owner and a project before issuing a token.");
+    if (!ownerSelectionConfirmed || !createProjectId) {
+      setError("Select a confirmed owner and a project before issuing a token.");
       return;
     }
     setError(null);
     setInfo(null);
     setSecretReveal(null);
     setCreateSubmitting(true);
+    tokenInventoryQuery.cancel();
 
     const expiryDays = createExpiryDays.trim() ? Number.parseInt(createExpiryDays.trim(), 10) : Number.NaN;
     const scopes = createUseDefaults ? [] : parseScopesCsv(createScopesCsv);
@@ -203,7 +255,7 @@ export function SettingsApiTokensPage() {
       setSecretReveal({ label: `Token secret for ${data.token_meta.name}`, secret: data.token });
       setInfo("API token issued.");
       setShowCreateForm(false);
-      setTokens((prev) => [data.token_meta, ...prev]);
+      await loadTokens();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create token");
     } finally {
@@ -217,6 +269,7 @@ export function SettingsApiTokensPage() {
     setError(null);
     setInfo(null);
     setEditSubmitting(true);
+    tokenInventoryQuery.cancel();
 
     const expiryDays = editExpiryDays.trim() ? Number.parseInt(editExpiryDays.trim(), 10) : Number.NaN;
     const scopes = editUseDefaults ? [] : parseScopesCsv(editScopesCsv);
@@ -232,8 +285,12 @@ export function SettingsApiTokensPage() {
         }),
       })) as ApiTokenRow;
       setInfo("Token updated.");
-      setTokens((prev) => prev.map((token) => (token.id === data.id ? data : token)));
+      tokenInventoryQuery.setData((previous) => ({
+        ...previous,
+        items: previous.items.map((token) => (token.id === data.id ? data : token)),
+      }));
       setEditTokenId("");
+      await loadTokens();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update token");
     } finally {
@@ -246,21 +303,29 @@ export function SettingsApiTokensPage() {
     setError(null);
     setInfo(null);
     setPendingActionSubmitting(true);
+    tokenInventoryQuery.cancel();
 
     try {
       if (pendingAction.kind === "rotate") {
         const data = (await apiFetch(`/settings/api-tokens/${pendingAction.token.id}/rotate`, { method: "POST" })) as TokenCreateResponse;
         setSecretReveal({ label: `Rotated secret for ${data.token_meta.name}`, secret: data.token });
         setInfo("Token rotated.");
-        setTokens((prev) => prev.map((token) => (token.id === data.token_meta.id ? data.token_meta : token)));
+        tokenInventoryQuery.setData((previous) => ({
+          ...previous,
+          items: previous.items.map((token) => (token.id === data.token_meta.id ? data.token_meta : token)),
+        }));
       } else {
         await apiFetch(`/settings/api-tokens/${pendingAction.token.id}`, { method: "DELETE" });
         setInfo("Token revoked.");
-        setTokens((prev) =>
-          prev.map((token) => (token.id === pendingAction.token.id ? { ...token, revoked_at: new Date().toISOString() } : token)),
-        );
+        tokenInventoryQuery.setData((previous) => ({
+          ...previous,
+          items: previous.items.map((token) =>
+            token.id === pendingAction.token.id ? { ...token, revoked_at: new Date().toISOString() } : token,
+          ),
+        }));
       }
       setPendingAction(null);
+      await loadTokens();
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to ${pendingAction.kind} token`);
     } finally {
@@ -318,7 +383,7 @@ export function SettingsApiTokensPage() {
           >
             {showCreateForm ? "Close Token Form" : "Issue Token"}
           </button>
-          <button className="settings-button" onClick={() => loadTokens().catch(() => undefined)} type="button">
+          <button className="settings-button" disabled={tokenInventoryBusy} onClick={() => void loadTokens()} type="button">
             Refresh
           </button>
         </div>
@@ -344,17 +409,17 @@ export function SettingsApiTokensPage() {
         <div className="settings-grid-3">
           <div className="settings-kpi">
             <span className="settings-kpi-label">Visible tokens</span>
-            <span className="settings-kpi-value">{tokenStats.total}</span>
+            <span className="settings-kpi-value">{tokenInventoryScopeConfirmed ? tokenStats.total : tokenInventoryBusy ? "…" : "Unavailable"}</span>
             <p className="settings-kpi-copy">Current page inventory.</p>
           </div>
           <div className="settings-kpi">
             <span className="settings-kpi-label">Active</span>
-            <span className="settings-kpi-value">{tokenStats.active}</span>
+            <span className="settings-kpi-value">{tokenInventoryScopeConfirmed ? tokenStats.active : tokenInventoryBusy ? "…" : "Unavailable"}</span>
             <p className="settings-kpi-copy">Not revoked on this page.</p>
           </div>
           <div className="settings-kpi">
             <span className="settings-kpi-label">Never expires</span>
-            <span className="settings-kpi-value">{tokenStats.neverExpires}</span>
+            <span className="settings-kpi-value">{tokenInventoryScopeConfirmed ? tokenStats.neverExpires : tokenInventoryBusy ? "…" : "Unavailable"}</span>
             <p className="settings-kpi-copy">Review long-lived credentials closely.</p>
           </div>
         </div>
@@ -378,14 +443,28 @@ export function SettingsApiTokensPage() {
                     className="settings-input"
                     placeholder="Search active approved users"
                     value={ownerQuery}
-                    onChange={(event) => setOwnerQuery(event.target.value)}
+                    onChange={(event) => {
+                      setOwnerQuery(event.target.value);
+                      setSelectedOwnerId("");
+                    }}
                   />
                 </label>
 
                 <label className="settings-field">
                   <span className="settings-label">Owner</span>
-                  <select className="settings-select" value={selectedOwnerId} onChange={(event) => setSelectedOwnerId(event.target.value)}>
-                    <option value="">{ownerLoading ? "Searching users..." : "Select owner"}</option>
+                  <select
+                    className="settings-select"
+                    disabled={!ownerOptionsScopeConfirmed}
+                    value={selectedOwnerId}
+                    onChange={(event) => setSelectedOwnerId(event.target.value)}
+                  >
+                    <option value="">
+                      {ownerLoading
+                        ? "Searching users..."
+                        : ownerOptionsQuery.state.status === "stale" || ownerOptionsQuery.state.status === "unavailable"
+                          ? "Owner results unavailable"
+                          : "Select owner"}
+                    </option>
                     {ownerOptions.map((user) => (
                       <option key={user.id} value={user.id}>
                         {user.email}
@@ -393,6 +472,8 @@ export function SettingsApiTokensPage() {
                     ))}
                   </select>
                 </label>
+
+                <QueryStateNotice label="owner matches" state={ownerOptionsQuery.state} onRetry={() => void loadOwnerOptions(ownerQuery)} />
 
                 <label className="settings-field">
                   <span className="settings-label">Project</span>
@@ -460,7 +541,7 @@ export function SettingsApiTokensPage() {
             </div>
 
             <div className="settings-toolbar">
-              <button className="settings-button-primary" disabled={createSubmitting} type="submit">
+              <button className="settings-button-primary" disabled={createSubmitting || !ownerSelectionConfirmed || !createProjectId} type="submit">
                 {createSubmitting ? "Issuing..." : "Issue Token"}
               </button>
               <button className="settings-button" onClick={() => setShowCreateForm(false)} type="button">
@@ -514,12 +595,28 @@ export function SettingsApiTokensPage() {
           </div>
         </form>
 
-        {loading ? (
+        <QueryStateNotice label="API token inventory" state={tokenInventoryQuery.state} onRetry={() => void loadTokens()} />
+
+        {tokens.length > 0 && !tokenActionsEnabled ? (
+          <p className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
+            Token changes are disabled until the current inventory refresh completes successfully.
+          </p>
+        ) : null}
+
+        {tokenInventoryQuery.state.status === "loading" ? (
           <div className="mt-4">
             <StatePanel title="Loading Tokens" description="Fetching token inventory." />
           </div>
+        ) : tokenInventoryQuery.state.status === "unavailable" ? (
+          <div className="mt-4 settings-empty">The API token inventory is unavailable. Retry the request above.</div>
         ) : tokens.length === 0 ? (
-          <div className="mt-4 settings-empty">No tokens matched the current filters.</div>
+          <div className="mt-4 settings-empty">
+            {tokenInventoryQuery.state.status === "stale"
+              ? "The last confirmed result set was empty; the current filters could not be confirmed."
+              : tokenInventoryQuery.state.status === "refreshing"
+                ? "The last confirmed result set was empty. Refreshing the current filters."
+                : "No tokens matched the current filters."}
+          </div>
         ) : (
           <div className="mt-4 settings-table-wrap">
             <table className="settings-table">
@@ -556,17 +653,17 @@ export function SettingsApiTokensPage() {
                       <td className="text-right">
                         <div className="settings-toolbar justify-end">
                           {!token.revoked_at ? (
-                            <button className="settings-button" onClick={() => setEditTokenId(token.id)} type="button">
+                            <button className="settings-button" disabled={!tokenActionsEnabled} onClick={() => setEditTokenId(token.id)} type="button">
                               Edit
                             </button>
                           ) : null}
                           {!token.revoked_at ? (
-                            <button className="settings-button" onClick={() => setPendingAction({ kind: "rotate", token })} type="button">
+                            <button className="settings-button" disabled={!tokenActionsEnabled} onClick={() => setPendingAction({ kind: "rotate", token })} type="button">
                               Rotate
                             </button>
                           ) : null}
                           {!token.revoked_at ? (
-                            <button className="settings-button-danger" onClick={() => setPendingAction({ kind: "revoke", token })} type="button">
+                            <button className="settings-button-danger" disabled={!tokenActionsEnabled} onClick={() => setPendingAction({ kind: "revoke", token })} type="button">
                               Revoke
                             </button>
                           ) : null}
@@ -581,10 +678,10 @@ export function SettingsApiTokensPage() {
         )}
 
         <div className="mt-4 settings-toolbar">
-          <button className="settings-button" disabled={history.length === 0} onClick={previousPage} type="button">
+          <button className="settings-button" disabled={history.length === 0 || !tokenPaginationEnabled} onClick={previousPage} type="button">
             Previous
           </button>
-          <button className="settings-button" disabled={!nextCursor} onClick={nextPage} type="button">
+          <button className="settings-button" disabled={!nextCursor || !tokenPaginationEnabled} onClick={nextPage} type="button">
             Next
           </button>
         </div>
@@ -643,7 +740,7 @@ export function SettingsApiTokensPage() {
             ) : null}
 
             <div className="settings-toolbar">
-              <button className="settings-button-primary" disabled={editSubmitting} type="submit">
+              <button className="settings-button-primary" disabled={editSubmitting || !tokenActionsEnabled} type="submit">
                 {editSubmitting ? "Saving..." : "Save Changes"}
               </button>
               <button className="settings-button" onClick={() => setEditTokenId("")} type="button">
@@ -670,7 +767,7 @@ export function SettingsApiTokensPage() {
             </button>
             <button
               className={pendingAction?.kind === "revoke" ? "settings-button-danger" : "settings-button-primary"}
-              disabled={pendingActionSubmitting}
+              disabled={pendingActionSubmitting || !tokenActionsEnabled}
               onClick={() => confirmPendingAction().catch(() => undefined)}
               type="button"
             >

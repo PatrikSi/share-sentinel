@@ -1,8 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { QueryStateNotice } from "@/components/query-state-notice";
 import { StatePanel } from "@/components/state-panel";
 import { apiFetch } from "@/lib/api";
+import { useLatestQuery } from "@/lib/use-latest-query";
 
 type ProjectCatalogRow = {
   id: string;
@@ -19,6 +21,13 @@ type ProjectCatalogRow = {
   last_run_at: string | null;
 };
 
+type ProjectCatalogPage = {
+  items: ProjectCatalogRow[];
+  nextCursor: string | null;
+};
+
+const EMPTY_PROJECT_CATALOG: ProjectCatalogPage = { items: [], nextCursor: null };
+
 function formatDateTime(value: string | null): string {
   if (!value) return "N/A";
   const parsed = new Date(value);
@@ -27,8 +36,6 @@ function formatDateTime(value: string | null): string {
 }
 
 export function SettingsProjectsPage() {
-  const [projects, setProjects] = useState<ProjectCatalogRow[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -36,31 +43,32 @@ export function SettingsProjectsPage() {
   const [search, setSearch] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<string | null>>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [creating, setCreating] = useState(false);
+  const projectCatalogQuery = useLatestQuery<ProjectCatalogPage>(EMPTY_PROJECT_CATALOG);
+  const projects = projectCatalogQuery.data.items;
+  const nextCursor = projectCatalogQuery.data.nextCursor;
+  const catalogBusy = projectCatalogQuery.state.status === "loading" || projectCatalogQuery.state.status === "refreshing";
 
   async function loadProjects() {
-    setLoading(true);
-    setError(null);
-    try {
+    return projectCatalogQuery.run(async (signal) => {
       const query = new URLSearchParams({ limit: "100" });
       if (search.trim()) query.set("q", search.trim());
       if (cursor) query.set("cursor", cursor);
-      const data = await apiFetch(`/settings/projects/catalog?${query.toString()}`);
-      setProjects((data?.items || []) as ProjectCatalogRow[]);
-      setNextCursor((data?.next_cursor as string | null) || null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load projects");
-    } finally {
-      setLoading(false);
-    }
+      const data = await apiFetch(`/settings/projects/catalog?${query.toString()}`, { signal });
+      if (!data || !Array.isArray(data.items)) throw new Error("Project catalog returned an invalid response.");
+      return {
+        items: (data?.items || []) as ProjectCatalogRow[],
+        nextCursor: (data?.next_cursor as string | null) || null,
+      };
+    }, "Failed to load projects");
   }
 
   useEffect(() => {
-    loadProjects().catch(() => undefined);
+    void loadProjects();
+    return projectCatalogQuery.cancel;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursor, search]);
 
@@ -135,7 +143,7 @@ export function SettingsProjectsPage() {
           >
             {showCreateForm ? "Close Project Form" : "New Project"}
           </button>
-          <button className="settings-button" onClick={() => loadProjects().catch(() => undefined)} type="button">
+          <button className="settings-button" disabled={catalogBusy} onClick={() => void loadProjects()} type="button">
             Refresh
           </button>
         </div>
@@ -213,12 +221,22 @@ export function SettingsProjectsPage() {
           </div>
         </form>
 
-        {loading ? (
+        <QueryStateNotice label="project catalog" state={projectCatalogQuery.state} onRetry={() => void loadProjects()} />
+
+        {projectCatalogQuery.state.status === "loading" ? (
           <div className="mt-4">
             <StatePanel title="Loading Projects" description="Fetching the current project catalog." />
           </div>
+        ) : projectCatalogQuery.state.status === "unavailable" ? (
+          <div className="mt-4 settings-empty">The project catalog is unavailable. Retry the request above.</div>
         ) : projects.length === 0 ? (
-          <div className="mt-4 settings-empty">No projects matched the current search.</div>
+          <div className="mt-4 settings-empty">
+            {projectCatalogQuery.state.status === "stale"
+              ? "The last confirmed result set was empty; the current search could not be confirmed."
+              : projectCatalogQuery.state.status === "refreshing"
+                ? "The last confirmed result set was empty. Refreshing the current search."
+                : "No projects matched the current search."}
+          </div>
         ) : (
           <div className="mt-4 settings-table-wrap">
             <table className="settings-table">
@@ -274,10 +292,10 @@ export function SettingsProjectsPage() {
         )}
 
         <div className="mt-4 settings-toolbar">
-          <button className="settings-button" disabled={history.length === 0} onClick={previousPage} type="button">
+          <button className="settings-button" disabled={history.length === 0 || catalogBusy} onClick={previousPage} type="button">
             Previous
           </button>
-          <button className="settings-button" disabled={!nextCursor} onClick={nextPage} type="button">
+          <button className="settings-button" disabled={!nextCursor || catalogBusy} onClick={nextPage} type="button">
             Next
           </button>
         </div>

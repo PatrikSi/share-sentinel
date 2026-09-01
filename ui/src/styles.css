@@ -2902,6 +2902,24 @@ body {
   }
 }
 
+.honest-progress-track {
+  @apply h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800;
+}
+
+.honest-progress-indeterminate {
+  width: 34%;
+  animation: honest-progress-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes honest-progress-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(305%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2910,5 +2928,11 @@ body {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+
+  .honest-progress-indeterminate {
+    width: 100%;
+    opacity: 0.55;
+    transform: none;
   }
 }
