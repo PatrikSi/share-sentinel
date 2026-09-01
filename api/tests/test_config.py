@@ -30,6 +30,7 @@ def test_api_database_capacity_defaults_are_bounded() -> None:
     assert settings.api_database_lock_timeout_ms == 5_000
     assert settings.api_run_diff_max_items == 250_000
     assert settings.api_inventory_export_max_concurrent == 4
+    assert settings.api_inventory_export_lease_seconds == 300
     assert settings.api_inventory_export_rate_limit == 12
     assert settings.api_inventory_export_rate_window_seconds == 60
     assert settings.migration_database_connect_timeout_seconds == 10
@@ -50,6 +51,7 @@ def test_api_database_capacity_defaults_are_bounded() -> None:
         ("api_database_lock_timeout_ms", 0),
         ("api_run_diff_max_items", 5_000_001),
         ("api_inventory_export_max_concurrent", 101),
+        ("api_inventory_export_lease_seconds", 86_401),
         ("api_inventory_export_rate_limit", 86_401),
         ("api_inventory_export_rate_window_seconds", 86_401),
         ("migration_database_connect_timeout_seconds", 301),
@@ -318,6 +320,11 @@ def test_default_api_token_expiry_can_be_zero_when_never_expiring_tokens_are_exp
 def test_critical_runtime_counts_and_windows_must_be_positive(field: str, invalid: int) -> None:
     with pytest.raises(ValueError, match="must be greater than zero"):
         Settings(**{field: invalid})
+
+
+def test_inventory_export_lease_has_safe_minimum() -> None:
+    with pytest.raises(ValueError, match="api_inventory_export_lease_seconds must be at least 30"):
+        Settings(api_inventory_export_lease_seconds=29)
 
 
 def test_api_token_last_used_interval_may_be_zero_but_not_negative() -> None:

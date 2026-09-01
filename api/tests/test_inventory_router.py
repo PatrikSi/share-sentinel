@@ -17,6 +17,14 @@ from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
 
+@pytest.fixture(autouse=True)
+def _process_local_export_admission(monkeypatch):
+    admission = inventory_router._InventoryExportAdmission(4)
+    monkeypatch.setattr(inventory_router, "inventory_export_admission", admission)
+    yield
+    assert admission.active == 0
+
+
 class _ExecuteResult:
     def __init__(self, rows):
         self._rows = rows

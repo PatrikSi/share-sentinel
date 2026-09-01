@@ -2,7 +2,6 @@ import asyncio
 import csv
 import io
 import logging
-import threading
 import time
 import uuid
 from collections.abc import Iterator
@@ -30,8 +29,10 @@ from app.enums import ProjectRole, RunStatus
 from app.models import ApiToken, Endpoint, Item, Project, Resource, SavedInvestigation, ScanRun, User
 from app.pagination import KeysetColumn, apply_keyset_pagination, paginate_rows, parse_int_cursor_value
 from app.rate_limit import RateLimiter
+from app.redis_client import create_redis_client
 from app.schemas import SavedInvestigationIn, SavedInvestigationOut, SavedInvestigationUpdateIn
 from app.services.access_evidence import build_access_evidence_summary
+from app.services.admission import AdmissionBackendUnavailable, LeaseAdmission
 from app.services.audit import write_audit_event
 from app.services.inventory_query import InventoryQueryClause, parse_inventory_query
 from app.share_types import share_type_from_resource_type
@@ -126,33 +127,17 @@ INVENTORY_EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
 }
 
 
-class _InventoryExportAdmission:
-    def __init__(self, limit: int) -> None:
-        self.limit = limit
-        self._active = 0
-        self._lock = threading.Lock()
-
-    def try_acquire(self) -> bool:
-        with self._lock:
-            if self._active >= self.limit:
-                return False
-            self._active += 1
-            return True
-
-    def release(self) -> None:
-        with self._lock:
-            if self._active <= 0:
-                logger.error("inventory_export_admission_release_without_slot")
-                return
-            self._active -= 1
-
-    @property
-    def active(self) -> int:
-        with self._lock:
-            return self._active
+class _InventoryExportAdmission(LeaseAdmission):
+    pass
 
 
-inventory_export_admission = _InventoryExportAdmission(get_settings().api_inventory_export_max_concurrent)
+_settings = get_settings()
+inventory_export_admission = _InventoryExportAdmission(
+    _settings.api_inventory_export_max_concurrent,
+    redis_client=create_redis_client(),
+    namespace="admission:inventory-export:leases",
+    lease_seconds=_settings.api_inventory_export_lease_seconds,
+)
 
 
 def _saved_investigation_out(model: SavedInvestigation) -> SavedInvestigationOut:
@@ -1243,10 +1228,14 @@ class _InventoryCSVStreamingResponse(StreamingResponse):
         release_slot,
         media_type: str,
         headers: dict[str, str],
+        renew_slot=None,
+        renew_interval_seconds: int = 60,
     ) -> None:
         self._sync_stream = stream
         self._initial_chunk = initial_chunk
         self._release_slot = release_slot
+        self._renew_slot = renew_slot
+        self._renew_interval_seconds = max(1, renew_interval_seconds)
         self._cleanup_task: asyncio.Task | None = None
         super().__init__(self._stream_chunks(), media_type=media_type, headers=headers)
 
@@ -1296,14 +1285,34 @@ class _InventoryCSVStreamingResponse(StreamingResponse):
         finally:
             await self._finish()
 
+    async def _renew_lease(self) -> None:
+        while self._cleanup_task is None:
+            await asyncio.sleep(self._renew_interval_seconds)
+            if self._cleanup_task is not None:
+                return
+            try:
+                renewed = await run_in_threadpool(self._renew_slot)
+            except Exception:
+                logger.exception("inventory_export_admission_renewal_failed")
+                return
+            if not renewed:
+                logger.error("inventory_export_admission_lease_lost")
+                return
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        renewal_task = asyncio.create_task(self._renew_lease()) if self._renew_slot is not None else None
         try:
             await super().__call__(scope, receive, send)
         finally:
             # Starlette can observe a disconnect before it ever starts iterating
             # the body (or while sending response.start). The response owns the
             # cleanup as well as the iterator so that case cannot leak a slot.
-            await self._finish()
+            try:
+                await self._finish()
+            finally:
+                if renewal_task is not None:
+                    renewal_task.cancel()
+                    await asyncio.gather(renewal_task, return_exceptions=True)
 
 
 @router.get("/investigations", response_model=dict)
@@ -1616,14 +1625,22 @@ def export_inventory_csv(
     query_groups = parse_inventory_query(query_dsl)
     effective_include_deleted = include_deleted if tab == "items" else False
     _check_inventory_export_rate_limit(request, auth)
-    if not inventory_export_admission.try_acquire():
+    export_id = str(uuid.uuid4())
+    try:
+        export_lease = inventory_export_admission.acquire(export_id)
+    except AdmissionBackendUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="inventory export admission backend is unavailable; retry shortly",
+            headers={"Retry-After": "5"},
+        ) from exc
+    if export_lease is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="inventory export capacity is temporarily exhausted; retry shortly",
             headers={"Retry-After": "5"},
         )
 
-    export_id = str(uuid.uuid4())
     actor_user = db.get(User, auth.user_id) if auth.user_id is not None else None
     actor_token = db.get(ApiToken, auth.token_id) if auth.token_id is not None else None
     project = db.get(Project, project_id)
@@ -1711,7 +1728,9 @@ def export_inventory_csv(
         response = _InventoryCSVStreamingResponse(
             sync_stream,
             initial_chunk=initial_chunk,
-            release_slot=inventory_export_admission.release,
+            release_slot=export_lease.release,
+            renew_slot=export_lease.renew,
+            renew_interval_seconds=max(10, export_lease.lease_seconds // 3),
             media_type="text/csv",
             headers={
                 "Cache-Control": "no-store",
@@ -1732,7 +1751,7 @@ def export_inventory_csv(
             except Exception:
                 logger.exception("inventory_export_pre_stream_close_failed")
             finally:
-                inventory_export_admission.release()
+                export_lease.release()
 
 
 @router.get("/items")

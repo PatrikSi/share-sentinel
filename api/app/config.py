@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     api_comparison_rate_limit: int = 12
     api_comparison_rate_window_seconds: int = 60
     api_inventory_export_max_concurrent: int = 4
+    api_inventory_export_lease_seconds: int = 300
     api_inventory_export_rate_limit: int = 12
     api_inventory_export_rate_window_seconds: int = 60
     migration_database_connect_timeout_seconds: int = 10
@@ -208,6 +209,7 @@ class Settings(BaseSettings):
         "api_comparison_rate_limit",
         "api_comparison_rate_window_seconds",
         "api_inventory_export_max_concurrent",
+        "api_inventory_export_lease_seconds",
         "api_inventory_export_rate_limit",
         "api_inventory_export_rate_window_seconds",
         "migration_database_connect_timeout_seconds",
@@ -290,6 +292,15 @@ class Settings(BaseSettings):
     def _validate_inventory_export_concurrency(cls, value: int) -> int:
         if value > 100:
             raise ValueError("api_inventory_export_max_concurrent must be 100 or less")
+        return value
+
+    @field_validator("api_inventory_export_lease_seconds")
+    @classmethod
+    def _validate_inventory_export_lease_seconds(cls, value: int) -> int:
+        if value < 30:
+            raise ValueError("api_inventory_export_lease_seconds must be at least 30")
+        if value > 86_400:
+            raise ValueError("api_inventory_export_lease_seconds must be 86400 or less")
         return value
 
     @field_validator("api_inventory_export_rate_limit", "api_inventory_export_rate_window_seconds")
