@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+dynamic_config="$root_dir/deploy/traefik/routes.yml"
+rendered=$(mktemp)
+
+cleanup() {
+  rm -f "$rendered"
+}
+trap cleanup EXIT
+
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  echo "FAIL: Docker Compose is required" >&2
+  exit 1
+fi
+if ! command -v jq >/dev/null 2>&1; then
+  echo "FAIL: jq is required" >&2
+  exit 1
+fi
+if [[ ! -r "$dynamic_config" ]]; then
+  echo "FAIL: Traefik dynamic configuration is missing: $dynamic_config" >&2
+  exit 1
+fi
+
+(cd "$root_dir" && docker compose "$@" config --format json) > "$rendered"
+
+jq -e '
+  def has_security($service):
+    (.services[$service].security_opt // []) | index("no-new-privileges:true") != null;
+  def drops_all($service):
+    (.services[$service].cap_drop // []) | map(ascii_upcase) | index("ALL") != null;
+  def read_only($service):
+    .services[$service].read_only == true;
+  def networks_are($service; $expected):
+    ((.services[$service].networks // {}) | keys | sort) == ($expected | sort);
+  def has_writable_mount($service; $target):
+    any((.services[$service].volumes // [])[];
+      .target == $target and (.read_only // false) == false
+    );
+
+  (.services.gateway.command | join(" ")) as $gateway_command
+  | (.services.gateway.environment.GATEWAY_MAX_REQUEST_BODY_BYTES | tonumber) as $gateway_limit
+  | (.services.api.environment.UPLOAD_MAX_BYTES | tonumber) as $api_limit
+  | ($gateway_command | contains("--providers.file.filename=/etc/traefik/dynamic/routes.yml"))
+    and (($gateway_command | contains("--providers.docker")) | not)
+    and ([.services[] | (.volumes // [])[]? | select(.source == "/var/run/docker.sock")] | length == 0)
+    and ($gateway_limit > 0 and $gateway_limit <= $api_limit)
+    and has_security("gateway") and drops_all("gateway") and read_only("gateway")
+    and has_security("api") and drops_all("api") and read_only("api")
+    and has_security("worker") and drops_all("worker") and read_only("worker")
+    and has_security("bootstrap") and drops_all("bootstrap") and read_only("bootstrap")
+    and has_security("ui") and drops_all("ui")
+    and has_security("db") and read_only("db")
+    and has_security("redis") and read_only("redis")
+    and has_writable_mount("gateway"; "/tmp")
+    and has_writable_mount("api"; "/tmp")
+    and has_writable_mount("api"; "/artifacts")
+    and networks_are("gateway"; ["edge"])
+    and networks_are("ui"; ["edge"])
+    and networks_are("api"; ["control", "data", "edge"])
+    and networks_are("worker"; ["control", "data"])
+    and networks_are("bootstrap"; ["data"])
+    and networks_are("db"; ["data"])
+    and networks_are("redis"; ["control"])
+    and (
+      (.services.collector // null) == null
+      or (
+        has_security("collector") and drops_all("collector") and read_only("collector")
+        and networks_are("collector"; ["edge"])
+      )
+    )
+' "$rendered" >/dev/null
+
+grep -Fq 'maxRequestBodyBytes: {{ env "GATEWAY_MAX_REQUEST_BODY_BYTES" }}' "$dynamic_config"
+grep -Fq 'url: http://api:8000' "$dynamic_config"
+grep -Fq 'url: http://ui:3000' "$dynamic_config"
+
+echo "Compose hardening checks passed"

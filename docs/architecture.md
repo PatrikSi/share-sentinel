@@ -25,7 +25,7 @@ Out of scope:
 
 Traefik fronts the API and UI in the default Docker deployment. The bundled Compose file binds it to `127.0.0.1:80` by default.
 
-In the bundled Compose stack, Traefik discovers services through a read-only mount of the host Docker socket. That is a real trust boundary and should be reviewed before using this deployment model outside a local workstation.
+Traefik loads a checked-in file-provider route to `api:8000` and `ui:3000`; it does not inspect Docker or mount the host socket. The gateway and application processes use restricted container profiles, while separate edge, control, and data networks reduce unnecessary lateral connectivity.
 
 ### API
 
@@ -151,7 +151,7 @@ The most important boundaries are:
 
 ### Browser and public HTTP boundary
 
-User-controlled requests hit the API through the gateway. Browser auth uses cookies and CSRF checks for unsafe methods.
+User-controlled requests hit the API through a static, file-configured gateway with no Docker-socket access. The gateway enforces the configured request-body ceiling before forwarding; browser auth then uses cookies and CSRF checks for unsafe methods. The `edge` network contains the gateway, UI, and API, while internal `control` and `data` networks isolate Redis and Postgres traffic.
 
 ### Artifact ingestion boundary
 

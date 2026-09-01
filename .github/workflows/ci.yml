@@ -187,7 +187,6 @@ jobs:
       SEED_ADMIN_EMAIL: admin@example.com
       SEED_ADMIN_PASSWORD: CiAdminPassword123
       SHARE_SENTINEL_SMOKE_PASSWORD: CiAdminPassword123
-      SHARE_SENTINEL_STACK: ci-${{ github.run_id }}
       GATEWAY_BIND_ADDRESS: 127.0.0.1
       GATEWAY_HTTP_PORT: 18080
       APP_HOST: localhost
@@ -211,6 +210,8 @@ jobs:
         run: |
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile tools config --quiet
+          ./scripts/check-compose-hardening.sh -f docker-compose.yml
+          ./scripts/check-compose-hardening.sh -f docker-compose.yml -f docker-compose.dev.yml --profile tools
           POSTGRES_PASSWORD='reserved:@/?#[]%value' docker compose -f docker-compose.yml config --format json > "${RUNNER_TEMP}/compose-reserved-password.json"
           jq -e '
             [.services.bootstrap, .services.api, .services.worker]
@@ -252,13 +253,15 @@ jobs:
         env:
           APP_ENV: production
           APP_HOST: sentinel.example.com
-          SHARE_SENTINEL_STACK: ci-production-${{ github.run_id }}
           GATEWAY_HTTP_PORT: 18081
           AUTH_COOKIE_SECURE: "true"
           TRUSTED_HOSTS: sentinel.example.com
           CORS_ORIGINS: https://sentinel.example.com
+          GATEWAY_MAX_REQUEST_BODY_BYTES: "1024"
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait --wait-timeout 120
       - name: Verify production security posture
+        env:
+          SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES: "1024"
         run: ./scripts/smoke-production.sh http://localhost:18081 sentinel.example.com admin@example.com
       - name: Clean up Compose resources
         if: always()
@@ -403,8 +406,9 @@ jobs:
     env:
       ADMIN_PASSWORD: CiAdminPassword123
       SHARE_SENTINEL_SMOKE_PASSWORD: CiAdminPassword123
-      SHARE_SENTINEL_STACK: ci-published-${{ github.run_id }}
       GATEWAY_HTTP_PORT: 18082
+      GATEWAY_MAX_REQUEST_BODY_BYTES: "1024"
+      SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES: "1024"
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

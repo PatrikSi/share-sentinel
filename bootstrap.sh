@@ -134,11 +134,9 @@ fi
 postgres_password=$(random_hex 24)
 jwt_secret=$(random_hex 32)
 token_pepper=$(random_hex 32)
-stack_suffix=$(printf '%s' "$app_host" | tr '[:upper:].' '[:lower:]-' | tr -cd 'a-z0-9-')
 
 if [[ "$mode" == "production" ]]; then
   compose_files="docker-compose.yml"
-  stack_name="share-sentinel-$stack_suffix"
   gateway_port="8080"
   cors_origins="https://$app_host"
   trusted_hosts="$app_host"
@@ -146,7 +144,6 @@ if [[ "$mode" == "production" ]]; then
   start_args="up -d"
 else
   compose_files="docker-compose.yml:docker-compose.dev.yml"
-  stack_name="share-sentinel-dev"
   gateway_port="80"
   cors_origins="http://localhost"
   trusted_hosts="localhost,127.0.0.1"
@@ -168,7 +165,6 @@ awk \
   -v compose_files="$compose_files" \
   -v app_env="$mode" \
   -v app_host="$app_host" \
-  -v stack_name="$stack_name" \
   -v image_tag="$image_tag" \
   -v gateway_port="$gateway_port" \
   -v postgres_password="$postgres_password" \
@@ -183,7 +179,6 @@ BEGIN {
   replacement["COMPOSE_FILE"] = compose_files
   replacement["APP_ENV"] = app_env
   replacement["APP_HOST"] = app_host
-  replacement["SHARE_SENTINEL_STACK"] = stack_name
   replacement["SHARE_SENTINEL_IMAGE_TAG"] = image_tag
   replacement["GATEWAY_BIND_ADDRESS"] = "127.0.0.1"
   replacement["GATEWAY_HTTP_PORT"] = gateway_port

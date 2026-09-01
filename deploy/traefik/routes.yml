@@ -1,0 +1,44 @@
+http:
+  routers:
+    api:
+      rule: '(Host(`{{ env "APP_HOST" }}`) || Host(`localhost`) || Host(`127.0.0.1`)) && PathPrefix(`/api`)'
+      entryPoints:
+        - web
+      priority: 100
+      middlewares:
+        - api-request-body-limit
+        - api-strip-prefix
+      service: api
+
+    ui:
+      rule: '(Host(`{{ env "APP_HOST" }}`) || Host(`localhost`) || Host(`127.0.0.1`)) && !PathPrefix(`/api`)'
+      entryPoints:
+        - web
+      priority: 1
+      service: ui
+
+  middlewares:
+    api-request-body-limit:
+      buffering:
+        # Traefik rejects oversized and chunked bodies with 413 before FastAPI
+        # parses multipart data. Compose defaults this to UPLOAD_MAX_BYTES.
+        maxRequestBodyBytes: {{ env "GATEWAY_MAX_REQUEST_BODY_BYTES" }}
+        memRequestBodyBytes: 1048576
+
+    api-strip-prefix:
+      stripPrefix:
+        prefixes:
+          - /api
+
+  services:
+    api:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://api:8000
+
+    ui:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://ui:3000

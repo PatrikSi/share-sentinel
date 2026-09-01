@@ -20,6 +20,7 @@ The project follows a simple release-first workflow:
 - Operational metrics now expose source/finding/comparison age and backlog signals, Redis delivery state, per-component collection outcomes, and artifact-volume capacity. A bounded artifact reconciliation command audits stale multipart files, missing references, and safe orphan cleanup.
 - New audit history retains immutable project, user, and exact API-token references with event-time labels across supported rename and deletion workflows. Legacy rows whose parents still exist receive the parent's label at upgrade time in bounded restart-safe batches; a historical label changed or deleted before upgrade cannot be recovered.
 - Audit exports stream bounded CSV or JSON from an ID high-watermark, expose row-limit metadata, and warn administrators after a downloaded file was capped.
+- The Compose gateway now uses static file-provider routing without Docker-socket access, separates edge/control/data networks, applies read-only and least-capability runtime profiles where supported, and rejects oversized request bodies before FastAPI multipart parsing.
 
 ### Fixed
 
@@ -42,6 +43,7 @@ The project follows a simple release-first workflow:
 - Recurring comparisons are time-sliced and recovered from Postgres. Size worker replicas, database capacity, retention, and collection cadence from representative tenant skew; a schedule must not create an unbounded backlog.
 - Raw artifacts, item history, permission evidence, findings, and audit records can contain sensitive infrastructure and identity metadata. Define deployment-specific access, backup, retention, and deletion policies.
 - Materialized item history uses comparison algorithm `resource-evidence-v3`. Existing v2 rows are retained for audit history but are potentially incomplete and non-authoritative; the API and UI mark them as legacy. Queued or running v2 work and legacy finding-evaluation retries fail with recreate guidance instead of being mislabeled. Cached automatic-baseline coverage now includes the algorithm version and fails closed in source health, so important baseline/current pairs must be recreated after upgrade to materialize the corrected v3 result.
+- `SHARE_SENTINEL_STACK` is no longer used; Compose project networks isolate static gateway upstreams. Traefik's request limit inherits `UPLOAD_MAX_BYTES` unless a smaller `GATEWAY_MAX_REQUEST_BODY_BYTES` is set. Reserve and monitor temporary capacity for the `gateway_spool` and multipart-only `api_spool` volumes.
 
 ## [1.3.0] - 2026-08-27
 

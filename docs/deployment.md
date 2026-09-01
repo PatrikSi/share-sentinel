@@ -44,7 +44,6 @@ At minimum, set:
 COMPOSE_FILE=docker-compose.yml
 APP_ENV=production
 APP_HOST=sentinel.example.com
-SHARE_SENTINEL_STACK=production
 SHARE_SENTINEL_IMAGE_TAG=v1.3.0
 GATEWAY_BIND_ADDRESS=127.0.0.1
 GATEWAY_HTTP_PORT=8080
@@ -78,8 +77,6 @@ GitHub controls package visibility separately from repository visibility. Mainta
 
 `APP_HOST` controls the Traefik host router. `TRUSTED_HOSTS` is the API-level host allowlist. They normally contain the same public hostname, but `TRUSTED_HOSTS` may contain a comma-separated set when the service has intentional aliases.
 
-`SHARE_SENTINEL_STACK` scopes Traefik discovery to this deployment. Give every Share Sentinel Compose project on the same Docker host a distinct value so gateways cannot discover one another's API/UI containers.
-
 `TRUSTED_PROXY_CIDRS` must cover the API's immediate Traefik peer and every trusted proxy hop represented in `X-Forwarded-For`. Do not add client networks or broad public ranges. If the chain is incomplete, audit and rate-limit attribution stops at the first untrusted proxy rather than trusting spoofable headers.
 
 Terminate TLS in a separately managed proxy and forward the public hostname to the loopback gateway port. Configure that proxy to:
@@ -91,12 +88,17 @@ Terminate TLS in a separately managed proxy and forward the public hostname to t
 - enforce request and idle timeouts appropriate for large uploads
 - add HSTS after HTTPS is confirmed stable
 
-The bundled gateway reads the Docker socket for service discovery. If that violates the host security policy, replace Traefik discovery with a static upstream configuration; do not make the socket writable.
+The bundled gateway loads [`deploy/traefik/routes.yml`](../deploy/traefik/routes.yml) through Traefik's file provider and has no Docker-socket access. Static `api:8000` and `ui:3000` upstreams resolve only on the Compose `edge` network. `control` and `data` are internal networks for Redis and Postgres traffic; do not attach the gateway or UI to them.
+
+Traefik buffers API request bodies and returns `413 Request Entity Too Large` before FastAPI parses an oversized multipart body. `GATEWAY_MAX_REQUEST_BODY_BYTES` defaults to the current `UPLOAD_MAX_BYTES`; only set it explicitly to a smaller positive value. Large accepted requests use the `gateway_spool` volume and multipart compatibility uploads also use `api_spool`, so monitor both and reserve temporary capacity in addition to final artifact capacity. An outer TLS proxy should enforce the same or a lower limit. Because the gateway finishes buffering before it forwards the body, client response time includes both the client-to-gateway upload and gateway-to-API publication phases; size outer-proxy and collector `--upload-timeout` budgets from the largest tested artifact rather than assuming the collector's 600-second default covers a 10 GiB transfer.
+
+Gateway, bootstrap, API, worker, and collector containers run with read-only root filesystems, all Linux capabilities dropped, and privilege escalation disabled; named volumes or bounded tmpfs mounts provide only their required writable paths. Postgres and Redis also use read-only roots and no-new-privileges, but retain the image defaults needed to initialize volume ownership and drop from root to their service accounts. The UI drops all capabilities and disables privilege escalation, but its root filesystem remains writable because the image generates `runtime-config.js` at startup; making it read-only safely requires a future image layout that separates immutable assets from that one generated file.
 
 ## Startup and verification
 
 ```bash
 docker compose config --quiet
+./scripts/check-compose-hardening.sh
 docker compose pull
 docker compose up -d
 docker compose ps
@@ -106,7 +108,7 @@ export SHARE_SENTINEL_SMOKE_PASSWORD='<the SEED_ADMIN_PASSWORD value>'
 unset SHARE_SENTINEL_SMOKE_PASSWORD
 ```
 
-The production smoke verifies the public health route, hidden API docs, UI routing, secure browser cookies, response headers, and exact configured CORS origin. The generic ingest smoke creates and removes its own temporary project; a successful run reaches `COMPLETE`, shows three endpoints and three resources across SMB, NFS, and synthetic SharePoint data, and records the synthetic warning under run Issues. The SharePoint smoke imports two collector-shaped snapshots and verifies persisted assessment context plus stable-ID move, rename, and deletion comparison.
+The production smoke verifies the public health route, hidden API docs, UI routing, secure browser cookies, response headers, and exact configured CORS origin. CI also starts the gateway with a small temporary body limit and sets `SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES` to verify a one-byte-oversized multipart request receives `413`. The generic ingest smoke creates and removes its own temporary project; a successful run reaches `COMPLETE`, shows three endpoints and three resources across SMB, NFS, and synthetic SharePoint data, and records the synthetic warning under run Issues. The SharePoint smoke imports two collector-shaped snapshots and verifies persisted assessment context plus stable-ID move, rename, and deletion comparison.
 
 Production-style API startup fails fast when secure cookies, proxy CIDRs, hostnames, secrets, or seed-admin settings are missing. Interactive API docs are disabled outside development/test environments.
 
@@ -160,6 +162,8 @@ Durable state is split across:
 - `redisdata`: stream and rate-limit state; Postgres-backed recovery can rediscover some queued runs, but Redis should still be treated as operational state
 - `collector_output`: optional collector artifacts and SharePoint delta/snapshot state when the `tools` profile is used
 
+`gateway_spool` and `api_spool` contain temporary request data, are not recovery state, and should not be backed up. Monitor their filesystem consumption and clear abandoned data only while the stack is stopped or through a reviewed operational procedure.
+
 Back up Postgres and the artifact volume as one operational recovery point. A database restore without matching artifacts can leave stored run metadata pointing to missing files. Encrypt backups when scan paths and host data are sensitive, and test restoration before relying on it.
 
 SharePoint delta state is an optimization as well as a checkpoint. Losing it does not corrupt server inventory, but the next collection must perform a bounded full Graph enumeration before it can publish a new complete snapshot. Do not share one state file between concurrent assessment identities or tenants. Opaque imported tokens intentionally use token-derived isolation scopes; token rotation retains the old scope and starts a safe full sync, so use a separate disposable state database and a documented rotation/archive policy for that mode.
@@ -184,7 +188,7 @@ Alembic migrations are applied forward by bootstrap. Monitoring upgrade `0014` c
 
 - One worker process handles one job at a time. Multiple replicas use database claims and per-run advisory locks, but should be added only with shared artifact storage and measured database/Redis headroom.
 - Run-diff detail arrays are bounded and disclose truncation; comparisons above the synchronous item envelope are rejected. The materialized path handles recurring large comparisons, but retained resource/item history grows with every completed pair and needs an explicit retention/capacity policy.
-- The default 10 GiB ceiling is an application-level streaming limit. First-party clients use raw request bodies so the API can enforce it incrementally; multipart remains a compatibility path and may be pre-spooled by the HTTP framework. Configure every external proxy with an intentional body-size limit and enough temporary storage rather than assuming the UI Nginx setting protects the direct Traefik-to-API route.
+- The default 10 GiB ceiling is enforced both by Traefik before forwarding and by the API while it streams into artifact storage. Traefik must buffer accepted bodies, while multipart compatibility uploads are subsequently pre-spooled by the HTTP framework; first-party clients use raw request bodies to avoid the second spool. Size `gateway_spool`, `api_spool`, and artifact storage for the intended upload concurrency, and configure every external proxy with an equal or lower ceiling.
 - The Compose deployment has single Postgres, Redis, and gateway instances and therefore no HA guarantee.
 - The API metrics endpoint exposes durable run/comparison ages, Redis retained/pending/lag state, source/finding posture, artifact headroom, and per-component collection success. It is not a full tracing system or per-record worker-stage dashboard.
 - Inventory collections use stable keyset order but do not yet expose arbitrary server-side column sorting; the UI intentionally avoids page-local sorting that would misrepresent the full result set.

@@ -29,6 +29,7 @@ Use this checklist before publishing a public release of the current tree. It is
 - [ ] Run `./scripts/doctor.sh --url http://localhost` and resolve every failure
 - [ ] Run `./scripts/smoke-ingest.sh http://localhost` with `SHARE_SENTINEL_SMOKE_PASSWORD` set
 - [ ] Run `./scripts/smoke-sharepoint-ingest.sh http://localhost` with `SHARE_SENTINEL_SMOKE_PASSWORD` set
+- [ ] Run `./scripts/check-compose-hardening.sh` for both base and development Compose configurations
 - [ ] Generate and ingest a representative streaming capacity artifact using `scripts/generate-capacity-artifact.py`; record host sizing, ingest rate, API latency, and worker memory
 - [ ] Run API tests: `docker compose exec -T api bash -lc "pip install -q -r requirements-dev.txt && pytest -q"`
 - [ ] Run worker tests: `cd worker && pip install -r requirements-dev.txt && pytest -q`

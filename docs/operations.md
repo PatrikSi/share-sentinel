@@ -9,7 +9,7 @@ The following is the engineering envelope used to choose query limits, connectio
 - up to 100 active project scopes
 - a largest retained project on the order of 10 million inventory items, with item-history volume measured separately because a high-churn comparison can approach inventory scale
 - 100 concurrent paginated UI reads during an investigation burst
-- five simultaneous uploads, each independently bounded by `UPLOAD_MAX_BYTES`
+- five simultaneous uploads, each independently bounded by `UPLOAD_MAX_BYTES`; this target requires measured gateway/API spool and artifact headroom rather than an assumed host default
 - bursty ingest handled by up to four worker replicas against shared artifact storage
 - collectors producing streaming NDJSON, with individual records bounded by `INGEST_MAX_RECORD_BYTES`
 
@@ -43,7 +43,7 @@ Set targets before load testing. A reasonable starting contract for the referenc
 - run progress or worker heartbeat freshness below 60 seconds while processing
 - no run left `INGESTING` beyond the configured stale threshold without either fresh progress or recovery
 - no sustained connection-pool wait, lock timeout, or queue-age growth when arrival rate is within tested capacity
-- artifact and database volumes retain at least 20% free space and enough absolute headroom for the largest accepted upload plus ingest/index growth
+- artifact and database volumes retain at least 20% free space, while `gateway_spool` and multipart-only `api_spool` retain measured headroom for accepted upload concurrency; account for temporary buffering in addition to final artifact and ingest/index growth
 
 These are recommended acceptance criteria, not metrics claimed by an untested host. Record the measured host class, Postgres settings, artifact storage, dataset, filters, concurrency, and results alongside every production capacity decision.
 

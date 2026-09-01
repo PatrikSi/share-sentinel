@@ -50,7 +50,7 @@ Before exposing Share Sentinel outside a local workstation:
 7. Restrict who can reach sysadmin routes, including deep health and metrics.
 8. Prefer expiring API tokens over never-expiring tokens unless you have a strong operational reason.
 9. Review audit events regularly and rotate credentials after personnel or environment changes.
-10. Review the Traefik Docker-socket mount and replace that service-discovery model if your environment does not allow the gateway to read container metadata from the host.
+10. Keep `GATEWAY_MAX_REQUEST_BODY_BYTES` at or below `UPLOAD_MAX_BYTES`, monitor the gateway/API spool volumes, and apply an equal or lower limit at any outer reverse proxy.
 
 ## Current security posture
 
@@ -65,6 +65,7 @@ The project currently provides:
 - localhost-first Docker defaults
 - trusted-host enforcement, explicit CORS methods/headers, and production configuration fail-fast checks
 - version-pinned base images with unprivileged API, worker, and collector processes
+- static gateway routing without Docker-socket access, segmented Compose networks, and an ingress request-body limit
 
 The project does not currently provide:
 

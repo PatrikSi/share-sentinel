@@ -63,10 +63,10 @@ This is a code and configuration review, not a penetration test or certification
 ### SS-SEC-007 — Docker socket trust boundary
 
 - Severity: Medium
-- Status: Accepted for the local reference topology
-- Affected: `docker-compose.yml:2`, `docker-compose.yml:17`
+- Status: Resolved
+- Affected: `docker-compose.yml`, `deploy/traefik/routes.yml`
 - Risk: the gateway can read host container metadata through the Docker socket; compromise of a socket-aware component can increase impact.
-- Control: the mount is read-only, the gateway is loopback-bound by default, and production guidance recommends static discovery when the socket is not acceptable.
+- Resolution: the gateway now uses a static file-provider route to fixed Compose DNS upstreams and has no host socket mount. Its root filesystem is read-only, all capabilities are dropped, and privilege escalation is disabled.
 
 ### SS-SEC-008 — Sensitive raw artifact storage
 
@@ -80,9 +80,9 @@ This is a code and configuration review, not a penetration test or certification
 
 - Severity: Medium
 - Status: Resolved
-- Affected: `docker-compose.yml:12`, `docker-compose.yml:137`, `docker-compose.yml:189`
+- Affected: `docker-compose.yml`, `deploy/traefik/routes.yml`
 - Risk: multiple Share Sentinel Compose projects on the same Docker host exposed identical Traefik router names and could be discovered by one another's gateways.
-- Resolution: every gateway now constrains Docker discovery to an exact `SHARE_SENTINEL_STACK` label applied to its API and UI; the production guide requires a distinct value for each deployment.
+- Resolution: static upstreams resolve inside each Compose project's isolated `edge` network. Separate `control` and `data` networks prevent the gateway and UI from directly reaching Redis or Postgres.
 - Verification: simultaneous development and production-style stacks routed only to their own API and UI services.
 
 ### SS-SEC-010 — Destructive confirmation enforced only by the client
@@ -127,6 +127,15 @@ This is a code and configuration review, not a penetration test or certification
 - Affected: collector completeness, normalized permission evidence, comparison findings, and effective-access UI/API
 - Resolution: direct provider grants, assessed-identity capability probes, and provider-computed decisions are separate evidence planes. Group membership, inheritance, partial retrieval, unresolved identity, NFS authentication, DFS targets, and incompatible snapshots remain explicitly unknown or indeterminate. Finding resolution requires authoritative coverage.
 - Remaining risk: Share Sentinel is not a directory-service authorization simulator. A collector identity's observed access and an ACL entry do not by themselves prove every user's effective access.
+
+### SS-SEC-015 — Multipart body parsed before application authorization
+
+- Severity: High for an internet-exposed deployment
+- Status: Mitigated in the reference Compose ingress
+- Affected: `docker-compose.yml`, `deploy/traefik/routes.yml`, `api/app/routers/runs.py`
+- Risk: the HTTP framework parses and may spool multipart files before endpoint authorization and application streaming limits run, allowing oversized unauthenticated requests to consume temporary storage.
+- Resolution: Traefik's buffering middleware rejects bodies above a positive configurable ceiling with `413` before forwarding them. The default inherits `UPLOAD_MAX_BYTES`; the gateway has a dedicated spool volume and CI exercises the rejection path.
+- Remaining risk: an unauthenticated body at or below the ceiling is still buffered. Keep the gateway loopback-bound behind a rate-limited TLS ingress, monitor spool capacity, and use a deployment-specific concurrency limit where exposure warrants it.
 
 ## Accepted product limitations
 

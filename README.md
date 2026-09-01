@@ -68,7 +68,7 @@ The bundled Compose file keeps the gateway on `127.0.0.1:80` by default. That is
 
 The base Compose stack pulls versioned application images from `ghcr.io/patriksi`; the development override replaces them with local builds. Neither topology is a turnkey internet-facing appliance. Use the production bootstrap mode, exact release image tags, TLS, backups, and the deployment guide before network exposure.
 
-The default gateway also mounts the host Docker socket read-only so Traefik can discover the API and UI containers. Treat that as a trust boundary in its own right and review whether that deployment model fits your environment before publishing the stack.
+The gateway uses a checked-in static Traefik route and never mounts the host Docker socket. It rejects request bodies above `UPLOAD_MAX_BYTES` before forwarding them to the API and keeps its temporary request spool on a dedicated volume.
 
 ## Main workflows
 
@@ -140,8 +140,9 @@ For a fuller component and trust-boundary walkthrough, see [docs/architecture.md
 - Browser auth uses cookie-backed JWT sessions with CSRF protection.
 - API automation uses hashed, project-scoped API tokens with role and scope checks.
 - `GET /api/healthz` and the generic dependency readiness route `/api/healthz/ready` are public for load balancers; deep health and Prometheus metrics are sysadmin-only routes.
-- The bundled gateway relies on a read-only host Docker socket mount for Traefik service discovery.
-- Each gateway discovers only containers with its `SHARE_SENTINEL_STACK` label, preventing multiple Share Sentinel deployments on one Docker host from routing into one another.
+- The bundled gateway uses static API/UI upstreams and has no Docker-socket access. Compose project networks keep separate deployments from discovering one another.
+- Edge, control, and data networks limit direct service connectivity; the API is the only application service attached to all three.
+- Traefik applies an ingress body ceiling before FastAPI parses multipart uploads. The default inherits `UPLOAD_MAX_BYTES`; any explicit gateway override must be no larger than the API limit.
 - OpenAPI and Swagger docs are intended for development-style environments and are hidden in production-style `APP_ENV` values.
 - The default Docker deployment is local-first, not internet-ready. Replace secrets, enable TLS, and review the reverse-proxy posture before exposing it.
 
