@@ -94,8 +94,9 @@ fi
 if [[ "$output" != /* ]]; then
   output="$PWD/$output"
 fi
-if [[ "$app_host" == *://* || "$app_host" == */* || ! "$app_host" =~ ^[A-Za-z0-9.-]+$ ]]; then
-  echo "FAIL: hostname must contain only letters, numbers, dots, and hyphens" >&2
+hostname_pattern='^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$'
+if (( ${#app_host} > 253 )) || [[ ! "$app_host" =~ $hostname_pattern ]]; then
+  echo "FAIL: hostname must be a canonical DNS name or IPv4-style host without a scheme, port, path, or empty label" >&2
   exit 2
 fi
 if [[ ! "$admin_email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
@@ -134,6 +135,7 @@ fi
 postgres_password=$(random_hex 24)
 jwt_secret=$(random_hex 32)
 token_pepper=$(random_hex 32)
+metrics_bearer_token=$(random_hex 32)
 
 if [[ "$mode" == "production" ]]; then
   compose_files="docker-compose.yml"
@@ -170,6 +172,7 @@ awk \
   -v postgres_password="$postgres_password" \
   -v jwt_secret="$jwt_secret" \
   -v token_pepper="$token_pepper" \
+  -v metrics_bearer_token="$metrics_bearer_token" \
   -v cors_origins="$cors_origins" \
   -v trusted_hosts="$trusted_hosts" \
   -v secure_cookies="$secure_cookies" \
@@ -185,6 +188,7 @@ BEGIN {
   replacement["POSTGRES_PASSWORD"] = postgres_password
   replacement["JWT_SECRET"] = jwt_secret
   replacement["TOKEN_PEPPER"] = token_pepper
+  replacement["METRICS_BEARER_TOKEN"] = metrics_bearer_token
   replacement["CORS_ORIGINS"] = cors_origins
   replacement["TRUSTED_HOSTS"] = trusted_hosts
   replacement["AUTH_COOKIE_SECURE"] = secure_cookies

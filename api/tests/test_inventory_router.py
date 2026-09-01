@@ -14,6 +14,8 @@ from app.main import app
 from app.models import SavedInvestigation
 from app.routers import inventory as inventory_router
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.dialects import postgresql
 from starlette.requests import ClientDisconnect
 
 
@@ -34,6 +36,26 @@ class _ExecuteResult:
 
     def scalars(self):
         return self
+
+    def scalar_one(self):
+        if len(self._rows) != 1:
+            raise AssertionError(f"expected one scalar row, got {len(self._rows)}")
+        return self._rows[0]
+
+    def scalar_one_or_none(self):
+        if len(self._rows) > 1:
+            raise AssertionError(f"expected at most one scalar row, got {len(self._rows)}")
+        return self._rows[0] if self._rows else None
+
+    def one(self):
+        if len(self._rows) != 1:
+            raise AssertionError(f"expected one row, got {len(self._rows)}")
+        return self._rows[0]
+
+    def one_or_none(self):
+        if len(self._rows) > 1:
+            raise AssertionError(f"expected at most one row, got {len(self._rows)}")
+        return self._rows[0] if self._rows else None
 
 @dataclass
 class _FakeDb:
@@ -99,6 +121,72 @@ def _clear_overrides():
     app.dependency_overrides.clear()
 
 
+def _aggregate_summary(
+    *,
+    items: int = 3,
+    files: int = 2,
+    directories: int = 1,
+    extensions: list[dict[str, object]] | None = None,
+    file_types: int | None = None,
+    truncated: bool = False,
+) -> dict[str, object]:
+    materialized = extensions if extensions is not None else [{"ext": ".txt", "count": 2}]
+    return {
+        "items": items,
+        "_inventory_aggregate": {
+            "schema_version": 1,
+            "state": "complete",
+            "semantics": "active_normalized_items_v1",
+            "generated_at": "2026-01-01T00:00:00+00:00",
+            "items": items,
+            "files": files,
+            "directories": directories,
+            "file_types": len(materialized) if file_types is None else file_types,
+            "extensions": materialized,
+            "extensions_materialized": len(materialized),
+            "extensions_truncated": truncated,
+            "extension_limit": 2048,
+        },
+    }
+
+
+def _saved_investigation_row(
+    *,
+    project_id: uuid.UUID,
+    investigation_id: uuid.UUID | None = None,
+    name: str = "Existing search",
+    description: str | None = "Old investigation",
+    target_tab: str = "items",
+    query_text: str = "ext:.xlsx endpoint:fs-01",
+    definition: dict[str, Any] | None = None,
+    trusted: bool = True,
+    legacy_safe: bool = False,
+) -> SimpleNamespace:
+    definition = definition if definition is not None else {"active_tab": "items", "ext": ".xlsx"}
+    now = datetime.now(tz=UTC)
+    return SimpleNamespace(
+        id=investigation_id or uuid.uuid4(),
+        project_id=project_id,
+        created_by_user_id=uuid.uuid4(),
+        name=name,
+        description=description,
+        target_tab=target_tab,
+        query_text=query_text,
+        definition=definition if trusted or legacy_safe else None,
+        legacy_safe_candidate=legacy_safe,
+        definition_schema_version=(
+            inventory_router.SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION if trusted else None
+        ),
+        definition_size_bytes=(
+            inventory_router.saved_investigation_definition_encoded_bytes(definition)
+            if trusted
+            else None
+        ),
+        created_at=now,
+        updated_at=now,
+    )
+
+
 def test_parse_run_ids_deduplicates_and_bounds_query_width() -> None:
     run_id = uuid.uuid4()
 
@@ -114,24 +202,170 @@ def test_parse_run_ids_deduplicates_and_bounds_query_width() -> None:
         raise AssertionError("oversized run_ids should be rejected")
 
 
+def test_inventory_aggregate_validation_preserves_exact_deleted_item_semantics() -> None:
+    aggregate = inventory_router._validated_inventory_aggregate(
+        _aggregate_summary(
+            items=9,
+            files=7,
+            directories=2,
+            extensions=[{"ext": ".pdf", "count": 5}, {"ext": ".txt", "count": 2}],
+        )
+    )
+
+    assert aggregate is not None
+    assert aggregate["items"] == 9
+    assert aggregate["files"] == 7
+    assert aggregate["directories"] == 2
+    assert inventory_router._validated_inventory_aggregate(
+        _aggregate_summary(items=9, files=8, directories=2)
+    ) is None
+    oversized_extension = _aggregate_summary(
+        items=1,
+        files=1,
+        directories=0,
+        extensions=[{"ext": "." + "x" * 255, "count": 1}],
+    )
+    assert inventory_router._validated_inventory_aggregate(oversized_extension) is None
+    with_unknown_payload = _aggregate_summary()
+    with_unknown_payload["_inventory_aggregate"]["unbounded_future_field"] = ["x"] * 10  # type: ignore[index]
+    assert inventory_router._validated_inventory_aggregate(with_unknown_payload) is None
+
+
+def test_inventory_aggregate_scope_bounds_legacy_fallback_and_reports_truncation(monkeypatch) -> None:
+    monkeypatch.setattr(inventory_router, "INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS", 10)
+    complete_id = uuid.uuid4()
+    legacy_id = uuid.uuid4()
+    scope = inventory_router._inventory_aggregate_scope(
+        [
+            (
+                complete_id,
+                "COMPLETE",
+                _aggregate_summary(file_types=2, truncated=True),
+            ),
+            (legacy_id, "COMPLETE", {"items": 11}),
+        ]
+    )
+
+    assert len(scope["aggregates"]) == 1
+    assert scope["fallback_run_ids"] == [legacy_id]
+    assert scope["fallback_allowed"] is False
+    assert scope["truncated_extensions"] == 1
+    assert scope["reasons"] == [
+        "legacy_or_invalid_aggregate",
+        "bounded_fallback_exceeded",
+        "extension_materialization_truncated",
+    ]
+    coverage = inventory_router._inventory_coverage(
+        scope,
+        counts_available=False,
+        extensions_complete=False,
+    )
+    assert coverage["state"] == "unavailable"
+    assert coverage["counts_available"] is False
+    assert coverage["extensions_complete"] is False
+
+
+def test_inventory_scope_admission_rejects_unbounded_run_or_summary_transfer() -> None:
+    fake_db = _FakeDb(
+        execute_queue=[
+            _ExecuteResult(
+                [
+                    SimpleNamespace(
+                        run_count=inventory_router.INVENTORY_AGGREGATE_SCOPE_MAX_RUNS + 1,
+                        ingesting_count=2,
+                        summary_bytes=inventory_router.INVENTORY_AGGREGATE_SCOPE_MAX_BYTES + 1,
+                    )
+                ]
+            )
+        ]
+    )
+
+    admission = inventory_router._inventory_scope_admission(fake_db, uuid.uuid4(), [])
+    scope = inventory_router._unavailable_inventory_aggregate_scope(admission)
+    coverage = inventory_router._inventory_coverage(
+        scope,
+        counts_available=False,
+        extensions_complete=False,
+    )
+
+    assert admission["admitted"] is False
+    assert admission["reasons"] == [
+        "aggregate_scope_run_limit_exceeded",
+        "aggregate_scope_byte_limit_exceeded",
+    ]
+    assert coverage["state"] == "unavailable"
+    assert coverage["scope_admitted"] is False
+    assert "Select at most" in coverage["recovery_hint"]
+    assert len(fake_db.statements) == 1, "admission must happen before loading per-run summary JSON"
+
+
+def test_fallback_cardinality_is_verified_independently_of_legacy_summary_estimate() -> None:
+    fake_db = _FakeDb(
+        execute_queue=[
+            _ExecuteResult([inventory_router.INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS + 1])
+        ]
+    )
+
+    assert inventory_router._fallback_cardinality_within_bound(fake_db, [uuid.uuid4()]) is False
+
+
+def test_fallback_consumers_use_a_deleted_aware_physical_row_cap() -> None:
+    fallback = inventory_router._bounded_fallback_items(
+        [uuid.uuid4()],
+        name="bounded_test_items",
+    )
+    sql = str(
+        select(fallback.c.name, fallback.c.is_dir).compile(
+            dialect=postgresql.dialect(),
+            compile_kwargs={"literal_binds": True},
+        )
+    )
+
+    assert "items.deleted IS false" in sql
+    assert f"LIMIT {inventory_router.INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS + 1}" in sql
+
+
+def test_inventory_extension_materializations_merge_counts_across_runs() -> None:
+    aggregates = [
+        inventory_router._validated_inventory_aggregate(
+            _aggregate_summary(
+                items=3,
+                files=3,
+                directories=0,
+                extensions=[{"ext": ".pdf", "count": 2}, {"ext": ".txt", "count": 1}],
+            )
+        ),
+        inventory_router._validated_inventory_aggregate(
+            _aggregate_summary(
+                items=4,
+                files=4,
+                directories=0,
+                extensions=[{"ext": ".pdf", "count": 3}, {"ext": ".csv", "count": 1}],
+            )
+        ),
+    ]
+
+    counts = inventory_router._extension_counts_from_aggregates(
+        [aggregate for aggregate in aggregates if aggregate is not None]
+    )
+
+    assert counts == {".pdf": 5, ".txt": 1, ".csv": 1}
+    assert len(counts) == 3  # Global distinct union; per-run distinct counts would incorrectly sum to four.
+
+
 def test_inventory_saved_investigations_create_list_and_delete(monkeypatch) -> None:
     project_id = uuid.uuid4()
     fake_db = _FakeDb()
-    monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
-
-    existing = SavedInvestigation(
-        project_id=project_id,
-        created_by_user_id=uuid.uuid4(),
-        name="Existing search",
-        description="Old investigation",
-        target_tab="items",
-        query_text="ext:.xlsx endpoint:fs-01",
-        definition_json={"active_tab": "items", "ext": ".xlsx"},
+    required_roles: list[object] = []
+    monkeypatch.setattr(
+        inventory_router,
+        "require_project_role",
+        lambda _project_id, role, *_args, **_kwargs: required_roles.append(role),
     )
-    existing.id = uuid.uuid4()
-    existing.created_at = datetime.now(tz=UTC)
-    existing.updated_at = existing.created_at
-    fake_db.execute_queue.append(_ExecuteResult([existing]))
+
+    existing = _saved_investigation_row(project_id=project_id)
+    fake_db.execute_queue.append(_ExecuteResult([0]))
+    monkeypatch.setattr(inventory_router, "advisory_xact_lock", lambda *_args, **_kwargs: None)
 
     client = _client_for_db(fake_db)
     try:
@@ -147,16 +381,59 @@ def test_inventory_saved_investigations_create_list_and_delete(monkeypatch) -> N
         )
         created_id = uuid.UUID(create_response.json()["id"])
         created = next(obj for obj in fake_db.added if isinstance(obj, SavedInvestigation))
-        fake_db.get_map[(SavedInvestigation, created_id)] = created
+        updated_row = _saved_investigation_row(
+            project_id=project_id,
+            investigation_id=created_id,
+            name="Updated review",
+            description=None,
+            query_text=created.query_text,
+            definition=created.definition_json,
+        )
+        fake_db.execute_queue.extend(
+            [
+                _ExecuteResult(
+                    [
+                        SimpleNamespace(
+                            id=created_id,
+                            definition_schema_version=created.definition_schema_version,
+                            definition_size_bytes=created.definition_size_bytes,
+                            definition=created.definition_json,
+                            legacy_safe_candidate=False,
+                            updated_at=created.updated_at,
+                        )
+                    ]
+                ),
+                _ExecuteResult([updated_row]),
+                _ExecuteResult([existing]),
+                _ExecuteResult(
+                    [SimpleNamespace(id=created_id, updated_at=updated_row.updated_at)]
+                ),
+                _ExecuteResult([created_id]),
+            ]
+        )
 
+        update_response = client.patch(
+            f"/projects/{project_id}/inventory/investigations/{created_id}",
+            json={
+                "expected_updated_at": created.updated_at.isoformat(),
+                "name": "Updated review",
+                "description": None,
+            },
+        )
         list_response = client.get(f"/projects/{project_id}/inventory/investigations")
-        delete_response = client.delete(f"/projects/{project_id}/inventory/investigations/{created_id}")
+        delete_response = client.delete(
+            f"/projects/{project_id}/inventory/investigations/{created_id}",
+            params={"expected_updated_at": updated_row.updated_at.isoformat()},
+        )
     finally:
         _clear_overrides()
 
     assert create_response.status_code == 200
     assert create_response.json()["name"] == "Quarterly review"
     assert create_response.json()["definition"]["endpoint"] == "fs-01"
+    assert update_response.status_code == 200
+    assert update_response.json()["name"] == "Updated review"
+    assert update_response.json()["description"] is None
 
     assert list_response.status_code == 200
     payload = list_response.json()
@@ -165,7 +442,289 @@ def test_inventory_saved_investigations_create_list_and_delete(monkeypatch) -> N
 
     assert delete_response.status_code == 200
     assert delete_response.json() == {"ok": True}
-    assert fake_db.deleted == [created]
+    assert any(str(statement).startswith("DELETE FROM saved_investigations") for statement in fake_db.statements)
+    assert required_roles == [
+        inventory_router.ProjectRole.OPERATOR,
+        inventory_router.ProjectRole.OPERATOR,
+        inventory_router.ProjectRole.VIEWER,
+        inventory_router.ProjectRole.OPERATOR,
+    ]
+
+
+def test_inventory_saved_investigation_limit_is_atomic_and_actionable(monkeypatch) -> None:
+    project_id = uuid.uuid4()
+    fake_db = _FakeDb(execute_queue=[_ExecuteResult([200])])
+    lock_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        inventory_router,
+        "advisory_xact_lock",
+        lambda _db, namespace, resource: lock_calls.append((namespace, resource)),
+    )
+
+    client = _client_for_db(fake_db)
+    try:
+        response = client.post(
+            f"/projects/{project_id}/inventory/investigations",
+            json={"name": "One too many", "definition": {}},
+        )
+    finally:
+        _clear_overrides()
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == {
+        "code": "SAVED_INVESTIGATION_LIMIT_REACHED",
+        "message": (
+            "This project has reached its saved-investigation limit. "
+            "Delete an existing saved investigation before creating another."
+        ),
+        "limit": 200,
+    }
+    assert lock_calls == [("share-sentinel", f"saved-investigations:{project_id}")]
+    assert fake_db.added == []
+    assert fake_db.commit_count == 0
+
+
+def test_legacy_saved_definition_is_quarantined_without_online_json_expansion(monkeypatch) -> None:
+    project_id = uuid.uuid4()
+    legacy = _saved_investigation_row(project_id=project_id, trusted=False)
+    fake_db = _FakeDb(execute_queue=[_ExecuteResult([legacy])])
+    monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
+
+    client = _client_for_db(fake_db)
+    try:
+        response = client.get(f"/projects/{project_id}/inventory/investigations")
+    finally:
+        _clear_overrides()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["unavailable_definitions"] == 1
+    assert payload["items"][0]["definition"] is None
+    assert payload["items"][0]["definition_available"] is False
+    assert payload["items"][0]["definition_unavailable_reason"] == "legacy_definition_quarantined"
+    statement = str(fake_db.statements[0])
+    assert "CASE WHEN" in statement
+    assert "definition_schema_version" in statement
+    assert "definition_size_bytes" in statement
+    assert "pg_column_compression" in statement
+    assert "pg_column_size" in statement
+    assert "octet_length" not in statement
+    assert "CAST(saved_investigations.definition" not in statement
+
+
+def test_small_uncompressed_legacy_saved_definition_remains_usable(monkeypatch) -> None:
+    project_id = uuid.uuid4()
+    legacy = _saved_investigation_row(project_id=project_id, trusted=False, legacy_safe=True)
+    fake_db = _FakeDb(execute_queue=[_ExecuteResult([legacy])])
+    monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
+
+    client = _client_for_db(fake_db)
+    try:
+        response = client.get(f"/projects/{project_id}/inventory/investigations")
+    finally:
+        _clear_overrides()
+
+    assert response.status_code == 200
+    item = response.json()["items"][0]
+    assert item["definition_available"] is True
+    assert item["definition_trust_state"] == "legacy_safe"
+    assert item["definition"] == {"active_tab": "items", "ext": ".xlsx"}
+
+
+def test_legacy_saved_definition_requires_bounded_replacement_but_delete_stays_safe(monkeypatch) -> None:
+    project_id = uuid.uuid4()
+    investigation_id = uuid.uuid4()
+    updated_at = datetime.now(tz=UTC)
+    fake_db = _FakeDb(
+        execute_queue=[
+            _ExecuteResult(
+                [
+                    SimpleNamespace(
+                        id=investigation_id,
+                        definition_schema_version=None,
+                        definition_size_bytes=None,
+                        updated_at=updated_at,
+                    )
+                ]
+            ),
+            _ExecuteResult([SimpleNamespace(id=investigation_id, updated_at=updated_at)]),
+            _ExecuteResult([investigation_id]),
+        ]
+    )
+    monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
+
+    client = _client_for_db(fake_db)
+    try:
+        update_response = client.patch(
+            f"/projects/{project_id}/inventory/investigations/{investigation_id}",
+            json={
+                "expected_updated_at": updated_at.isoformat(),
+                "description": "metadata-only update",
+            },
+        )
+        delete_response = client.delete(
+            f"/projects/{project_id}/inventory/investigations/{investigation_id}",
+            params={"expected_updated_at": updated_at.isoformat()},
+        )
+    finally:
+        _clear_overrides()
+
+    assert update_response.status_code == 409
+    assert update_response.json()["detail"]["code"] == (
+        "SAVED_INVESTIGATION_DEFINITION_REPLACEMENT_REQUIRED"
+    )
+    assert delete_response.status_code == 200
+    metadata_select = str(fake_db.statements[0])
+    delete_metadata_select = str(fake_db.statements[1])
+    delete_statement = str(fake_db.statements[2])
+    assert "CASE WHEN" in metadata_select
+    assert "pg_column_compression" in metadata_select
+    assert "octet_length" not in metadata_select
+    assert "CAST(saved_investigations.definition" not in metadata_select
+    assert "saved_investigations.definition " not in delete_metadata_select
+    assert "RETURNING saved_investigations.id" in delete_statement
+    assert "saved_investigations.definition " not in delete_statement
+
+
+def test_safe_legacy_saved_definition_is_promoted_during_metadata_update(monkeypatch) -> None:
+    project_id = uuid.uuid4()
+    investigation_id = uuid.uuid4()
+    updated_at = datetime.now(tz=UTC)
+    definition = {"active_tab": "items", "filters": {"ext_filter": ".pdf"}}
+    promoted = _saved_investigation_row(
+        project_id=project_id,
+        investigation_id=investigation_id,
+        name="Promoted view",
+        definition=definition,
+    )
+    fake_db = _FakeDb(
+        execute_queue=[
+            _ExecuteResult(
+                [
+                    SimpleNamespace(
+                        id=investigation_id,
+                        definition_schema_version=None,
+                        definition_size_bytes=None,
+                        definition=definition,
+                        legacy_safe_candidate=True,
+                        updated_at=updated_at,
+                    )
+                ]
+            ),
+            _ExecuteResult([promoted]),
+        ]
+    )
+    monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
+
+    client = _client_for_db(fake_db)
+    try:
+        response = client.patch(
+            f"/projects/{project_id}/inventory/investigations/{investigation_id}",
+            json={"expected_updated_at": updated_at.isoformat(), "name": "Promoted view"},
+        )
+    finally:
+        _clear_overrides()
+
+    assert response.status_code == 200
+    assert response.json()["definition"] == definition
+    update_sql = str(fake_db.statements[1])
+    assert "definition_schema_version" in update_sql
+    assert "definition_size_bytes" in update_sql
+
+
+def test_saved_investigation_mutations_reject_stale_revision(monkeypatch) -> None:
+    project_id = uuid.uuid4()
+    investigation_id = uuid.uuid4()
+    current_updated_at = datetime.now(tz=UTC)
+    stale_updated_at = current_updated_at.replace(year=current_updated_at.year - 1)
+    fake_db = _FakeDb(
+        execute_queue=[
+            _ExecuteResult(
+                [
+                    SimpleNamespace(
+                        id=investigation_id,
+                        definition_schema_version=(
+                            inventory_router.SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION
+                        ),
+                        definition_size_bytes=2,
+                        updated_at=current_updated_at,
+                    )
+                ]
+            ),
+            _ExecuteResult(
+                [SimpleNamespace(id=investigation_id, updated_at=current_updated_at)]
+            ),
+        ]
+    )
+    monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
+
+    client = _client_for_db(fake_db)
+    try:
+        update_response = client.patch(
+            f"/projects/{project_id}/inventory/investigations/{investigation_id}",
+            json={
+                "expected_updated_at": stale_updated_at.isoformat(),
+                "description": "preserve this draft",
+            },
+        )
+        delete_response = client.delete(
+            f"/projects/{project_id}/inventory/investigations/{investigation_id}",
+            params={"expected_updated_at": stale_updated_at.isoformat()},
+        )
+    finally:
+        _clear_overrides()
+
+    assert update_response.status_code == 409
+    assert update_response.json()["detail"]["code"] == "SAVED_INVESTIGATION_STALE"
+    assert delete_response.status_code == 409
+    assert delete_response.json()["detail"]["code"] == "SAVED_INVESTIGATION_STALE"
+    assert all(
+        not str(statement).startswith(("UPDATE saved_investigations", "DELETE FROM saved_investigations"))
+        for statement in fake_db.statements
+    )
+
+
+@pytest.mark.parametrize(
+    "payload, expected_fragment",
+    [
+        ({"name": "   ", "definition": {}}, "name must not be blank"),
+        (
+            {
+                "name": "Too deep",
+                "definition": {"a": {"b": {"c": {"d": {"e": {"f": {"g": {"h": 1}}}}}}}},
+            },
+            "at most 8 levels deep",
+        ),
+        (
+            {"name": "Too large", "definition": {"value": "x" * 5000}},
+            "definition strings must be at most 4096 characters",
+        ),
+        (
+            {"name": "Unsafe integer", "definition": {"value": 2**80}},
+            "definition integers must fit in a signed 64-bit value",
+        ),
+        (
+            {"name": "Exponent number", "definition": {"value": 1e20}},
+            "floating-point numbers are not supported",
+        ),
+        (
+            {"name": "Negative zero", "definition": {"value": -0.0}},
+            "floating-point numbers are not supported",
+        ),
+    ],
+)
+def test_inventory_saved_investigation_payloads_are_bounded(payload, expected_fragment) -> None:
+    fake_db = _FakeDb()
+    client = _client_for_db(fake_db)
+    try:
+        response = client.post(f"/projects/{uuid.uuid4()}/inventory/investigations", json=payload)
+    finally:
+        _clear_overrides()
+
+    assert response.status_code == 422
+    assert expected_fragment in response.text
+    assert fake_db.statements == []
 
 
 def test_inventory_resources_accepts_unknown_and_exposes_access_capabilities(monkeypatch) -> None:
@@ -596,6 +1155,67 @@ def test_inventory_csv_stream_audits_generator_cancellation(monkeypatch) -> None
     assert terminal_audits[0]["action"] == "PROJECT_INVENTORY_CSV_EXPORT_CANCELLED"
     assert terminal_audits[0]["metadata"]["result_count"] == 0
     assert terminal_audits[0]["metadata"]["batch_count"] == 0
+
+
+def test_inventory_csv_renewal_loss_terminates_stream_and_audits_failure(monkeypatch) -> None:
+    terminal_audits: list[dict[str, Any]] = []
+    releases: list[bool] = []
+    monkeypatch.setattr(
+        inventory_router,
+        "_record_inventory_export_terminal_audit",
+        lambda **kwargs: terminal_audits.append(kwargs),
+    )
+    auth = AuthContext(
+        user_id=uuid.uuid4(),
+        token_id=None,
+        token_project_id=None,
+        token_role=None,
+        token_scopes=None,
+    )
+    lease_lost = inventory_router.threading.Event()
+    stream = inventory_router._inventory_csv_stream(
+        project_id=uuid.uuid4(),
+        tab="items",
+        run_ids=[],
+        query_groups=[],
+        include_deleted=False,
+        high_watermark=0,
+        first_batch=[],
+        export_id="export-renewal-loss",
+        auth=auth,
+        request_metadata={},
+        scope_metadata={"tab": "items"},
+        lease_lost_event=lease_lost,
+    )
+    has_initial_chunk, initial_chunk = inventory_router._next_inventory_csv_chunk(stream)
+    assert has_initial_chunk is True
+    assert initial_chunk is not None
+    response = inventory_router._InventoryCSVStreamingResponse(
+        stream,
+        initial_chunk=initial_chunk,
+        release_slot=lambda: releases.append(True),
+        renew_slot=lambda: False,
+        lease_lost_event=lease_lost,
+        export_id="export-renewal-loss",
+        media_type="text/csv",
+        headers={},
+    )
+
+    async def lose_lease_and_consume() -> None:
+        assert await response._renew_lease_once() is False
+        with pytest.raises(
+            inventory_router._InventoryExportLeaseLost,
+            match="distributed inventory export lease",
+        ):
+            async for _chunk in response.body_iterator:
+                pass
+
+    asyncio.run(lose_lease_and_consume())
+
+    assert releases == [True]
+    assert terminal_audits[0]["action"] == "PROJECT_INVENTORY_CSV_EXPORT_FAILED"
+    assert terminal_audits[0]["metadata"]["failure_type"] == "_InventoryExportLeaseLost"
+    assert terminal_audits[0]["metadata"]["failure_code"] == "INVENTORY_EXPORT_LEASE_LOST"
 
 
 def test_inventory_csv_export_has_stable_headers_for_every_tab(monkeypatch) -> None:
@@ -1118,30 +1738,44 @@ def test_inventory_saved_investigations_update(monkeypatch) -> None:
     fake_db = _FakeDb()
     monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
 
-    existing = SavedInvestigation(
+    replacement = {"active_tab": "resources", "resource_access": "readable"}
+    previous_updated_at = datetime.now(tz=UTC)
+    updated_row = _saved_investigation_row(
         project_id=project_id,
-        created_by_user_id=uuid.uuid4(),
-        name="Existing search",
-        description="Old investigation",
-        target_tab="items",
-        query_text="ext:.xlsx endpoint:fs-01",
-        definition_json={"active_tab": "items", "ext": ".xlsx"},
+        investigation_id=investigation_id,
+        name="Finance view",
+        description="Updated investigation",
+        target_tab="resources",
+        query_text="access = readable",
+        definition=replacement,
     )
-    existing.id = investigation_id
-    existing.created_at = datetime.now(tz=UTC)
-    existing.updated_at = existing.created_at
-    fake_db.get_map[(SavedInvestigation, investigation_id)] = existing
+    fake_db.execute_queue.extend(
+        [
+            _ExecuteResult(
+                [
+                    SimpleNamespace(
+                        id=investigation_id,
+                        definition_schema_version=None,
+                        definition_size_bytes=None,
+                        updated_at=previous_updated_at,
+                    )
+                ]
+            ),
+            _ExecuteResult([updated_row]),
+        ]
+    )
 
     client = _client_for_db(fake_db)
     try:
         update_response = client.patch(
             f"/projects/{project_id}/inventory/investigations/{investigation_id}",
             json={
+                "expected_updated_at": previous_updated_at.isoformat(),
                 "name": "Finance view",
                 "description": "Updated investigation",
                 "target_tab": "resources",
                 "query_text": "access = readable",
-                "definition": {"active_tab": "resources", "resource_access": "readable"},
+                "definition": replacement,
             },
         )
     finally:
@@ -1152,5 +1786,6 @@ def test_inventory_saved_investigations_update(monkeypatch) -> None:
     assert payload["name"] == "Finance view"
     assert payload["target_tab"] == "resources"
     assert payload["definition"]["resource_access"] == "readable"
-    assert existing.name == "Finance view"
-    assert existing.query_text == "access = readable"
+    update_sql = str(fake_db.statements[1])
+    assert "definition_schema_version" in update_sql
+    assert "definition_size_bytes" in update_sql

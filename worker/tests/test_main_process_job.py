@@ -28,6 +28,24 @@ def _bypass_integrity_for_legacy_stream_fakes(monkeypatch):
 
     monkeypatch.setattr(main, "open_verified_artifact_stream", _open_unverified)
     monkeypatch.setattr(main, "verify_artifact_integrity", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        main,
+        "build_completion_inventory_aggregate",
+        lambda *_args, **_kwargs: {
+            "schema_version": 1,
+            "state": "complete",
+            "semantics": "active_normalized_items_v1",
+            "generated_at": "2026-01-01T00:00:00+00:00",
+            "items": 0,
+            "files": 0,
+            "directories": 0,
+            "file_types": 0,
+            "extensions": [],
+            "extensions_materialized": 0,
+            "extensions_truncated": False,
+            "extension_limit": 2048,
+        },
+    )
 
 
 def test_process_job_returns_early_for_invalid_run_id(monkeypatch) -> None:
@@ -870,7 +888,25 @@ def test_process_job_uses_persisted_summary_instead_of_producer_claim(monkeypatc
     result = main.process_job({"run_id": run_id, "project_id": project_id, "artifact_key": "artifact.ndjson"})
 
     assert result == "complete"
-    assert complete_summaries == [authoritative]
+    assert complete_summaries == [
+        {
+            **authoritative,
+            "_inventory_aggregate": {
+                "schema_version": 1,
+                "state": "complete",
+                "semantics": "active_normalized_items_v1",
+                "generated_at": "2026-01-01T00:00:00+00:00",
+                "items": 0,
+                "files": 0,
+                "directories": 0,
+                "file_types": 0,
+                "extensions": [],
+                "extensions_materialized": 0,
+                "extensions_truncated": False,
+                "extension_limit": 2048,
+            },
+        }
+    ]
 
 
 def test_process_job_propagates_failure_before_authoritative_run_state_is_loaded(monkeypatch) -> None:

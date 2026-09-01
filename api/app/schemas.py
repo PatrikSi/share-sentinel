@@ -24,6 +24,38 @@ class UserAdminOut(UserOut):
     created_at: datetime
 
 
+class ExternalIdentityAdminCreateIn(BaseModel):
+    subject: str = Field(min_length=1, max_length=4096)
+    confirm_email: EmailStr
+    expected_issuer: str = Field(min_length=1, max_length=2048)
+
+    @field_validator("subject", "expected_issuer")
+    @classmethod
+    def reject_ambiguous_external_identity_value(cls, value: str, info) -> str:
+        if not value.strip():
+            raise ValueError(f"{info.field_name} must not be blank")
+        if value != value.strip():
+            raise ValueError(f"{info.field_name} must not contain leading or trailing whitespace")
+        if any(ord(character) < 32 or ord(character) == 127 for character in value):
+            raise ValueError(f"{info.field_name} must not contain control characters")
+        return value
+
+
+class ExternalIdentityAdminUnlinkIn(BaseModel):
+    confirm_email: EmailStr
+
+
+class ExternalIdentityAdminOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    user_email: EmailStr
+    issuer: str
+    subject: str
+    email_at_link: EmailStr
+    created_at: datetime
+    last_login_at: datetime | None
+
+
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
@@ -41,6 +73,8 @@ class RegistrationSettingsOut(BaseModel):
     password_require_uppercase: bool
     password_require_number: bool
     password_require_special: bool
+    sso_enabled: bool
+    sso_display_name: str | None = None
 
 
 class SecuritySettingsOut(BaseModel):
@@ -60,6 +94,10 @@ class SecuritySettingsOut(BaseModel):
     rbac_enabled: bool
     mfa_enabled: bool
     sso_enabled: bool
+    sso_display_name: str | None = None
+    sso_issuer: str | None = None
+    sso_allow_email_linking: bool = False
+    sso_auto_provision: bool = False
     scim_enabled: bool
     password_history_enforced: bool
     session_idle_timeout_minutes: int | None
@@ -568,12 +606,98 @@ class ProjectMembershipUpsertIn(BaseModel):
     role: ProjectRole
 
 
+MAX_SAVED_INVESTIGATION_DEFINITION_BYTES = 32 * 1024
+MAX_SAVED_INVESTIGATION_DEFINITION_DEPTH = 8
+MAX_SAVED_INVESTIGATION_DEFINITION_NODES = 512
+MAX_SAVED_INVESTIGATION_DEFINITION_KEY_CHARS = 128
+MAX_SAVED_INVESTIGATION_DEFINITION_STRING_CHARS = 4096
+SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION = 1
+
+
+def _validate_saved_investigation_name(value: str) -> str:
+    normalized = value.strip()
+    if not normalized:
+        raise ValueError("name must not be blank")
+    return normalized
+
+
+def saved_investigation_definition_encoded_bytes(value: dict[str, Any]) -> int:
+    return len(
+        json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode(
+            "utf-8"
+        )
+    )
+
+
+def validate_saved_investigation_definition(value: dict[str, Any]) -> dict[str, Any]:
+    pending: list[tuple[Any, int]] = [(value, 1)]
+    seen_nodes = 0
+    while pending:
+        current, depth = pending.pop()
+        seen_nodes += 1
+        if seen_nodes > MAX_SAVED_INVESTIGATION_DEFINITION_NODES:
+            raise ValueError(
+                f"definition must contain at most {MAX_SAVED_INVESTIGATION_DEFINITION_NODES} values"
+            )
+        if depth > MAX_SAVED_INVESTIGATION_DEFINITION_DEPTH:
+            raise ValueError(
+                f"definition must be at most {MAX_SAVED_INVESTIGATION_DEFINITION_DEPTH} levels deep"
+            )
+        if isinstance(current, dict):
+            for key, child in current.items():
+                if not isinstance(key, str) or len(key) > MAX_SAVED_INVESTIGATION_DEFINITION_KEY_CHARS:
+                    raise ValueError(
+                        "definition keys must be strings of at most "
+                        f"{MAX_SAVED_INVESTIGATION_DEFINITION_KEY_CHARS} characters"
+                    )
+                pending.append((child, depth + 1))
+        elif isinstance(current, list):
+            pending.extend((child, depth + 1) for child in current)
+        elif isinstance(current, str):
+            if len(current) > MAX_SAVED_INVESTIGATION_DEFINITION_STRING_CHARS:
+                raise ValueError(
+                    "definition strings must be at most "
+                    f"{MAX_SAVED_INVESTIGATION_DEFINITION_STRING_CHARS} characters"
+                )
+        elif current is None or isinstance(current, bool):
+            continue
+        elif isinstance(current, int):
+            if current < -(2**63) or current > 2**63 - 1:
+                raise ValueError("definition integers must fit in a signed 64-bit value")
+        elif isinstance(current, float):
+            raise ValueError(
+                "definition floating-point numbers are not supported; use strings or integers"
+            )
+        else:
+            raise ValueError("definition must contain only JSON-compatible values")
+
+    try:
+        encoded_size = saved_investigation_definition_encoded_bytes(value)
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError("definition must be valid JSON") from exc
+    if encoded_size > MAX_SAVED_INVESTIGATION_DEFINITION_BYTES:
+        raise ValueError(
+            f"definition must be at most {MAX_SAVED_INVESTIGATION_DEFINITION_BYTES} encoded bytes"
+        )
+    return value
+
+
 class SavedInvestigationIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
     target_tab: str = Field(default="items", min_length=1, max_length=32)
     query_text: str = Field(default="", max_length=4000)
     definition: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return _validate_saved_investigation_name(value)
+
+    @field_validator("definition")
+    @classmethod
+    def validate_definition(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return validate_saved_investigation_definition(value)
 
     @field_validator("target_tab")
     @classmethod
@@ -585,11 +709,33 @@ class SavedInvestigationIn(BaseModel):
 
 
 class SavedInvestigationUpdateIn(BaseModel):
+    expected_updated_at: datetime
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
     target_tab: str | None = Field(default=None, min_length=1, max_length=32)
     query_text: str | None = Field(default=None, max_length=4000)
     definition: dict[str, Any] | None = None
+
+    @field_validator("expected_updated_at")
+    @classmethod
+    def validate_expected_updated_at(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("expected_updated_at must include a timezone")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _validate_saved_investigation_name(value)
+
+    @field_validator("definition")
+    @classmethod
+    def validate_definition(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return validate_saved_investigation_definition(value)
 
     @field_validator("target_tab")
     @classmethod

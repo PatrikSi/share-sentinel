@@ -1,6 +1,6 @@
 # Security review
 
-Review date: 2026-08-30
+Review date: 2026-09-01
 Target: Share Sentinel `dev` continuous-monitoring expansion
 Scope: API, worker, collector, UI, dependency manifests, containers, and reference Compose topology
 
@@ -134,17 +134,34 @@ This is a code and configuration review, not a penetration test or certification
 - Status: Mitigated in the reference Compose ingress
 - Affected: `docker-compose.yml`, `deploy/traefik/routes.yml`, `api/app/routers/runs.py`
 - Risk: the HTTP framework parses and may spool multipart files before endpoint authorization and application streaming limits run, allowing oversized unauthenticated requests to consume temporary storage.
-- Resolution: Traefik's buffering middleware rejects bodies above a positive configurable ceiling with `413` before forwarding them. The default inherits `UPLOAD_MAX_BYTES`; the gateway has a dedicated spool volume and CI exercises the rejection path.
-- Remaining risk: an unauthenticated body at or below the ceiling is still buffered. Keep the gateway loopback-bound behind a rate-limited TLS ingress, monitor spool capacity, and use a deployment-specific concurrency limit where exposure warrants it.
+- Resolution: Traefik's buffering middleware rejects bodies above a positive configurable ceiling with `413` before forwarding them. Only the exact artifact-upload route receives the `UPLOAD_MAX_BYTES`-sized allowance; ordinary API routes default to 2 MiB and static UI routes to 64 KiB. Separate gateway-local in-flight pools bound artifact, ordinary API, and UI buffering, with each pool running before its buffer and the artifact pool defaulting to two slots. Routers accept only the configured `APP_HOST`, preventing Traefik's default request-host grouping from multiplying those pools through alternate Host headers. A finite four-hour request-read deadline replaces Traefik's incompatible 60-second default for supported large uploads. The gateway has a dedicated spool volume, and CI proves host isolation, route-specific body ceilings, the artifact allowance, and in-flight admission.
+- Remaining risk: an unauthenticated artifact body at or below the large ceiling can occupy one of the bounded slots. Keep the gateway loopback-bound behind an authenticated/rate-limited TLS ingress, reserve roughly `upload slots × artifact limit` plus headroom per gateway replica, and mirror both controls at the outer edge.
+
+### SS-SEC-016 — External identity trust and account binding
+
+- Severity: High
+- Status: Resolved within the configured-provider boundary
+- Affected: `api/app/services/oidc.py`, `api/app/routers/auth.py`, `api/app/models.py`, and OIDC deployment settings
+- Resolution: OIDC is opt-in and fail-fast configured. The authorization-code flow uses PKCE, nonce, one-time Redis state, and an HttpOnly browser-correlation cookie. ID tokens require an allowed asymmetric algorithm, an exact issuer/audience, lifetime claims, a unique matching signing key (including a fail-closed exactly-one compatible fallback when `kid` is absent), matching key use/operations/algorithm, and authorized-party validation for multi-audience tokens. Provider redirects are disabled for token and key retrieval, responses and timeouts are bounded, and JWKS refresh uses a bounded single-flight path without holding its coordination lock during network I/O. NAT-tolerant admission limits, a post-state correlation limit, a non-blocking token-exchange bulkhead, and a short provider-failure backoff protect unrelated API work during login bursts or IdP outages. External identities are durably bound by hashed issuer/subject keys and resolve before mutable email policy. Automatic provisioning and automatic email linking are disabled by default; enabling either requires an explicit domain allowlist, and only the standard verified `email` claim can drive automatic linking. Audited sysadmin pre-bind/unlink operations provide a recovery path without enabling email matching, with an exact expected-issuer precondition guarding provider rollover.
+- Remaining responsibility: protect the client secret and state stores, use HTTPS, configure only a trusted provider, keep verified-email enforcement enabled unless the provider's signed email semantics have been independently reviewed, restrict auto-provisioning to explicit domains, and test issuer/key rotation. The provider owns MFA and Conditional Access; Share Sentinel does not implement SCIM, discovery, or provider-driven session revocation.
+
+### SS-SEC-017 — Authorization values exposed by server access logs
+
+- Severity: High when OIDC is enabled
+- Status: Resolved in the reference API image
+- Affected: `api/Dockerfile` and OIDC callback handling
+- Risk: Uvicorn's default access log includes the request query string, so retained container logs would capture short-lived OIDC authorization codes and state values.
+- Resolution: the API image disables Uvicorn's query-bearing access log. Application request and audit logging remains path-only and deliberately excludes query strings, callback responses set `Referrer-Policy: no-referrer`, and the deployment hardening check prevents the unsafe server default from returning unnoticed.
+- Remaining responsibility: configure every outer proxy, load balancer, APM agent, and log collector to redact or omit query strings on the OIDC callback route.
 
 ## Accepted product limitations
 
-- No MFA, SSO, SCIM, or external identity-provider integration.
+- No application-native MFA, SCIM, OIDC discovery, upstream logout/session revocation, or multi-provider selection. One statically configured OIDC provider is supported; it owns MFA and Conditional Access.
 - No turnkey TLS or HA topology; TLS termination and proxy policy are deployment responsibilities.
 - No malware/content scanner for uploaded artifacts.
 - No formal compatibility guarantee for multiple application versions running during migration.
 - No automatic notification connector, custom policy authoring, or retention scheduler.
 - No complete group-membership/inheritance expansion or cross-provider effective-entitlement engine.
-- No dedicated worker HTTP metrics endpoint or comprehensive per-stage tracing dashboard; the sysadmin API metrics endpoint exposes bounded durable backlog/age and dependency signals.
+- No dedicated worker HTTP metrics endpoint or comprehensive per-stage tracing dashboard; the privileged API metrics endpoint exposes bounded durable backlog/age and dependency signals to a sysadmin session or the dedicated scrape token.
 
 These limitations do not block an initial source release, but they should be revisited before high-assurance or large multi-tenant use.

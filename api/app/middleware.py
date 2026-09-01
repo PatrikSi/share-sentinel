@@ -45,7 +45,14 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        # OIDC authorization codes and state arrive in the callback query.
+        # Prevent the redirect/navigation chain from forwarding that URL in a
+        # same-origin Referer header even though application logs are path-only.
+        response.headers["Referrer-Policy"] = (
+            "no-referrer"
+            if request.url.path.endswith("/auth/oidc/callback")
+            else "strict-origin-when-cross-origin"
+        )
         response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()"
         if request.url.path.startswith("/auth/") or "set-cookie" in response.headers:
             response.headers["Cache-Control"] = "no-store"

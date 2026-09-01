@@ -29,6 +29,8 @@ class MetricsRegistry:
         self._http_request_duration_seconds_sum: dict[tuple[str, str], float] = defaultdict(float)
         self._http_request_duration_seconds_count: dict[tuple[str, str], int] = defaultdict(int)
         self._database_errors_total: dict[str, int] = defaultdict(int)
+        self._oidc_token_exchanges_total: dict[str, int] = defaultdict(int)
+        self._oidc_token_exchanges_inflight = 0
 
     def reset(self) -> None:
         with self._lock:
@@ -38,6 +40,8 @@ class MetricsRegistry:
             self._http_request_duration_seconds_sum.clear()
             self._http_request_duration_seconds_count.clear()
             self._database_errors_total.clear()
+            self._oidc_token_exchanges_total.clear()
+            self._oidc_token_exchanges_inflight = 0
 
     def record_http_request(self, method: str, path: str, status_code: int, latency_seconds: float) -> None:
         normalized_method = _normalize_method(method)
@@ -67,6 +71,22 @@ class MetricsRegistry:
         normalized_error = _normalize_error(error)
         with self._lock:
             self._database_errors_total[normalized_error] += 1
+
+    def record_oidc_token_exchange_started(self) -> None:
+        with self._lock:
+            self._oidc_token_exchanges_total["started"] += 1
+            self._oidc_token_exchanges_inflight += 1
+
+    def record_oidc_token_exchange_finished(self, outcome: str) -> None:
+        normalized_outcome = _normalize_error(outcome)
+        with self._lock:
+            self._oidc_token_exchanges_total[normalized_outcome] += 1
+            self._oidc_token_exchanges_inflight = max(0, self._oidc_token_exchanges_inflight - 1)
+
+    def record_oidc_token_exchange_rejected(self, reason: str) -> None:
+        normalized_reason = _normalize_error(reason)
+        with self._lock:
+            self._oidc_token_exchanges_total[normalized_reason] += 1
 
     def render_prometheus(self) -> str:
         with self._lock:
@@ -106,6 +126,26 @@ class MetricsRegistry:
                     + _labels({"error": error})
                     + f" {count}"
                 )
+
+            lines.extend(
+                [
+                    "# HELP share_sentinel_oidc_token_exchanges_total OIDC token exchanges by bounded outcome.",
+                    "# TYPE share_sentinel_oidc_token_exchanges_total counter",
+                ]
+            )
+            for outcome, count in sorted(self._oidc_token_exchanges_total.items()):
+                lines.append(
+                    "share_sentinel_oidc_token_exchanges_total"
+                    + _labels({"outcome": outcome})
+                    + f" {count}"
+                )
+            lines.extend(
+                [
+                    "# HELP share_sentinel_oidc_token_exchanges_inflight OIDC token exchanges currently occupying the per-replica bulkhead.",
+                    "# TYPE share_sentinel_oidc_token_exchanges_inflight gauge",
+                    f"share_sentinel_oidc_token_exchanges_inflight {self._oidc_token_exchanges_inflight}",
+                ]
+            )
 
             lines.extend(
                 [
@@ -149,6 +189,18 @@ def record_http_error(method: str, path: str, error: str) -> None:
 
 def record_database_error(error: str) -> None:
     _registry.record_database_error(error)
+
+
+def record_oidc_token_exchange_started() -> None:
+    _registry.record_oidc_token_exchange_started()
+
+
+def record_oidc_token_exchange_finished(outcome: str) -> None:
+    _registry.record_oidc_token_exchange_finished(outcome)
+
+
+def record_oidc_token_exchange_rejected(reason: str) -> None:
+    _registry.record_oidc_token_exchange_rejected(reason)
 
 
 def render_prometheus(database_pool=None) -> str:

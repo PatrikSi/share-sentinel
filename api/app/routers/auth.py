@@ -1,9 +1,12 @@
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -20,9 +23,10 @@ from app.deps import (
     resolve_client_ip,
 )
 from app.enums import ProjectRole, UITheme
-from app.models import ApiToken, RefreshToken, User
+from app.models import ApiToken, ExternalIdentity, RefreshToken, User
 from app.password_policy import password_policy_kwargs
 from app.rate_limit import RateLimiter
+from app.redis_client import create_redis_client
 from app.schemas import (
     ApiTokenCreateIn,
     ApiTokenCreateOut,
@@ -53,6 +57,16 @@ from app.security import (
 )
 from app.services.audit import write_audit_event
 from app.services.auth_rate_limit import check_login_throttle, clear_login_failures, record_login_failure
+from app.services.oidc import (
+    OIDCError,
+    OIDCIdentity,
+    consume_authorization_state,
+    create_authorization_request,
+    exchange_code,
+    identity_key,
+    issuer_key,
+    normalize_next_path,
+)
 from app.token_scopes import (
     SCOPE_READ_TOKENS,
     SCOPE_WRITE_TOKENS,
@@ -61,7 +75,9 @@ from app.token_scopes import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger("share_sentinel.auth")
 rate_limiter = RateLimiter()
+oidc_redis_client = create_redis_client()
 
 
 def _registration_acknowledgement(email: str) -> UserOut:
@@ -87,6 +103,8 @@ def registration_settings():
         password_require_uppercase=settings.password_require_uppercase,
         password_require_number=settings.password_require_number,
         password_require_special=settings.password_require_special,
+        sso_enabled=settings.oidc_enabled,
+        sso_display_name=settings.oidc_display_name if settings.oidc_enabled else None,
     )
 
 
@@ -109,7 +127,11 @@ def security_settings(_admin: User = Depends(require_sysadmin)):
         default_api_token_expiry_days=settings.default_api_token_expiry_days,
         rbac_enabled=True,
         mfa_enabled=False,
-        sso_enabled=False,
+        sso_enabled=settings.oidc_enabled,
+        sso_display_name=settings.oidc_display_name if settings.oidc_enabled else None,
+        sso_issuer=settings.oidc_issuer if settings.oidc_enabled else None,
+        sso_allow_email_linking=settings.oidc_allow_email_linking if settings.oidc_enabled else False,
+        sso_auto_provision=settings.oidc_auto_provision if settings.oidc_enabled else False,
         scim_enabled=False,
         password_history_enforced=False,
         session_idle_timeout_minutes=None,
@@ -207,7 +229,10 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
         fail_open=False,
     )
 
-    stmt = select(User).where(func.lower(User.email) == email)
+    # Keep session issuance ordered with password resets, disablement, and
+    # session-wide revocation. Under READ COMMITTED a waiter observes the
+    # committed user state before it verifies credentials.
+    stmt = select(User).where(func.lower(User.email) == email).with_for_update()
     user = db.execute(stmt).scalar_one_or_none()
     if user is None or not verify_password(payload.password, user.password_hash):
         record_login_failure(email, client_ip)
@@ -278,6 +303,212 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
     return SessionOut(user=_to_user_out(user))
 
 
+@router.get("/oidc/start", include_in_schema=False)
+def oidc_start(
+    request: Request,
+    next_path: str | None = Query(default=None, alias="next", max_length=2048),
+):
+    settings = get_settings()
+    if not settings.oidc_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="single sign-on is not enabled")
+    normalized_next_path = normalize_next_path(next_path)
+    try:
+        rate_limiter.check(
+            request,
+            "auth_oidc_start",
+            limit=settings.oidc_start_rate_limit,
+            window_seconds=settings.oidc_start_rate_window_seconds,
+            actor_key="oidc-start",
+            fail_open=False,
+        )
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+            return _oidc_failure_redirect("rate_limited", next_path=normalized_next_path)
+        if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
+            return _oidc_failure_redirect("state_unavailable", next_path=normalized_next_path)
+        raise
+    try:
+        authorization_url, correlation = create_authorization_request(
+            oidc_redis_client,
+            settings,
+            normalized_next_path,
+        )
+    except OIDCError as exc:
+        return _oidc_failure_redirect(exc.code, next_path=normalized_next_path)
+
+    response = RedirectResponse(authorization_url, status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(
+        settings.auth_oidc_state_cookie_name,
+        correlation,
+        domain=settings.auth_cookie_domain,
+        path=settings.auth_cookie_path,
+        max_age=settings.oidc_state_ttl_seconds,
+        secure=settings.auth_cookie_secure,
+        samesite="lax",
+        httponly=True,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/oidc/callback", include_in_schema=False)
+def oidc_callback(
+    request: Request,
+    code: str | None = Query(default=None, max_length=8192),
+    state_value: str | None = Query(default=None, alias="state", max_length=512),
+    provider_error: str | None = Query(default=None, alias="error", max_length=256),
+    db: Session = Depends(get_db),
+):
+    settings = get_settings()
+    if not settings.oidc_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="single sign-on is not enabled")
+    try:
+        rate_limiter.check(
+            request,
+            "auth_oidc_callback",
+            limit=settings.oidc_callback_rate_limit,
+            window_seconds=settings.oidc_callback_rate_window_seconds,
+            actor_key="oidc-callback",
+            fail_open=False,
+        )
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+            return _oidc_pre_admission_failure_redirect(
+                error_code="rate_limited",
+                next_path="/projects",
+                retry_after_seconds=_retry_after_from_http_exception(exc),
+            )
+        if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
+            return _oidc_pre_admission_failure_redirect(
+                error_code="state_unavailable",
+                next_path="/projects",
+                retry_after_seconds=_retry_after_from_http_exception(exc),
+            )
+        raise
+
+    next_path = "/projects"
+    try:
+        oidc_state = consume_authorization_state(
+            oidc_redis_client,
+            settings,
+            state=state_value or "",
+            correlation=request.cookies.get(settings.auth_oidc_state_cookie_name),
+        )
+        next_path = oidc_state.next_path
+        try:
+            rate_limiter.check(
+                request,
+                "auth_oidc_callback_correlation",
+                limit=settings.oidc_callback_correlation_rate_limit,
+                window_seconds=settings.oidc_callback_correlation_rate_window_seconds,
+                actor_key=f"oidc-correlation:{oidc_state.correlation}",
+                fail_open=False,
+            )
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+                raise OIDCError(
+                    "Too many single sign-on callbacks. Start sign-in again shortly.",
+                    code="rate_limited",
+                    retry_after_seconds=_retry_after_from_http_exception(exc),
+                ) from exc
+            if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
+                raise OIDCError(
+                    "Single sign-on state could not be verified. Try again.",
+                    code="state_unavailable",
+                    retry_after_seconds=_retry_after_from_http_exception(exc),
+                ) from exc
+            raise
+        if provider_error:
+            raise OIDCError("The identity provider did not authorize sign-in.", code="provider_denied")
+        identity = exchange_code(
+            settings,
+            code=code or "",
+            verifier=oidc_state.verifier,
+            nonce=oidc_state.nonce,
+        )
+        user, external_identity, resolution_mode = _resolve_oidc_user(db, identity)
+        if not user.is_active or not user.is_approved:
+            raise OIDCError("This account is not permitted to sign in.", code="account_unavailable")
+
+        refresh_raw = random_token(48)
+        refresh = RefreshToken(
+            user_id=user.id,
+            token_hash=hash_external_token(refresh_raw),
+            expires_at=datetime.now(tz=UTC) + timedelta(days=settings.refresh_token_days),
+        )
+        db.add(refresh)
+        db.flush()
+        external_identity.last_login_at = datetime.now(tz=UTC)
+        db.add(external_identity)
+        _write_oidc_resolution_audit(
+            db,
+            request,
+            user=user,
+            external_identity=external_identity,
+            resolution_mode=resolution_mode,
+        )
+        response = RedirectResponse(next_path, status_code=status.HTTP_303_SEE_OTHER)
+        set_auth_cookies(
+            response,
+            make_access_token(str(user.id), getattr(user, "session_version", 1), session_id=str(refresh.id)),
+            generate_csrf_token(),
+        )
+        set_refresh_cookie(response, refresh_raw)
+        write_audit_event(
+            db,
+            action="OIDC_LOGIN_SUCCESS",
+            object_type="user",
+            object_id=str(user.id),
+            actor_user_id=user.id,
+            metadata={
+                **request_meta(request),
+                "issuer_key": external_identity.issuer_key,
+                "identity_linked": resolution_mode in {"auto_provisioned", "email_linked"},
+                "resolution_mode": resolution_mode,
+                "email": user.email,
+            },
+        )
+        db.commit()
+        _clear_oidc_state_cookie(response, settings)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    except OIDCError as exc:
+        return _oidc_callback_failure_response(
+            db,
+            request,
+            settings,
+            error_code=exc.code,
+            next_path=next_path,
+            retry_after_seconds=exc.retry_after_seconds,
+        )
+    except SQLAlchemyError as exc:
+        logger.exception(
+            "oidc_callback_database_failure request_id=%s error_type=%s",
+            getattr(request.state, "request_id", "unknown"),
+            type(exc).__name__,
+        )
+        return _oidc_callback_failure_response(
+            db,
+            request,
+            settings,
+            error_code="database_unavailable",
+            next_path=next_path,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception(
+            "oidc_callback_unexpected_failure request_id=%s error_type=%s",
+            getattr(request.state, "request_id", "unknown"),
+            type(exc).__name__,
+        )
+        return _oidc_callback_failure_response(
+            db,
+            request,
+            settings,
+            error_code="internal_error",
+            next_path=next_path,
+        )
+
+
 @router.post("/refresh", response_model=RefreshOut)
 def refresh(request: Request, response: Response, payload: RefreshIn | None = None, db: Session = Depends(get_db)):
     refresh_raw, refresh_source = _resolve_refresh_token_raw(request, payload)
@@ -303,12 +534,21 @@ def refresh(request: Request, response: Response, payload: RefreshIn | None = No
     )
 
     now = datetime.now(tz=UTC)
+    candidate_user_id = _refresh_candidate_user_id(db, token_hash, now)
+    if candidate_user_id is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid refresh token")
+
+    # Session-wide revocation takes the user row before updating its refresh
+    # tokens. Use the same order here to avoid user/token lock inversion.
+    user = _lock_session_user(db, candidate_user_id)
+    if user is None or not user.is_active or not user.is_approved:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid refresh token")
+
     refresh_token = _consume_refresh_token(db, token_hash, now)
     if refresh_token is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid refresh token")
-
-    user = db.get(User, refresh_token.user_id)
-    if user is None or not user.is_active or not user.is_approved:
+    if refresh_token.user_id != candidate_user_id:
+        db.rollback()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid refresh token")
 
     new_refresh_raw = random_token(48)
@@ -370,6 +610,10 @@ def logout(request: Request, response: Response, payload: RefreshIn | None = Non
 
 @router.post("/logout-all")
 def logout_all(request: Request, response: Response, db: Session = Depends(get_db), user: User = Depends(require_session_user)):
+    locked_user = _lock_session_user(db, user.id)
+    if locked_user is None or not locked_user.is_active or not locked_user.is_approved:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="authentication required")
+    user = locked_user
     stmt = select(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
     active_tokens = db.execute(stmt).scalars().all()
     revoked = 0
@@ -415,6 +659,10 @@ def change_password(
     db: Session = Depends(get_db),
     user: User = Depends(require_session_user),
 ):
+    locked_user = _lock_session_user(db, user.id)
+    if locked_user is None or not locked_user.is_active or not locked_user.is_approved:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="authentication required")
+    user = locked_user
     if not verify_password(payload.current_password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="current password is incorrect")
 
@@ -602,6 +850,256 @@ def _to_user_out(user: User) -> UserOut:
     )
 
 
+def _resolve_oidc_user(db: Session, identity: OIDCIdentity) -> tuple[User, ExternalIdentity, str]:
+    settings = get_settings()
+    external_key = identity_key(identity.issuer, identity.subject)
+    provider_key = issuer_key(identity.issuer)
+    external = db.execute(
+        select(ExternalIdentity)
+        .where(ExternalIdentity.identity_key == external_key)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if external is not None:
+        user = db.execute(
+            select(User).where(User.id == external.user_id).with_for_update()
+        ).scalar_one_or_none()
+        if user is None:
+            raise OIDCError("The linked single sign-on account is unavailable.", code="identity_orphaned")
+        return user, external, "existing_binding"
+
+    email = _require_automatic_identity_email(identity)
+    user = db.execute(
+        select(User)
+        .where(func.lower(User.email) == email)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if user is not None and not settings.oidc_allow_email_linking:
+        raise OIDCError(
+            "An account with this email exists but automatic identity linking is disabled.",
+            code="linking_disabled",
+        )
+    resolution_mode = "email_linked"
+    if user is None:
+        if not settings.oidc_auto_provision:
+            raise OIDCError(
+                "No local account is linked to this identity. Ask an administrator for access.",
+                code="provisioning_disabled",
+            )
+        user = User(
+            email=email,
+            password_hash=hash_password(random_token(64)),
+            is_active=True,
+            is_sysadmin=False,
+            is_approved=True,
+            approved_at=datetime.now(tz=UTC),
+            approved_by_user_id=None,
+        )
+        db.add(user)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            concurrent_external = db.execute(
+                select(ExternalIdentity)
+                .where(ExternalIdentity.identity_key == external_key)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if concurrent_external is not None:
+                concurrent_user = db.execute(
+                    select(User)
+                    .where(User.id == concurrent_external.user_id)
+                    .with_for_update()
+                ).scalar_one_or_none()
+                if concurrent_user is None:
+                    raise OIDCError(
+                        "The linked single sign-on account is unavailable.",
+                        code="identity_orphaned",
+                    )
+                return concurrent_user, concurrent_external, "existing_binding_after_race"
+            user = db.execute(
+                select(User)
+                .where(func.lower(User.email) == email)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if user is None:
+                raise OIDCError("The single sign-on account could not be provisioned.", code="provision_failed")
+            if not settings.oidc_allow_email_linking:
+                raise OIDCError(
+                    "An account with this email exists but automatic identity linking is disabled.",
+                    code="linking_disabled",
+                )
+        else:
+            resolution_mode = "auto_provisioned"
+
+    external = ExternalIdentity(
+        user_id=user.id,
+        identity_key=external_key,
+        issuer_key=provider_key,
+        issuer=identity.issuer,
+        subject=identity.subject,
+        email_at_link=email,
+        last_login_at=datetime.now(tz=UTC),
+    )
+    db.add(external)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        external = db.execute(
+            select(ExternalIdentity)
+            .where(ExternalIdentity.identity_key == external_key)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if external is None:
+            raise OIDCError(
+                "This account already has a different identity for the configured provider.",
+                code="identity_conflict",
+            )
+        user = db.execute(
+            select(User).where(User.id == external.user_id).with_for_update()
+        ).scalar_one_or_none()
+        if user is None:
+            raise OIDCError("The linked single sign-on account is unavailable.", code="identity_orphaned")
+        return user, external, "existing_binding_after_race"
+    return user, external, resolution_mode
+
+
+def _require_automatic_identity_email(identity: OIDCIdentity) -> str:
+    if identity.email is not None and identity.email_error_code is None:
+        return identity.email
+    error_code = identity.email_error_code or "missing_email"
+    messages = {
+        "missing_email": "The identity provider did not return a usable email claim.",
+        "invalid_email": "The identity provider returned an invalid email address.",
+        "email_not_verified": "The identity provider did not verify the email address.",
+        "domain_not_allowed": "This email domain is not allowed to use single sign-on.",
+    }
+    raise OIDCError(messages.get(error_code, messages["missing_email"]), code=error_code)
+
+
+def _write_oidc_resolution_audit(
+    db: Session,
+    request: Request,
+    *,
+    user: User,
+    external_identity: ExternalIdentity,
+    resolution_mode: str,
+) -> None:
+    common_metadata = {
+        **request_meta(request),
+        "user_id": str(user.id),
+        "email": user.email,
+        "issuer_key": external_identity.issuer_key,
+        "identity_key": external_identity.identity_key,
+        "resolution_mode": resolution_mode,
+    }
+    if resolution_mode == "auto_provisioned":
+        write_audit_event(
+            db,
+            action="OIDC_USER_AUTO_PROVISIONED",
+            object_type="user",
+            object_id=str(user.id),
+            actor_user_id=user.id,
+            metadata=common_metadata,
+        )
+    elif resolution_mode == "email_linked":
+        write_audit_event(
+            db,
+            action="OIDC_IDENTITY_LINKED_BY_EMAIL",
+            object_type="external_identity",
+            object_id=str(external_identity.id),
+            actor_user_id=user.id,
+            metadata=common_metadata,
+        )
+
+
+def _record_oidc_failure_best_effort(db: Session, request: Request, error_code: str) -> None:
+    try:
+        write_audit_event(
+            db,
+            action="OIDC_LOGIN_FAILED",
+            object_type="external_identity",
+            object_id=error_code,
+            metadata={**request_meta(request), "error_code": error_code},
+        )
+        db.commit()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            logger.exception("oidc_failure_audit_rollback_failed")
+        logger.exception("oidc_failure_audit_failed error_code=%s", error_code)
+
+
+def _oidc_callback_failure_response(
+    db: Session,
+    request: Request,
+    settings,
+    *,
+    error_code: str,
+    next_path: str,
+    clear_state: bool = True,
+    retry_after_seconds: int | None = None,
+) -> RedirectResponse:
+    try:
+        db.rollback()
+    except Exception:  # noqa: BLE001
+        logger.exception(
+            "oidc_callback_rollback_failed request_id=%s error_code=%s",
+            getattr(request.state, "request_id", "unknown"),
+            error_code,
+        )
+    _record_oidc_failure_best_effort(db, request, error_code)
+    response = _oidc_failure_redirect(error_code, next_path=next_path)
+    if clear_state:
+        _clear_oidc_state_cookie(response, settings)
+    if retry_after_seconds is not None:
+        response.headers["Retry-After"] = str(max(1, min(retry_after_seconds, 3600)))
+    return response
+
+
+def _retry_after_from_http_exception(exc: HTTPException) -> int | None:
+    raw = (exc.headers or {}).get("Retry-After")
+    try:
+        value = int(str(raw))
+    except (TypeError, ValueError):
+        return None
+    return max(1, min(value, 3600))
+
+
+def _oidc_pre_admission_failure_redirect(
+    *,
+    error_code: str,
+    next_path: str,
+    retry_after_seconds: int | None,
+) -> RedirectResponse:
+    # A rejected request must not turn the rate limiter into an unbounded
+    # database-write primitive. HTTP metrics retain the bounded rejection
+    # signal; no state has been consumed and the browser cookie remains usable.
+    response = _oidc_failure_redirect(error_code, next_path=next_path)
+    if retry_after_seconds is not None:
+        response.headers["Retry-After"] = str(max(1, min(retry_after_seconds, 3600)))
+    return response
+
+
+def _oidc_failure_redirect(error_code: str, *, next_path: str) -> RedirectResponse:
+    query = urlencode({"oidc_error": error_code, "next": normalize_next_path(next_path)})
+    # The SPA's login route is the root document. Redirecting through an
+    # unknown client route would trigger the wildcard navigation and discard
+    # the provider error/query context before LoginPage can render it.
+    response = RedirectResponse(f"/?{query}", status_code=status.HTTP_303_SEE_OTHER)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _clear_oidc_state_cookie(response: Response, settings) -> None:
+    response.delete_cookie(
+        settings.auth_oidc_state_cookie_name,
+        domain=settings.auth_cookie_domain,
+        path=settings.auth_cookie_path,
+    )
+
+
 def _enforce_scope_policy_for_owner(owner: User, role: ProjectRole, scopes: list[str]) -> None:
     if owner.is_sysadmin:
         return
@@ -642,3 +1140,19 @@ def _consume_refresh_token(db: Session, token_hash: str, now: datetime) -> Refre
     if row is None:
         return None
     return row[0]
+
+
+def _refresh_candidate_user_id(db: Session, token_hash: str, now: datetime) -> uuid.UUID | None:
+    return db.execute(
+        select(RefreshToken.user_id).where(
+            RefreshToken.token_hash == token_hash,
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at >= now,
+        )
+    ).scalar_one_or_none()
+
+
+def _lock_session_user(db: Session, user_id: uuid.UUID) -> User | None:
+    return db.execute(
+        select(User).where(User.id == user_id).with_for_update()
+    ).scalar_one_or_none()

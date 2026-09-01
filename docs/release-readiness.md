@@ -48,7 +48,7 @@ Use this checklist before publishing a public release of the current tree. It is
 - [ ] Keep `ALLOW_NEVER_EXPIRING_API_TOKENS=false` unless you have a reviewed exception for a non-production environment
 - [ ] Set `APP_ENV=production`-style values, `AUTH_COOKIE_SECURE=true`, and a TLS-terminating reverse proxy before internet exposure
 - [ ] Set `TRUSTED_HOSTS` and narrow `CORS_ORIGINS` and `TRUSTED_PROXY_CIDRS` to the real deployment topology
-- [ ] Verify deep health and metrics routes are reachable only by sysadmins
+- [ ] Verify deep health is reachable only by sysadmins and metrics only by a sysadmin session or the dedicated monitoring scrape token
 - [ ] Confirm the artifact volume is durable and shared consistently between API and worker
 - [ ] Verify backup restore, worker interruption/recovery, and storage-headroom alerts on the intended production topology
 - [ ] Review audit logs after smoke testing to confirm auth, upload, and ingest events are recorded as expected

@@ -116,6 +116,14 @@ MAX_INGEST_GZIP_DECOMPRESSED_BYTES = 100 * 1024 * 1024 * 1024
 MAX_INGEST_GZIP_EXPANSION_RATIO = 1000
 MAX_INGEST_IDENTITY_CACHE_SIZE = 100_000
 MAX_INGEST_RETRIES = 100
+INVENTORY_AGGREGATE_SCHEMA_VERSION = 1
+# Extension distributions are useful facets but adversarial file names can
+# otherwise make a per-run summary as large as the inventory itself. Counts
+# remain exact; only the materialized extension distribution is bounded and
+# carries an explicit truncation marker.
+INVENTORY_AGGREGATE_EXTENSION_LIMIT = 2_048
+INVENTORY_AGGREGATE_MAX_JSON_BYTES = 2 * 1024 * 1024
+INVENTORY_AGGREGATE_REPAIR_MAX_ATTEMPTS = 5
 
 BATCH_SIZE = _read_int_env(
     "INGEST_BATCH_SIZE",
@@ -4091,6 +4099,113 @@ def load_persisted_summary(conn: psycopg.Connection, run_id: str) -> dict[str, i
     }
 
 
+def build_run_inventory_aggregate(conn: psycopg.Connection, run_id: str) -> dict[str, Any]:
+    """Build the versioned, consumer-owned active-inventory materialization.
+
+    This deliberately derives from normalized rows rather than producer
+    claims. Deleted provider tombstones remain available to history views but
+    are excluded, matching the inventory stats and extension-facet semantics.
+    The two statements are executed in the ingest transaction's consistent
+    snapshot and the aggregate is only published with the COMPLETE status.
+    """
+
+    totals = conn.execute(
+        """
+        SELECT
+            COUNT(*) FILTER (WHERE deleted IS FALSE),
+            COUNT(*) FILTER (WHERE deleted IS FALSE AND is_dir IS FALSE),
+            COUNT(*) FILTER (WHERE deleted IS FALSE AND is_dir IS TRUE),
+            COUNT(DISTINCT LOWER(SUBSTRING(name FROM '\\.[^.]+$')))
+                FILTER (WHERE deleted IS FALSE AND is_dir IS FALSE)
+        FROM items
+        WHERE run_id = %s
+        """,
+        (run_id,),
+    ).fetchone()
+    if totals is None:
+        raise RuntimeError("inventory aggregate totals query returned no row")
+
+    extension_rows = conn.execute(
+        """
+        SELECT LOWER(SUBSTRING(name FROM '\\.[^.]+$')) AS extension, COUNT(*) AS item_count
+        FROM items
+        WHERE run_id = %s
+          AND deleted IS FALSE
+          AND is_dir IS FALSE
+          AND SUBSTRING(name FROM '\\.[^.]+$') IS NOT NULL
+        GROUP BY LOWER(SUBSTRING(name FROM '\\.[^.]+$'))
+        ORDER BY COUNT(*) DESC, LOWER(SUBSTRING(name FROM '\\.[^.]+$')) ASC
+        LIMIT %s
+        """,
+        (run_id, INVENTORY_AGGREGATE_EXTENSION_LIMIT + 1),
+    ).fetchall()
+    truncated = len(extension_rows) > INVENTORY_AGGREGATE_EXTENSION_LIMIT
+    extension_rows = extension_rows[:INVENTORY_AGGREGATE_EXTENSION_LIMIT]
+    extensions: list[dict[str, str | int]] = []
+    for row in extension_rows:
+        if row[0] is None or int(row[1]) <= 0:
+            continue
+        extension = str(row[0])
+        if not extension or len(extension) > 255:
+            raise RuntimeError("inventory aggregate extension is outside normalized bounds")
+        extensions.append({"ext": extension, "count": int(row[1])})
+    items = int(totals[0] or 0)
+    files = int(totals[1] or 0)
+    directories = int(totals[2] or 0)
+    file_types = int(totals[3] or 0)
+    if items != files + directories:
+        raise RuntimeError("inventory aggregate item-type counts are inconsistent")
+
+    aggregate = {
+        "schema_version": INVENTORY_AGGREGATE_SCHEMA_VERSION,
+        "state": "complete",
+        "semantics": "active_normalized_items_v1",
+        "generated_at": now_iso(),
+        "items": items,
+        "files": files,
+        "directories": directories,
+        "file_types": file_types,
+        "extensions": extensions,
+        "extensions_materialized": len(extensions),
+        "extensions_truncated": truncated,
+        "extension_limit": INVENTORY_AGGREGATE_EXTENSION_LIMIT,
+    }
+    encoded_size = len(json.dumps(aggregate, ensure_ascii=True, separators=(",", ":")).encode("utf-8"))
+    if encoded_size > INVENTORY_AGGREGATE_MAX_JSON_BYTES:
+        raise RuntimeError("inventory aggregate exceeds its encoded size bound")
+    return aggregate
+
+
+def build_completion_inventory_aggregate(conn: psycopg.Connection, run_id: str) -> dict[str, Any]:
+    """Build a derived aggregate without making valid normalized data fail.
+
+    A nested transaction maps to a savepoint when ingest already owns a
+    transaction. Query/invariant failures roll back only the derived read and
+    publish a truthful repair marker with COMPLETE; the recovery loop repairs
+    it later. A lost database connection still escapes because no safe status
+    transition can be made on that connection.
+    """
+
+    try:
+        with conn.transaction():
+            return build_run_inventory_aggregate(conn, run_id)
+    except Exception as exc:
+        logger.exception("inventory aggregate deferred without failing ingest run_id=%s", run_id)
+        return {
+            "schema_version": INVENTORY_AGGREGATE_SCHEMA_VERSION,
+            "state": "retrying",
+            "attempt_count": 0,
+            "last_attempt_at": now_iso(),
+            "next_retry_at": now_iso(),
+            "error_code": "INVENTORY_AGGREGATE_BUILD_DEFERRED",
+            "error_type": type(exc).__name__[:120],
+        }
+
+
+def inventory_aggregate_repair_retry_scheduled(attempt_count: int) -> bool:
+    return 0 <= attempt_count < INVENTORY_AGGREGATE_REPAIR_MAX_ATTEMPTS
+
+
 def _ingest_error_fingerprint(
     severity: str,
     code: str,
@@ -6983,6 +7098,61 @@ def discover_recoverable_runs(limit: int = 8) -> list[dict[str, str]]:
 
 def discover_uploaded_runs(limit: int = 8) -> list[dict[str, str]]:
     return discover_recoverable_runs(limit=limit)
+
+
+def discover_unmaterialized_inventory_aggregates(limit: int = 1) -> list[dict[str, str]]:
+    """Find a bounded legacy aggregate repair candidate.
+
+    Candidate selection is intentionally non-mutating. The per-run advisory
+    lock in ``process_inventory_aggregate_job`` supplies cross-replica
+    exclusion without making a run appear busy while it waits in a batch.
+    Retry timestamps stored in the aggregate prevent a poison row from
+    monopolizing every recovery pass.
+    """
+
+    with connect_database() as conn:
+        rows = conn.execute(
+            """
+            SELECT id::text, project_id::text
+            FROM scan_runs
+            WHERE status = 'COMPLETE'
+              AND NOT (
+                  COALESCE(summary #>> '{_inventory_aggregate,state}', '') = 'complete'
+                  AND COALESCE(summary #>> '{_inventory_aggregate,schema_version}', '') = %s
+              )
+              AND NOT (
+                  COALESCE(summary #>> '{_inventory_aggregate,state}', '') = 'failed'
+                  AND COALESCE(summary #>> '{_inventory_aggregate,schema_version}', '') = %s
+              )
+              AND COALESCE(
+                  CASE
+                      WHEN pg_input_is_valid(
+                          NULLIF(summary #>> '{_inventory_aggregate,next_retry_at}', ''),
+                          'timestamp with time zone'
+                      )
+                      THEN NULLIF(
+                          summary #>> '{_inventory_aggregate,next_retry_at}', ''
+                      )::timestamptz
+                  END,
+                  TO_TIMESTAMP(0)
+              ) <= NOW()
+            ORDER BY created_at, id
+            LIMIT %s
+            """,
+            (
+                str(INVENTORY_AGGREGATE_SCHEMA_VERSION),
+                str(INVENTORY_AGGREGATE_SCHEMA_VERSION),
+                max(1, min(int(limit), 10)),
+            ),
+        ).fetchall()
+    return [
+        {
+            "job_type": "inventory_aggregate",
+            "run_id": str(row[0]),
+            "project_id": str(row[1]),
+        }
+        for row in rows
+    ]
 
 
 def discover_recoverable_monitoring_evaluations(limit: int = 8) -> list[dict[str, str]]:
@@ -11002,7 +11172,147 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                 )
 
 
+def process_inventory_aggregate_job(fields: dict[str, str]) -> str:
+    """Repair one legacy COMPLETE run without changing its inventory truth."""
+
+    run_id = _normalize_uuid_str(fields.get("run_id"))
+    if not run_id:
+        return "ignored"
+    if _shutdown_event.is_set():
+        return "shutdown"
+
+    with connect_database() as conn:
+        lock_key = advisory_lock_key(run_id)
+        locked = conn.execute("SELECT pg_try_advisory_lock(%s)", (lock_key,)).fetchone()[0]
+        if not locked:
+            return "busy"
+        project_id: str | None = None
+        try:
+            row = conn.execute(
+                "SELECT project_id::text, status::text, summary "
+                "FROM scan_runs WHERE id = %s FOR UPDATE",
+                (run_id,),
+            ).fetchone()
+            if row is None or str(row[1]) != "COMPLETE":
+                return "ignored"
+            project_id = str(row[0])
+            summary = dict(row[2]) if isinstance(row[2], dict) else {}
+            existing = summary.get("_inventory_aggregate")
+            if (
+                isinstance(existing, dict)
+                and existing.get("state") == "complete"
+                and existing.get("schema_version") == INVENTORY_AGGREGATE_SCHEMA_VERSION
+            ):
+                return "ignored"
+
+            _checkpoint_worker_activity(phase="inventory_aggregate_building", progress=False)
+            aggregate = build_run_inventory_aggregate(conn, run_id)
+            if _shutdown_event.is_set():
+                conn.rollback()
+                return "shutdown"
+            conn.execute(
+                """
+                UPDATE scan_runs
+                SET summary = COALESCE(summary, '{}'::jsonb)
+                    || jsonb_build_object('_inventory_aggregate', %s::jsonb)
+                WHERE id = %s AND status = 'COMPLETE'
+                """,
+                (json.dumps(aggregate, ensure_ascii=True, separators=(",", ":")), run_id),
+            )
+            write_audit(
+                conn,
+                project_id,
+                "INVENTORY_AGGREGATE_REPAIRED",
+                "scan_run",
+                run_id,
+                {
+                    "worker": CONSUMER_NAME,
+                    "schema_version": INVENTORY_AGGREGATE_SCHEMA_VERSION,
+                    "items": aggregate["items"],
+                    "file_types": aggregate["file_types"],
+                    "extensions_truncated": aggregate["extensions_truncated"],
+                },
+            )
+            _commit_worker_checkpoint(conn, phase="inventory_aggregate_complete")
+            return "complete"
+        except Exception as exc:
+            logger.exception("inventory aggregate repair failed run_id=%s", run_id)
+            conn.rollback()
+            row = conn.execute(
+                "SELECT project_id::text, status::text, summary "
+                "FROM scan_runs WHERE id = %s FOR UPDATE",
+                (run_id,),
+            ).fetchone()
+            if row is None or str(row[1]) != "COMPLETE":
+                return "ignored"
+            project_id = str(row[0])
+            summary = dict(row[2]) if isinstance(row[2], dict) else {}
+            previous = summary.get("_inventory_aggregate")
+            previous = previous if isinstance(previous, dict) else {}
+            attempt_count = min(1_000_000, parse_attempt_count(previous) + 1)
+            retry_scheduled = inventory_aggregate_repair_retry_scheduled(attempt_count)
+            retry_delay = (
+                _retry_backoff_seconds(
+                    attempt_count,
+                    jitter_key=f"inventory-aggregate:{run_id}",
+                )
+                if retry_scheduled
+                else None
+            )
+            next_retry_at = (
+                datetime.now(tz=UTC) + timedelta(seconds=retry_delay)
+                if retry_delay is not None
+                else None
+            )
+            failed = {
+                "schema_version": INVENTORY_AGGREGATE_SCHEMA_VERSION,
+                "state": "retrying" if retry_scheduled else "failed",
+                "attempt_count": attempt_count,
+                "last_attempt_at": now_iso(),
+                "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+                "error_code": "INVENTORY_AGGREGATE_BUILD_FAILED",
+                "error_type": type(exc).__name__[:120],
+            }
+            conn.execute(
+                """
+                UPDATE scan_runs
+                SET summary = COALESCE(summary, '{}'::jsonb)
+                    || jsonb_build_object('_inventory_aggregate', %s::jsonb)
+                WHERE id = %s AND status = 'COMPLETE'
+                """,
+                (json.dumps(failed, ensure_ascii=True, separators=(",", ":")), run_id),
+            )
+            write_audit(
+                conn,
+                project_id,
+                "INVENTORY_AGGREGATE_RETRY_SCHEDULED" if retry_scheduled else "INVENTORY_AGGREGATE_FAILED",
+                "scan_run",
+                run_id,
+                {
+                    "worker": CONSUMER_NAME,
+                    "error_code": failed["error_code"],
+                    "error_type": failed["error_type"],
+                    "attempt_count": attempt_count,
+                    "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+                    "retry_exhausted": not retry_scheduled,
+                },
+            )
+            _commit_worker_checkpoint(
+                conn,
+                phase="inventory_aggregate_retry_scheduled" if retry_scheduled else "inventory_aggregate_failed",
+                progress=False,
+            )
+            return "retry_scheduled" if retry_scheduled else "failed"
+        finally:
+            try:
+                conn.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
+            except psycopg.Error:
+                logger.exception("failed to release inventory aggregate lock run_id=%s", run_id)
+
+
 def process_job(fields: dict[str, str]) -> str:
+    if str(fields.get("job_type") or "").strip().lower() == "inventory_aggregate":
+        return process_inventory_aggregate_job(fields)
     if str(fields.get("job_type") or "").strip().lower() == "comparison_findings_evaluation":
         return process_comparison_finding_evaluation_job(fields)
     if str(fields.get("job_type") or "").strip().lower() == "monitoring_evaluation":
@@ -11796,6 +12106,10 @@ def process_job(fields: dict[str, str]) -> str:
                     inventory_integrity,
                 )
             counts = persisted_counts
+            _checkpoint_worker_activity(phase="ingest_inventory_aggregate_building", progress=False)
+            inventory_aggregate = build_completion_inventory_aggregate(conn, run_id)
+            completion_summary = {**counts, "_inventory_aggregate": inventory_aggregate}
+            _checkpoint_worker_activity(phase="ingest_inventory_aggregate_complete", progress=False)
 
             # The processing stream authenticates the exact bytes that drove
             # normalization. Re-open the immutable key immediately before the
@@ -11944,7 +12258,7 @@ def process_job(fields: dict[str, str]) -> str:
                     run_id,
                     "COMPLETE",
                     line_offset,
-                    counts,
+                    completion_summary,
                     extra_progress=ingest_progress_extra(monitoring_findings=monitoring_progress),
                 )
                 _checkpoint_worker_activity(phase="ingest_monitoring_status_updated", progress=False)
@@ -11993,7 +12307,7 @@ def process_job(fields: dict[str, str]) -> str:
                     run_id,
                     "COMPLETE",
                     line_offset,
-                    counts,
+                    completion_summary,
                     extra_progress=ingest_progress_extra(monitoring_findings=monitoring_progress),
                 )
                 _checkpoint_worker_activity(phase="ingest_monitoring_skip_status_updated", progress=False)
@@ -12021,7 +12335,7 @@ def process_job(fields: dict[str, str]) -> str:
                 )
                 _checkpoint_worker_activity(phase="ingest_monitoring_skip_audited", progress=False)
             else:
-                update_run_status(conn, run_id, "COMPLETE", line_offset, counts)
+                update_run_status(conn, run_id, "COMPLETE", line_offset, completion_summary)
             write_audit(
                 conn,
                 project_id,
@@ -12037,6 +12351,9 @@ def process_job(fields: dict[str, str]) -> str:
                     "automatic_comparison_id": automatic_comparison_id,
                     "automation_enabled": automation_enabled,
                     "source_run_is_latest_complete": source_run_is_latest,
+                    "inventory_aggregate_state": inventory_aggregate.get("state"),
+                    "inventory_aggregate_error_code": inventory_aggregate.get("error_code"),
+                    "inventory_extensions_truncated": inventory_aggregate.get("extensions_truncated"),
                 },
             )
             _commit_worker_checkpoint(conn, phase="ingest_complete")
@@ -12203,6 +12520,8 @@ def _worker_job_identity(fields: dict[str, str]) -> tuple[str, str | None, str |
     requested_type = str(fields.get("job_type") or "").strip().lower()
     run_id = _normalize_uuid_str(fields.get("run_id"))
     comparison_id = _normalize_uuid_str(fields.get("comparison_id"))
+    if requested_type == "inventory_aggregate":
+        return requested_type, run_id, run_id
     if requested_type == "comparison_findings_evaluation":
         return requested_type, comparison_id, run_id
     if requested_type == "monitoring_evaluation":
@@ -12840,6 +13159,17 @@ def _run_worker_loop() -> None:
                     break
             if recovered_count:
                 logger.info("processed recoverable ingest runs count=%s", recovered_count)
+            if not _shutdown_event.is_set():
+                try:
+                    aggregate_repairs = discover_unmaterialized_inventory_aggregates(limit=1)
+                except psycopg.Error as exc:
+                    now = time.time()
+                    if _should_log_redis_error(last_database_recovery_error_log, now):
+                        logger.warning("database inventory aggregate recovery scan failed; retrying: %s", exc)
+                        last_database_recovery_error_log = now
+                else:
+                    if aggregate_repairs:
+                        _process_recovered_job_safely(aggregate_repairs[0])
             if not _shutdown_event.is_set():
                 try:
                     recoverable_monitoring = discover_recoverable_monitoring_evaluations(limit=1)

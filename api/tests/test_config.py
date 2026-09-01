@@ -19,9 +19,44 @@ def test_metrics_bearer_token_rejects_weak_or_placeholder_values(token: str) -> 
         Settings(metrics_bearer_token=token)
 
 
+def test_oidc_is_disabled_by_default() -> None:
+    settings = Settings()
+    assert settings.oidc_enabled is False
+    assert settings.oidc_auto_provision is False
+    assert settings.oidc_require_email_verified is True
+    assert settings.oidc_allow_email_linking is False
+    assert settings.oidc_scopes == "openid profile email"
+    assert settings.oidc_start_rate_limit == 300
+    assert settings.oidc_callback_rate_limit == 1200
+    assert settings.oidc_callback_correlation_rate_limit == 5
+    assert settings.oidc_token_exchange_max_concurrent == 8
+    assert settings.oidc_token_failure_backoff_seconds == 5
+
+
+def test_oidc_state_cookie_must_be_distinct_and_well_formed() -> None:
+    with pytest.raises(ValueError, match="valid HTTP cookie name"):
+        Settings(auth_oidc_state_cookie_name="invalid cookie")
+
+    oidc_values = {
+        "oidc_enabled": True,
+        "oidc_issuer": "https://id.example.com/tenant",
+        "oidc_authorization_endpoint": "https://id.example.com/authorize",
+        "oidc_token_endpoint": "https://id.example.com/token",
+        "oidc_jwks_uri": "https://id.example.com/keys",
+        "oidc_client_id": "share-sentinel",
+        "oidc_client_secret": "s" * 32,
+        "oidc_redirect_uri": "https://sentinel.example.com/api/auth/oidc/callback",
+        "api_root_path": "/api",
+        "cors_origins": "https://sentinel.example.com",
+    }
+    with pytest.raises(ValueError, match="must not collide"):
+        Settings(**oidc_values, auth_oidc_state_cookie_name="share_sentinel_session")
+
+
 def test_api_database_capacity_defaults_are_bounded() -> None:
     settings = Settings()
 
+    assert settings.api_saved_investigations_max_per_project == 200
     assert settings.api_database_pool_size == 10
     assert settings.api_database_max_overflow == 20
     assert settings.api_database_pool_timeout_seconds == 10
@@ -35,6 +70,12 @@ def test_api_database_capacity_defaults_are_bounded() -> None:
     assert settings.api_inventory_export_rate_window_seconds == 60
     assert settings.migration_database_connect_timeout_seconds == 10
     assert settings.migration_database_lock_timeout_ms == 60_000
+
+
+@pytest.mark.parametrize("value", [0, 5001])
+def test_saved_investigation_capacity_is_positive_and_bounded(value: int) -> None:
+    with pytest.raises(ValueError, match="api_saved_investigations_max_per_project"):
+        Settings(api_saved_investigations_max_per_project=value)
 
 
 @pytest.mark.parametrize(

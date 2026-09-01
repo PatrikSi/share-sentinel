@@ -38,12 +38,20 @@ type ProjectStats = {
   scope_runs: number;
   endpoints: number;
   shares: number;
-  items: number;
-  files: number;
-  directories: number;
-  file_types: number;
+  items: number | null;
+  files: number | null;
+  directories: number | null;
+  file_types: number | null;
   unique_hosts: number;
   latest_run_at: string | null;
+  coverage?: {
+    state: "complete" | "partial" | "degraded" | "unavailable";
+    missing_aggregate_runs: number;
+    ingesting_runs: number;
+    counts_available: boolean;
+    extensions_complete: boolean;
+    reason_codes: string[];
+  };
 };
 
 type ExtensionStat = {
@@ -184,7 +192,11 @@ export function ProjectsPage() {
   currentRunsRequestKeyRef.current = currentRunsRequestKey;
 
   const statsQuery = useLatestQuery<{ projectId: string; value: ProjectStats | null } | null>(null);
-  const extensionsQuery = useLatestQuery<{ projectId: string; value: ExtensionStat[] } | null>(null);
+  const extensionsQuery = useLatestQuery<{
+    projectId: string;
+    value: ExtensionStat[];
+    countsAreLowerBounds: boolean;
+  } | null>(null);
   const latestRunQuery = useLatestQuery<{ projectId: string; value: Run | null } | null>(null);
   const [runToDelete, setRunToDelete] = useState<Run | null>(null);
   const [deletingRunId, setDeletingRunId] = useState<string | null>(null);
@@ -242,6 +254,7 @@ export function ProjectsPage() {
         return {
           projectId,
           value: (((extensionData?.items as ExtensionStat[]) || []) as ExtensionStat[]).filter((entry) => !!entry.ext),
+          countsAreLowerBounds: extensionData?.counts_are_lower_bounds === true,
         };
       }, "The file-type breakdown could not be loaded."),
       latestRunQuery.run(async (querySignal) => {
@@ -340,6 +353,8 @@ export function ProjectsPage() {
   const scopedRuns = runsProjectId === selectedProject ? runs : [];
   const scopedProjectStats = statsQuery.data?.projectId === selectedProject ? statsQuery.data.value : null;
   const scopedTopExtensions = extensionsQuery.data?.projectId === selectedProject ? extensionsQuery.data.value : [];
+  const extensionCountsAreLowerBounds =
+    extensionsQuery.data?.projectId === selectedProject && extensionsQuery.data.countsAreLowerBounds;
   const scopedProjectRole = roleProjectId === selectedProject ? projectRole : null;
   const shouldPoll = scopedRuns.some((run) => run.status === "UPLOADED" || run.status === "INGESTING");
 
@@ -696,6 +711,15 @@ export function ProjectsPage() {
 
       {selectedProject ? (
         <div className="workspace-section space-y-6">
+          {scopedProjectStats?.coverage && scopedProjectStats.coverage.state !== "complete" ? (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status">
+              {scopedProjectStats.coverage.state === "unavailable"
+                ? "Item totals are temporarily unavailable because the bounded legacy/active-run fallback was exceeded. Confirmed run aggregates remain intact while the worker repairs missing summaries."
+                : scopedProjectStats.coverage.ingesting_runs > 0
+                  ? "Item totals include a persisted snapshot of active ingestion and may increase until those runs complete."
+                  : "Item totals are exact, but one or more legacy run summaries are being repaired in the background."}
+            </div>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatTile
               label="Runs"
@@ -806,11 +830,15 @@ export function ProjectsPage() {
                         key={entry.ext}
                         className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
                       >
-                        {entry.ext} ({entry.count.toLocaleString()})
+                        {entry.ext} ({extensionCountsAreLowerBounds ? "≥" : ""}{entry.count.toLocaleString()})
                       </span>
                     ))}
                   </div>
                 </div>
+              ) : extensionCountsAreLowerBounds ? (
+                <p className="mt-5 text-xs text-amber-700 dark:text-amber-300">
+                  File-type totals are unavailable for this broad run scope. Narrow the selected runs or apply retention before treating an empty facet as evidence.
+                </p>
               ) : extensionsQuery.data?.projectId === selectedProject && extensionsQuery.state.lastConfirmedAt ? (
                 <p className="mt-5 text-xs text-slate-500 dark:text-slate-400">No file types were present in the last confirmed inventory scope.</p>
               ) : extensionsStatus === "unavailable" || extensionsStatus === "stale" ? (

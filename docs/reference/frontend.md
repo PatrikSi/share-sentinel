@@ -111,7 +111,7 @@ Project collaboration happens here through shared investigations:
 - apply a saved investigation back into the page state
 - delete no-longer-useful saved investigations
 
-Saved investigations are project-scoped and opened from the command bar. Column and density preferences are browser-local.
+Saved investigations are project-scoped and opened from the command bar. The dialog reports a bounded legacy result and disables new saves with clear recovery guidance when the project limit is reached; existing views can still be updated or deleted. Column and density preferences are browser-local.
 
 ## Run explorer
 

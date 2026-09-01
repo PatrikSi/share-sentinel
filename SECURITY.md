@@ -47,16 +47,18 @@ Before exposing Share Sentinel outside a local workstation:
 4. Set a production-style `APP_ENV` so interactive API docs are not exposed by default.
 5. Set `TRUSTED_HOSTS` to the deployed hostnames, narrow `CORS_ORIGINS`, and configure `TRUSTED_PROXY_CIDRS` for every real proxy hop so audit and rate-limit IP attribution is correct.
 6. Keep Postgres, Redis, and the shared artifact volume on private network boundaries.
-7. Restrict who can reach sysadmin routes, including deep health and metrics.
+7. Restrict who can reach privileged operational routes, including deep health and metrics; keep the dedicated metrics scrape token confined to the monitoring system.
 8. Prefer expiring API tokens over never-expiring tokens unless you have a strong operational reason.
 9. Review audit events regularly and rotate credentials after personnel or environment changes.
-10. Keep `GATEWAY_MAX_REQUEST_BODY_BYTES` at or below `UPLOAD_MAX_BYTES`, monitor the gateway/API spool volumes, and apply an equal or lower limit at any outer reverse proxy.
+10. Keep `GATEWAY_MAX_REQUEST_BODY_BYTES` at or below `UPLOAD_MAX_BYTES`, retain the much smaller `GATEWAY_DEFAULT_MAX_REQUEST_BODY_BYTES` for non-artifact routes, size both gateway concurrency pools within measured capacity, keep `GATEWAY_REQUEST_READ_TIMEOUT_SECONDS` long enough for the largest supported upload but finite, monitor the gateway/API spool volumes, and apply equal or lower route-specific size/concurrency/timeout limits at any outer reverse proxy.
 
 ## Current security posture
 
 The project currently provides:
 
 - cookie-backed browser sessions with CSRF protection
+- optional authorization-code OIDC login with PKCE, nonce/state validation, verified signed ID tokens, durable subject binding, and secure-by-default account provisioning controls
+- audited sysadmin pre-bind/unlink recovery for OIDC identities, with automatic email linking and provisioning disabled by default
 - project-scoped RBAC
 - hashed API token storage
 - login throttling and upload rate limiting
@@ -69,15 +71,15 @@ The project currently provides:
 
 The project does not currently provide:
 
-- MFA
-- SSO
+- application-native MFA; an OIDC identity provider can enforce MFA or Conditional Access before returning a successful login
+- OIDC discovery, front/back-channel logout, or identity-provider-driven session revocation
 - SCIM
 - a dedicated worker HTTP health endpoint
 - a formal long-term support release process
 
 ## Important limitations
 
-- `GET /healthz` is public; `/healthz/deep` and `/metrics` require sysadmin access.
+- `GET /healthz` is public. `/healthz/deep` requires a sysadmin session; `/metrics` requires either a sysadmin session or the separately generated high-entropy metrics scrape token.
 - Artifact validation at upload time is structural, not malware-aware.
 - Raw artifacts are stored on shared disk for worker access.
 - SharePoint collection artifacts and local delta state contain names, paths, URLs, and stable object identifiers even though document contents are never downloaded. Protect them as sensitive assessment data.

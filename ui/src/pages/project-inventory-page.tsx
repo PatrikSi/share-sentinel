@@ -148,7 +148,9 @@ type SavedInvestigation = {
   description: string | null;
   target_tab: Tab;
   query_text: string;
-  definition: SavedInvestigationDefinition;
+  definition: SavedInvestigationDefinition | null;
+  definition_available?: boolean;
+  definition_unavailable_reason?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -768,6 +770,7 @@ export function ProjectInventoryPage() {
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const copiedNoticeTimer = useRef<number | null>(null);
   const exportResetTimer = useRef<number | null>(null);
+  const deletingInvestigationRef = useRef<string | null>(null);
   const initialDsl = useRef(readInitialSearchParam("queryDsl"));
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
@@ -809,6 +812,7 @@ export function ProjectInventoryPage() {
   });
 
   const [extensions, setExtensions] = useState<ExtensionFacet[]>([]);
+  const [extensionCountsLowerBound, setExtensionCountsLowerBound] = useState(false);
   const [inventoryStats, setInventoryStats] = useState<InventoryStats | null>(null);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [resources, setResources] = useState<InventoryResource[]>([]);
@@ -827,6 +831,10 @@ export function ProjectInventoryPage() {
   const [projectContextNonce, setProjectContextNonce] = useState(0);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [savedInvestigations, setSavedInvestigations] = useState<SavedInvestigation[]>([]);
+  const [savedInvestigationsTruncated, setSavedInvestigationsTruncated] = useState(false);
+  const [savedInvestigationsMax, setSavedInvestigationsMax] = useState<number | null>(null);
+  const [savedInvestigationsStatus, setSavedInvestigationsStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [savedInvestigationsError, setSavedInvestigationsError] = useState<string | null>(null);
   const [selectedInvestigationId, setSelectedInvestigationId] = useState<string | null>(null);
   const [investigationName, setInvestigationName] = useState("");
   const [investigationDescription, setInvestigationDescription] = useState("");
@@ -893,6 +901,8 @@ export function ProjectInventoryPage() {
   const debouncedExposureFilter = useDebouncedValue(exposureFilter, 150);
   const queryModeActive = appliedInventoryQuery.trim().length > 0;
   const canImport = projectRole === "operator" || projectRole === "admin";
+  const hasSavedInvestigationWriteRole = projectRoleStatus === "ready" && canImport;
+  const canManageSavedInvestigations = hasSavedInvestigationWriteRole && savedInvestigationsStatus === "ready";
   const queryFilterReflections = useMemo(() => {
     if (!queryModeActive) return blankQueryFilterReflections();
     const reflections = blankQueryFilterReflections();
@@ -904,6 +914,9 @@ export function ProjectInventoryPage() {
   const activeResultCount = activeTab === "items" ? items.length : activeTab === "resources" ? resources.length : endpoints.length;
   const activeColumnCount = activeTab === "items" ? itemColumns.length : activeTab === "resources" ? resourceColumns.length : endpointColumns.length;
   const activeRunCount = selectedRunIds.length;
+  const savedInvestigationCreateBlocked =
+    savedInvestigationsTruncated ||
+    (savedInvestigationsMax !== null && savedInvestigations.length >= savedInvestigationsMax);
   const includeDeletedApplies = activeTab === "items" && includeDeleted;
   const hasGuidedFilters =
     [query, endpointFilter, shareFilter, pathPrefix, extFilter, resourceAccess, providerFilter, resourceTypeFilter, itemTypeFilter, exposureFilter].some((value) => value.trim()) ||
@@ -1198,22 +1211,51 @@ export function ProjectInventoryPage() {
     expectedProjectId: string | undefined = projectId,
   ) {
     if (!expectedProjectId) return;
-    const data = await apiFetch(`/projects/${expectedProjectId}/inventory/investigations`, { signal });
-    if (signal?.aborted || projectIdRef.current !== expectedProjectId) return;
-    const items = ((data?.items || []) as SavedInvestigation[]).map((item) => ({
-      ...item,
-      target_tab: isTab(item.target_tab) ? item.target_tab : "items",
-      definition: typeof item.definition === "object" && item.definition ? item.definition : {},
-    }));
-    setSavedInvestigations(items);
-    if (nextSelectedId !== undefined) {
-      setSelectedInvestigationId(items.some((item) => item.id === nextSelectedId) ? nextSelectedId : null);
-      return;
+    setSavedInvestigationsStatus("loading");
+    setSavedInvestigationsError(null);
+    try {
+      const data = await apiFetch(`/projects/${expectedProjectId}/inventory/investigations`, { signal });
+      if (signal?.aborted || projectIdRef.current !== expectedProjectId) return;
+      const items = ((data?.items || []) as SavedInvestigation[]).map((item) => {
+        const definitionAvailable = item.definition_available !== false && typeof item.definition === "object" && item.definition !== null;
+        return {
+          ...item,
+          target_tab: isTab(item.target_tab) ? item.target_tab : "items",
+          definition: definitionAvailable ? item.definition : null,
+          definition_available: definitionAvailable,
+          definition_unavailable_reason: definitionAvailable ? null : item.definition_unavailable_reason || "legacy_definition_invalid",
+        };
+      });
+      setSavedInvestigations(items);
+      setSavedInvestigationsTruncated(data?.truncated === true);
+      const reportedMax = Number(data?.max_items);
+      setSavedInvestigationsMax(
+        Number.isInteger(reportedMax) && reportedMax > 0 && reportedMax <= 5000 ? reportedMax : null,
+      );
+      setSavedInvestigationsStatus("ready");
+      if (nextSelectedId !== undefined) {
+        setSelectedInvestigationId(items.some((item) => item.id === nextSelectedId) ? nextSelectedId : null);
+        return;
+      }
+      setSelectedInvestigationId((current) => (current && items.some((item) => item.id === current) ? current : null));
+    } catch (err) {
+      if (!signal?.aborted && projectIdRef.current === expectedProjectId) {
+        setSavedInvestigationsStatus("error");
+        setSavedInvestigationsError(
+          err instanceof Error ? err.message : "The shared-view list could not be loaded.",
+        );
+      }
+      throw err;
     }
-    setSelectedInvestigationId((current) => (current && items.some((item) => item.id === current) ? current : null));
   }
 
   function applySavedInvestigation(investigation: SavedInvestigation) {
+    if (investigation.definition_available === false || !investigation.definition) {
+      setError(
+        "This legacy saved view cannot be opened because its definition exceeds current safety limits or is invalid. A project operator can delete it and save a replacement.",
+      );
+      return;
+    }
     const definition = investigation.definition || {};
     const targetTab: Tab = isTab(definition.active_tab || "") ? definition.active_tab || investigation.target_tab : investigation.target_tab;
     const filters = typeof definition.filters === "object" && definition.filters ? definition.filters : {};
@@ -1267,6 +1309,16 @@ export function ProjectInventoryPage() {
 
   async function saveInvestigation() {
     if (!projectId) return;
+    if (!canManageSavedInvestigations) {
+      setError(
+        hasSavedInvestigationWriteRole && savedInvestigationsStatus !== "ready"
+          ? "Reload the shared-view list before saving. Changes stay disabled while its current state is unavailable."
+          : projectRoleStatus === "loading"
+          ? "Wait until project permissions are confirmed before saving a shared view."
+          : "Saved views are read-only for project viewers. Ask an operator or administrator to save this view.",
+      );
+      return;
+    }
     const targetProjectId = projectId;
     const name = investigationName.trim();
     if (!name) {
@@ -1288,9 +1340,19 @@ export function ProjectInventoryPage() {
         }),
       })) as SavedInvestigation;
       if (projectIdRef.current !== targetProjectId) return;
-      await refreshSavedInvestigations(created.id, undefined, targetProjectId);
-      if (projectIdRef.current !== targetProjectId) return;
+      setSavedInvestigations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setSelectedInvestigationId(created.id);
+      try {
+        await refreshSavedInvestigations(created.id, undefined, targetProjectId);
+      } catch (refreshError) {
+        if (projectIdRef.current === targetProjectId) {
+          setError(
+            `View saved, but the shared list could not be refreshed. Retry the page before making another change. ${
+              refreshError instanceof Error ? refreshError.message : "The refresh request failed."
+            }`,
+          );
+        }
+      }
     } catch (err) {
       if (projectIdRef.current === targetProjectId) {
         setError(err instanceof Error ? err.message : "Failed to save investigation.");
@@ -1302,8 +1364,25 @@ export function ProjectInventoryPage() {
 
   async function updateInvestigation() {
     if (!projectId || !selectedInvestigationId) return;
+    if (!canManageSavedInvestigations) {
+      setError(
+        hasSavedInvestigationWriteRole && savedInvestigationsStatus !== "ready"
+          ? "Reload the shared-view list before updating. Changes stay disabled while its current state is unavailable."
+          : "Saved views are read-only for project viewers. Ask an operator or administrator to update this view.",
+      );
+      return;
+    }
     const targetProjectId = projectId;
     const targetInvestigationId = selectedInvestigationId;
+    const selectedInvestigation = savedInvestigations.find(
+      (item) => item.id === targetInvestigationId,
+    );
+    if (!selectedInvestigation) {
+      setSavedInvestigationsStatus("error");
+      setSavedInvestigationsError("The selected view is no longer in the loaded list.");
+      setError("Reload shared views before updating. Your current filter draft is preserved.");
+      return;
+    }
     const name = investigationName.trim();
     if (!name) {
       setError("Name the shared investigation before updating it.");
@@ -1313,21 +1392,40 @@ export function ProjectInventoryPage() {
     setSavingInvestigation(true);
     setError(null);
     try {
-      await apiFetch(`/projects/${targetProjectId}/inventory/investigations/${targetInvestigationId}`, {
+      const updated = (await apiFetch(`/projects/${targetProjectId}/inventory/investigations/${targetInvestigationId}`, {
         method: "PATCH",
         body: JSON.stringify({
+          expected_updated_at: selectedInvestigation.updated_at,
           name,
           description: investigationDescription.trim() || null,
           target_tab: activeTab,
           query_text: currentInvestigationSummary(),
           definition: currentInvestigationDefinition(),
         }),
-      });
+      })) as SavedInvestigation;
       if (projectIdRef.current !== targetProjectId) return;
-      await refreshSavedInvestigations(targetInvestigationId, undefined, targetProjectId);
+      setSavedInvestigations((current) =>
+        current.map((item) => (item.id === targetInvestigationId ? updated : item)),
+      );
+      try {
+        await refreshSavedInvestigations(targetInvestigationId, undefined, targetProjectId);
+      } catch (refreshError) {
+        if (projectIdRef.current === targetProjectId) {
+          setError(
+            `View updated, but the shared list could not be refreshed. Retry the page before making another change. ${
+              refreshError instanceof Error ? refreshError.message : "The refresh request failed."
+            }`,
+          );
+        }
+      }
     } catch (err) {
       if (projectIdRef.current === targetProjectId) {
-        setError(err instanceof Error ? err.message : "Failed to update investigation.");
+        const message = err instanceof Error ? err.message : "Failed to update investigation.";
+        setSavedInvestigationsStatus("error");
+        setSavedInvestigationsError(
+          `${message} Reload the shared-view list before retrying; your current filter draft is preserved.`,
+        );
+        setError(`${message} Your draft is preserved. Reload shared views before retrying.`);
       }
     } finally {
       if (projectIdRef.current === targetProjectId) setSavingInvestigation(false);
@@ -1335,34 +1433,59 @@ export function ProjectInventoryPage() {
   }
 
   async function deleteInvestigation(investigation: SavedInvestigation) {
-    if (!projectId) return;
+    if (!projectId || deletingInvestigationRef.current) return;
+    if (!canManageSavedInvestigations) {
+      setError(
+        hasSavedInvestigationWriteRole && savedInvestigationsStatus !== "ready"
+          ? "Reload the shared-view list before deleting. Changes stay disabled while its current state is unavailable."
+          : "Saved views are read-only for project viewers. Ask an operator or administrator to delete this view.",
+      );
+      return;
+    }
     const targetProjectId = projectId;
     if (!window.confirm(`Delete shared investigation "${investigation.name}"?`)) {
       return;
     }
 
+    deletingInvestigationRef.current = investigation.id;
     setDeletingInvestigationId(investigation.id);
     setError(null);
     try {
-      await apiFetch(`/projects/${targetProjectId}/inventory/investigations/${investigation.id}`, {
+      const expectedUpdatedAt = encodeURIComponent(investigation.updated_at);
+      await apiFetch(`/projects/${targetProjectId}/inventory/investigations/${investigation.id}?expected_updated_at=${expectedUpdatedAt}`, {
         method: "DELETE",
       });
       if (projectIdRef.current !== targetProjectId) return;
-      await refreshSavedInvestigations(
-        investigation.id === selectedInvestigationId ? null : undefined,
-        undefined,
-        targetProjectId,
-      );
-      if (projectIdRef.current !== targetProjectId) return;
+      setSavedInvestigations((current) => current.filter((item) => item.id !== investigation.id));
       if (investigation.id === selectedInvestigationId) {
+        setSelectedInvestigationId(null);
         setInvestigationName("");
         setInvestigationDescription("");
       }
+      try {
+        await refreshSavedInvestigations(
+          investigation.id === selectedInvestigationId ? null : undefined,
+          undefined,
+          targetProjectId,
+        );
+      } catch (refreshError) {
+        if (projectIdRef.current === targetProjectId) {
+          setError(
+            `View deleted, but the shared list could not be refreshed. Retry the page before making another change. ${
+              refreshError instanceof Error ? refreshError.message : "The refresh request failed."
+            }`,
+          );
+        }
+      }
     } catch (err) {
       if (projectIdRef.current === targetProjectId) {
-        setError(err instanceof Error ? err.message : "Failed to delete investigation.");
+        const message = err instanceof Error ? err.message : "Failed to delete investigation.";
+        setSavedInvestigationsStatus("error");
+        setSavedInvestigationsError(`${message} Reload the shared-view list before retrying.`);
+        setError(`${message} The view was not removed. Reload shared views before retrying.`);
       }
     } finally {
+      if (deletingInvestigationRef.current === investigation.id) deletingInvestigationRef.current = null;
       if (projectIdRef.current === targetProjectId) setDeletingInvestigationId(null);
     }
   }
@@ -1472,11 +1595,16 @@ export function ProjectInventoryPage() {
     setExtensions([]);
     setInventoryStats(null);
     setSavedInvestigations([]);
+    setSavedInvestigationsTruncated(false);
+    setSavedInvestigationsMax(null);
+    setSavedInvestigationsStatus("loading");
+    setSavedInvestigationsError(null);
     setSelectedInvestigationId(null);
     setInvestigationName("");
     setInvestigationDescription("");
     setSavingInvestigation(false);
     setDeletingInvestigationId(null);
+    deletingInvestigationRef.current = null;
     setShowViewsDialog(false);
     setSelectedAccessEvidence(readInitialAccessEvidence());
     setItems([]);
@@ -1500,8 +1628,8 @@ export function ProjectInventoryPage() {
         setProjectRole(null);
         setProjectRoleStatus("error");
         if (!isAbortError(err)) {
-          setError(
-            `Project access could not be confirmed; import actions remain disabled. ${err instanceof Error ? err.message : "Retry when the API is available."}`,
+        setError(
+            `Project access could not be confirmed; import and saved-view changes remain disabled. ${err instanceof Error ? err.message : "Retry when the API is available."}`,
           );
         }
       });
@@ -1534,8 +1662,8 @@ export function ProjectInventoryPage() {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load inventory coverage status.");
       });
 
-    refreshSavedInvestigations(undefined, controller.signal).catch((err) => {
-      if (!cancelled && !isAbortError(err)) setError(err instanceof Error ? err.message : "Failed to load investigations.");
+    refreshSavedInvestigations(undefined, controller.signal).catch(() => {
+      // The dialog owns a retryable, non-destructive error state for this request.
     });
     return () => {
       cancelled = true;
@@ -1561,10 +1689,14 @@ export function ProjectInventoryPage() {
     const controller = new AbortController();
     const queryParams = new URLSearchParams({ limit: "100" });
     if (runIdsParam) queryParams.set("run_ids", runIdsParam);
+    setExtensionCountsLowerBound(false);
 
     apiFetch(`/projects/${projectId}/inventory/extensions?${queryParams.toString()}`, { signal: controller.signal })
       .then((data) => {
-        if (!controller.signal.aborted) setExtensions((data?.items || []) as ExtensionFacet[]);
+        if (!controller.signal.aborted) {
+          setExtensions((data?.items || []) as ExtensionFacet[]);
+          setExtensionCountsLowerBound(data?.counts_are_lower_bounds === true);
+        }
       })
       .catch((err) => {
         if (!controller.signal.aborted && !isAbortError(err)) setError(err.message);
@@ -2491,13 +2623,20 @@ export function ProjectInventoryPage() {
 
             {activeTab === "items" && extensions.length > 0 ? (
               <div className="inventory-facet-row" aria-label="Common extensions">
-                <span>Common</span>
+                <span title={extensionCountsLowerBound ? "Counts are confirmed lower bounds while ingestion or aggregate repair is incomplete." : undefined}>
+                  Common{extensionCountsLowerBound ? " (at least)" : ""}
+                </span>
                 {extensions.slice(0, 8).map((facet) => (
                   <button className={extFilter === facet.ext ? "is-active" : ""} key={facet.ext} onClick={() => handleSimpleFilterChange(setExtFilter, extFilter === facet.ext ? "" : facet.ext)} type="button">
-                    {facet.ext} <small>{facet.count.toLocaleString()}</small>
+                    {facet.ext} <small>{extensionCountsLowerBound ? "≥" : ""}{facet.count.toLocaleString()}</small>
                   </button>
                 ))}
               </div>
+            ) : null}
+            {activeTab === "items" && extensionCountsLowerBound && extensions.length === 0 ? (
+              <p className="inventory-query-error" role="status">
+                Extension facets are unavailable for this broad run scope. Narrow the run selection or apply retention; an empty facet is not evidence that no files exist.
+              </p>
             ) : null}
           </section>
         ) : null}
@@ -2686,7 +2825,15 @@ export function ProjectInventoryPage() {
       ) : null}
 
       <Dialog
-        description="Open a team view or save the current tab, run scope, and filters."
+        description={
+          savedInvestigationsStatus === "error"
+            ? "The current shared-view list is unavailable. Existing inventory remains usable, but changes stay disabled until the list is reloaded."
+            : savedInvestigationsStatus === "loading"
+              ? "Loading the authoritative team-view list. Changes remain disabled until it succeeds."
+            : canManageSavedInvestigations
+            ? "Open a team view or save the current tab, run scope, and filters."
+            : "Open a team view. Saving, updating, and deleting shared views requires project operator access."
+        }
         onClose={() => setShowViewsDialog(false)}
         open={showViewsDialog}
         size="lg"
@@ -2696,9 +2843,30 @@ export function ProjectInventoryPage() {
           <section className="inventory-saved-list" aria-label="Saved views">
             <div className="inventory-dialog-section-heading">
               <h3>Team views</h3>
-              <span>{savedInvestigations.length}</span>
+              <span>{savedInvestigationsStatus === "loading" ? "…" : savedInvestigations.length}</span>
             </div>
-            {savedInvestigations.length === 0 ? <p className="inventory-empty-copy">No saved views yet.</p> : null}
+            {savedInvestigationsStatus === "loading" ? (
+              <p className="inventory-empty-copy" role="status">Loading the authoritative shared-view list…</p>
+            ) : null}
+            {savedInvestigationsStatus === "error" ? (
+              <div className="inventory-empty-copy" role="alert">
+                <h3>Shared views unavailable</h3>
+                <p>{savedInvestigationsError || "The shared-view list could not be loaded."} No saved-view changes will be sent until a successful reload.</p>
+                <button
+                  className="inventory-text-button"
+                  onClick={() => { refreshSavedInvestigations().catch(() => undefined); }}
+                  type="button"
+                >
+                  Retry shared views
+                </button>
+              </div>
+            ) : null}
+            {savedInvestigationsStatus === "ready" && savedInvestigationsTruncated ? (
+              <p className="inventory-empty-copy" role="status">
+                Showing the {savedInvestigationsMax ?? savedInvestigations.length} most recently updated views. {canManageSavedInvestigations ? "Delete unused views to reveal older entries." : "Ask a project operator to remove unused views if older entries are needed."}
+              </p>
+            ) : null}
+            {savedInvestigationsStatus === "ready" && savedInvestigations.length === 0 ? <p className="inventory-empty-copy">No saved views yet.</p> : null}
             {savedInvestigations.map((investigation) => (
               <article className={investigation.id === selectedInvestigationId ? "is-selected" : ""} key={investigation.id}>
                 <div>
@@ -2706,25 +2874,82 @@ export function ProjectInventoryPage() {
                   <small>{INVENTORY_TAB_COPY[investigation.target_tab].label} · Updated {new Date(investigation.updated_at).toLocaleString()}</small>
                   {investigation.description ? <p>{investigation.description}</p> : null}
                   {investigation.query_text ? <code>{investigation.query_text}</code> : null}
+                  {investigation.definition_available === false ? (
+                    <p role="status">Definition unavailable: this legacy view exceeds current safety limits or is invalid. Delete it and save a replacement.</p>
+                  ) : null}
                 </div>
                 <div className="inventory-inline-actions">
-                  <button onClick={() => { applySavedInvestigation(investigation); setShowViewsDialog(false); }} type="button">Open</button>
-                  <button className="is-danger" disabled={deletingInvestigationId === investigation.id} onClick={() => deleteInvestigation(investigation)} type="button">{deletingInvestigationId === investigation.id ? "Deleting…" : "Delete"}</button>
+                  <button
+                    disabled={investigation.definition_available === false}
+                    onClick={() => { applySavedInvestigation(investigation); setShowViewsDialog(false); }}
+                    title={investigation.definition_available === false ? "This legacy definition cannot be loaded safely." : undefined}
+                    type="button"
+                  >
+                    Open
+                  </button>
+                  {canManageSavedInvestigations ? (
+                    <button className="is-danger" disabled={deletingInvestigationId !== null} onClick={() => deleteInvestigation(investigation)} type="button">{deletingInvestigationId === investigation.id ? "Deleting…" : "Delete"}</button>
+                  ) : null}
                 </div>
               </article>
             ))}
           </section>
-          <section className="inventory-save-form" aria-label="Save current view">
-            <div className="inventory-dialog-section-heading">
-              <h3>{selectedInvestigationId ? "Update view" : "Save current view"}</h3>
-              {selectedInvestigationId ? <button className="inventory-text-button" onClick={() => { setSelectedInvestigationId(null); setInvestigationName(""); setInvestigationDescription(""); }} type="button">Save as new</button> : null}
-            </div>
-            <label className={FILTER_LABEL_CLASS}>Name<input className={FILTER_INPUT_CLASS} onChange={(event) => setInvestigationName(event.target.value)} placeholder="Readable finance exposure" value={investigationName} /></label>
-            <label className={FILTER_LABEL_CLASS}>Notes<textarea className={`${FILTER_INPUT_CLASS} min-h-[88px]`} onChange={(event) => setInvestigationDescription(event.target.value)} placeholder="Purpose or handoff notes" value={investigationDescription} /></label>
-            <div className="inventory-view-summary"><strong>Current scope</strong><code>{currentInvestigationSummary() || "All records"}</code><span>{activeTabCopy.label} · {activeRunCount === 0 ? "all runs" : `${activeRunCount} runs`}</span></div>
-            <div className="inventory-inline-actions">
-              <button className="inventory-button-primary" disabled={savingInvestigation} onClick={selectedInvestigationId ? updateInvestigation : saveInvestigation} type="button">{savingInvestigation ? "Saving…" : selectedInvestigationId ? "Update view" : "Save view"}</button>
-            </div>
+          <section className="inventory-save-form" aria-label={canManageSavedInvestigations ? "Save current view" : "Saved view permissions"}>
+            {canManageSavedInvestigations ? (
+              <>
+                <div className="inventory-dialog-section-heading">
+                  <h3>{selectedInvestigationId ? "Update view" : "Save current view"}</h3>
+                  {selectedInvestigationId ? <button className="inventory-text-button" onClick={() => { setSelectedInvestigationId(null); setInvestigationName(""); setInvestigationDescription(""); }} type="button">Save as new</button> : null}
+                </div>
+                <label className={FILTER_LABEL_CLASS}>Name<input className={FILTER_INPUT_CLASS} onChange={(event) => setInvestigationName(event.target.value)} placeholder="Readable finance exposure" value={investigationName} /></label>
+                <label className={FILTER_LABEL_CLASS}>Notes<textarea className={`${FILTER_INPUT_CLASS} min-h-[88px]`} onChange={(event) => setInvestigationDescription(event.target.value)} placeholder="Purpose or handoff notes" value={investigationDescription} /></label>
+                <div className="inventory-view-summary"><strong>Current scope</strong><code>{currentInvestigationSummary() || "All records"}</code><span>{activeTabCopy.label} · {activeRunCount === 0 ? "all runs" : `${activeRunCount} runs`}</span></div>
+                <div className="inventory-inline-actions">
+                  <button
+                    className="inventory-button-primary"
+                    disabled={
+                      savingInvestigation ||
+                      (!selectedInvestigationId && savedInvestigationCreateBlocked)
+                    }
+                    onClick={selectedInvestigationId ? updateInvestigation : saveInvestigation}
+                    title={
+                      !selectedInvestigationId && savedInvestigationCreateBlocked
+                        ? `This project has reached its ${savedInvestigationsMax ?? "configured"}-view limit. Delete unused views first.`
+                        : undefined
+                    }
+                    type="button"
+                  >
+                    {savingInvestigation
+                      ? "Saving…"
+                      : selectedInvestigationId
+                        ? "Update view"
+                        : savedInvestigationCreateBlocked
+                          ? "View limit reached"
+                          : "Save view"}
+                  </button>
+                </div>
+              </>
+            ) : hasSavedInvestigationWriteRole ? (
+              <div className="inventory-empty-copy" role="status">
+                <h3>Changes temporarily disabled</h3>
+                <p>
+                  {savedInvestigationsStatus === "loading"
+                    ? "Loading the authoritative shared-view list. Save, update, and delete become available when it succeeds."
+                    : "Reload the shared-view list before changing it. This prevents overwriting or exceeding a list whose current state is unknown."}
+                </p>
+              </div>
+            ) : (
+              <div className="inventory-empty-copy" role="status">
+                <h3>Read-only team views</h3>
+                <p>
+                  {projectRoleStatus === "loading"
+                    ? "Checking project permissions. Shared-view changes stay disabled until access is confirmed."
+                    : projectRoleStatus === "error"
+                      ? "Project permissions could not be confirmed. Retry project context before changing shared views."
+                      : "You can open and use every team view, but only project operators and administrators can save, update, or delete shared views."}
+                </p>
+              </div>
+            )}
           </section>
         </div>
       </Dialog>

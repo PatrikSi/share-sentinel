@@ -23,13 +23,13 @@ probe against the artifact volume.
 
 ### `GET /metrics`
 
-Sysadmin-only Prometheus output for API HTTP metrics. This route is intentionally excluded from OpenAPI.
+Privileged Prometheus output for API HTTP and operational metrics. It accepts either an authenticated sysadmin session or `Authorization: Bearer <METRICS_BEARER_TOKEN>`; ordinary user sessions and project API tokens are rejected. This route is intentionally excluded from OpenAPI and should be network-restricted to the monitoring plane.
 
 ## Authentication and session management
 
 ### `GET /auth/registration-settings`
 
-Returns whether self-registration is enabled plus the active password policy.
+Returns whether self-registration is enabled, the active password policy, and the display metadata needed to show the optional OIDC login action. It never returns provider endpoints or client credentials.
 
 ### `GET /auth/security-settings`
 
@@ -46,6 +46,22 @@ Creates a new unapproved user when self-registration is enabled.
 ### `POST /auth/login`
 
 Starts a browser session by setting access, refresh, and CSRF cookies, then returns the current user payload.
+
+### `GET|POST /users/{user_id}/external-identities`
+
+Sysadmin-only identity lifecycle routes. `GET` returns the user's current and retained previous-issuer bindings and records a bounded sensitive-read audit. `POST` pre-binds the exact currently configured provider subject after typed local-email confirmation. Repeating the same binding is an audited no-op; cross-user subjects and a second subject for the same issuer fail with `409`.
+
+### `DELETE /users/{user_id}/external-identities/{identity_id}`
+
+Unlinks a provider identity after typed email confirmation, records an audit event, advances the local session version, and revokes the user's active refresh sessions. A sysadmin cannot unlink their own binding; another sysadmin must perform that recovery action.
+
+### `GET /auth/oidc/start`
+
+Starts the optional OIDC authorization-code flow. The endpoint stores short-lived one-time state in Redis, sets an HttpOnly browser-correlation cookie, and redirects to the statically configured provider with PKCE and nonce parameters. An optional relative `next` path is normalized to prevent external redirects. This route is intentionally omitted from OpenAPI.
+
+### `GET /auth/oidc/callback`
+
+Consumes the one-time state and provider authorization code, validates the signed ID token, resolves the durable external identity binding, and establishes the normal Share Sentinel browser session. Expected failures redirect to the SPA login page at `/` with a bounded error code; codes and token claims are never copied into that redirect. Callback responses also suppress referrer propagation. This route is intentionally omitted from OpenAPI.
 
 ### `POST /auth/refresh`
 
@@ -329,11 +345,11 @@ Important note:
 
 ### `GET /projects/{project_id}/inventory/stats`
 
-Returns project-level counts for runs, endpoints, shares, files, directories, file types, and latest run time.
+Returns project-level counts for runs, endpoints, shares, files, directories, file types, and latest run time. Completed runs use versioned worker-owned summaries instead of rescanning retained item rows. `coverage` distinguishes complete, active-ingest partial, bounded legacy-fallback, and unavailable states. When the fallback bound is exceeded, item/file/directory totals are `null` rather than a misleading subtotal; `confirmed_*` fields retain the completed materialized subtotal. `file_types` is the distinct extension union across runs and is `null` when a capped extension summary cannot prove that union exactly. Before loading JSON, the API admits at most 1,000 run summaries and 32 MiB of encoded summary data for one request. A wider scope returns unavailable coverage with `aggregate_scope_*_limit_exceeded` and guidance to select runs or apply retention—it never transfers an unbounded project history into one API process.
 
 ### `GET /projects/{project_id}/inventory/extensions`
 
-Returns the most common file extensions in scope.
+Returns the most common file extensions in scope from bounded per-run materializations. `counts_are_lower_bounds` and `coverage` are explicit when an ingest is active, a legacy summary is unavailable, or a run exceeded the per-run extension-cardinality cap. The API never presents a truncated distribution as exact.
 
 ### `GET /projects/{project_id}/inventory/items`
 
@@ -421,7 +437,7 @@ Export starts are subject to the configured Redis rate limit (`429`) and per-pro
 
 ### `GET /projects/{project_id}/inventory/investigations`
 
-Lists project-shared saved investigations.
+Lists project-shared saved investigations in stable most-recently-updated order. The response includes `truncated`, `max_items`, and `unavailable_definitions`; a legacy project already above the configured bound returns only the newest bounded window so one request cannot grow without limit. Each row includes `definition_available`, `definition_trust_state`, and `definition_unavailable_reason`. A legacy definition is projected and structurally revalidated only when PostgreSQL reports that it is uncompressed and no larger than the conservative 16 KiB binary compatibility cap. Compressed, larger, or invalid definitions are returned as `definition: null` without online expansion. A project operator can safely delete that row or replace it with a currently bounded definition.
 
 ### `POST /projects/{project_id}/inventory/investigations`
 
@@ -431,6 +447,11 @@ Important note:
 
 - create, update, and delete investigation routes require a browser session user
 - API-token-only callers can read investigations but cannot mutate them
+- project viewers can list and open shared investigations; create, update, and delete require project `operator` or `admin`
+- definitions are bounded by encoded size, nesting depth, value count, key length, and scalar string length
+- definitions reject floating-point values to avoid PostgreSQL JSONB exponent/negative-zero canonicalization changing the trusted encoded-size contract; bounded integers remain supported
+- validated writes record a trusted definition schema version and compact encoded byte count; no online decompression is attempted for compressed or large unmarked legacy JSON
+- creation is serialized per project and returns `409 SAVED_INVESTIGATION_LIMIT_REACHED` when `API_SAVED_INVESTIGATIONS_MAX_PER_PROJECT` (default `200`) is reached
 
 ### `PATCH /projects/{project_id}/inventory/investigations/{investigation_id}`
 
@@ -443,10 +464,13 @@ Key fields:
 - `target_tab`
 - `query_text`
 - `definition`
+- `expected_updated_at` (required optimistic-concurrency token from the list/create/update response)
+
+An update against a newer row returns `409 SAVED_INVESTIGATION_STALE`; clients should preserve the draft, reload the list, and let the user review before retrying. An unmarked legacy row requires an explicit bounded `definition` replacement in the same request or returns `409 SAVED_INVESTIGATION_DEFINITION_REPLACEMENT_REQUIRED`. Sending `description: null` explicitly clears existing notes.
 
 ### `DELETE /projects/{project_id}/inventory/investigations/{investigation_id}`
 
-Deletes a saved investigation.
+Deletes a saved investigation. The required `expected_updated_at` query parameter prevents deleting a view changed by another operator. Stale deletion returns `409 SAVED_INVESTIGATION_STALE`. Deletion uses a column-targeted statement and does not load a quarantined legacy definition.
 
 ## User administration
 

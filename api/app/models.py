@@ -98,10 +98,36 @@ class RefreshToken(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
 
 
+class ExternalIdentity(Base):
+    __tablename__ = "external_identities"
+    __table_args__ = (
+        UniqueConstraint("identity_key", name="uq_external_identities_identity_key"),
+        UniqueConstraint("user_id", "issuer_key", name="uq_external_identities_user_issuer"),
+        Index("ix_external_identities_user_id", "user_id", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    identity_key: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    issuer_key: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    issuer: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    subject: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    email_at_link: Mapped[str] = mapped_column(sa.String(320), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
+
+
 class ScanRun(Base):
     __tablename__ = "scan_runs"
     __table_args__ = (
         Index("ix_scan_runs_source_created_id", "source_id", sa.desc("created_at"), sa.desc("id")),
+        Index(
+            "ix_scan_runs_artifact_key_not_null",
+            "artifact_key",
+            postgresql_where=sa.text("artifact_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
@@ -195,6 +221,7 @@ class Resource(Base):
         ),
         Index("ix_resources_run_id", "run_id", "id"),
         Index("ix_resources_run_endpoint_id", "run_id", "endpoint_id", "id"),
+        Index("ix_resources_endpoint_id", "endpoint_id", "id"),
         Index("ix_resources_run_provider_exposure_id", "run_id", "provider", "exposure", "id"),
         Index("ix_resources_run_identity_id", "run_id", "identity_key", "id"),
         Index(
@@ -259,6 +286,7 @@ class Item(Base):
         Index("ix_items_run_name", "run_id", "name"),
         Index("ix_items_run_id", "run_id", "id"),
         Index("ix_items_run_resource_id", "run_id", "resource_id", "id"),
+        Index("ix_items_resource_id", "resource_id", "id"),
         Index("ix_items_run_resource_identity_id", "run_id", "resource_id", "identity_key", "id"),
         Index(
             "ix_items_active_resource_identity_id",
@@ -330,6 +358,13 @@ class PermissionAssessment(Base):
         ),
         Index("ix_permission_assessments_run_resource_id", "run_id", "resource_id", "id"),
         Index("ix_permission_assessments_run_item_id", "run_id", "item_id", "id"),
+        Index("ix_permission_assessments_resource_id", "resource_id", "id"),
+        Index(
+            "ix_permission_assessments_item_id_not_null",
+            "item_id",
+            "id",
+            postgresql_where=sa.text("item_id IS NOT NULL"),
+        ),
         Index("ix_permission_assessments_run_state_id", "run_id", "assessment_state", "id"),
     )
 
@@ -430,6 +465,12 @@ class PermissionEntry(Base):
         Index("ix_permission_entries_run_assessment_id", "run_id", "assessment_id", "id"),
         Index("ix_permission_entries_run_principal_id", "run_id", "principal_id", "id"),
         Index("ix_permission_entries_assessment_effect_id", "assessment_id", "entry_effect", "id"),
+        Index(
+            "ix_permission_entries_principal_id_not_null",
+            "principal_id",
+            "id",
+            postgresql_where=sa.text("principal_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True, autoincrement=True)
@@ -479,6 +520,8 @@ class RunComparison(Base):
         Index("ix_run_comparisons_project_created_id", "project_id", "created_at", "id"),
         Index("ix_run_comparisons_source_created_id", "source_id", sa.desc("created_at"), sa.desc("id")),
         Index("ix_run_comparisons_state_heartbeat", "state", "heartbeat_at"),
+        Index("ix_run_comparisons_baseline_run_id", "baseline_run_id"),
+        Index("ix_run_comparisons_current_run_id", "current_run_id"),
         sa.CheckConstraint("trigger IN ('manual', 'automatic')", name="ck_run_comparisons_trigger"),
     )
 
@@ -558,6 +601,16 @@ class ComparisonResourceChange(Base):
             "change_categories",
             postgresql_using="gin",
         ),
+        Index(
+            "ix_comparison_changes_before_resource_id",
+            "before_resource_id",
+            postgresql_where=sa.text("before_resource_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_comparison_changes_after_resource_id",
+            "after_resource_id",
+            postgresql_where=sa.text("after_resource_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True, autoincrement=True)
@@ -606,6 +659,16 @@ class CollectionSource(Base):
         UniqueConstraint("project_id", "source_key", name="uq_collection_sources_project_key"),
         Index("ix_collection_sources_project_updated_id", "project_id", sa.desc("updated_at"), sa.desc("id")),
         Index("ix_collection_sources_project_provider_id", "project_id", "provider", "id"),
+        Index(
+            "ix_collection_sources_last_run_id_not_null",
+            "last_run_id",
+            postgresql_where=sa.text("last_run_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_collection_sources_last_comparison_id_not_null",
+            "last_comparison_id",
+            postgresql_where=sa.text("last_comparison_id IS NOT NULL"),
+        ),
         sa.CheckConstraint(
             "expected_interval_seconds IS NULL OR "
             "expected_interval_seconds BETWEEN 300 AND 31536000",
@@ -667,6 +730,17 @@ class ComparisonItemChange(Base):
             "id",
         ),
         Index("ix_comparison_item_changes_type_id", "comparison_id", "change_type", "id"),
+        Index("ix_comparison_item_changes_resource_change_id", "resource_change_id", "id"),
+        Index(
+            "ix_comparison_item_changes_before_item_id",
+            "before_item_id",
+            postgresql_where=sa.text("before_item_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_comparison_item_changes_after_item_id",
+            "after_item_id",
+            postgresql_where=sa.text("after_item_id IS NOT NULL"),
+        ),
         Index(
             "ix_comparison_item_changes_search_trgm",
             "search_text",
@@ -724,6 +798,16 @@ class Finding(Base):
             sa.desc("id"),
         ),
         Index("ix_findings_source_policy_status_id", "source_id", "policy_id", "status", "id"),
+        Index(
+            "ix_findings_latest_run_id_not_null",
+            "latest_run_id",
+            postgresql_where=sa.text("latest_run_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_findings_latest_comparison_id_not_null",
+            "latest_comparison_id",
+            postgresql_where=sa.text("latest_comparison_id IS NOT NULL"),
+        ),
         Index(
             "ix_findings_status_risk_expiry_id",
             "status",
@@ -804,6 +888,16 @@ class FindingOccurrence(Base):
     __table_args__ = (
         UniqueConstraint("finding_id", "occurrence_key", name="uq_finding_occurrences_finding_key"),
         Index("ix_finding_occurrences_finding_observed_id", "finding_id", sa.desc("observed_at"), sa.desc("id")),
+        Index(
+            "ix_finding_occurrences_run_id_not_null",
+            "run_id",
+            postgresql_where=sa.text("run_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_finding_occurrences_comparison_id_not_null",
+            "comparison_id",
+            postgresql_where=sa.text("comparison_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True, autoincrement=True)
@@ -915,6 +1009,8 @@ class SavedInvestigation(Base):
     definition_json: Mapped[dict] = mapped_column(
         "definition", JSONB, nullable=False, server_default=sa.text("'{}'::jsonb")
     )
+    definition_schema_version: Mapped[int | None] = mapped_column(sa.SmallInteger, nullable=True)
+    definition_size_bytes: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
     )

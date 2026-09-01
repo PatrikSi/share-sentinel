@@ -1,29 +1,77 @@
 http:
   routers:
+    api-artifact-upload:
+      rule: 'Host(`{{ env "APP_HOST" }}`) && Method(`POST`) && PathRegexp(`^/api/projects/[^/]+/runs/[^/]+/artifact$`)'
+      entryPoints:
+        - web
+      priority: 200
+      middlewares:
+        - api-artifact-inflight-limit
+        - api-artifact-request-body-limit
+        - api-strip-prefix
+      service: api
+
     api:
-      rule: '(Host(`{{ env "APP_HOST" }}`) || Host(`localhost`) || Host(`127.0.0.1`)) && PathPrefix(`/api`)'
+      rule: 'Host(`{{ env "APP_HOST" }}`) && PathPrefix(`/api`)'
       entryPoints:
         - web
       priority: 100
       middlewares:
-        - api-request-body-limit
+        - api-default-inflight-limit
+        - api-default-request-body-limit
         - api-strip-prefix
       service: api
 
     ui:
-      rule: '(Host(`{{ env "APP_HOST" }}`) || Host(`localhost`) || Host(`127.0.0.1`)) && !PathPrefix(`/api`)'
+      rule: 'Host(`{{ env "APP_HOST" }}`) && !PathPrefix(`/api`)'
       entryPoints:
         - web
       priority: 1
+      middlewares:
+        - ui-inflight-limit
+        - ui-request-body-limit
       service: ui
 
   middlewares:
-    api-request-body-limit:
+    api-artifact-inflight-limit:
+      # This wraps buffering, so slow or unauthenticated bodies consume one of
+      # a small number of gateway-local upload slots before touching spool.
+      # Routers accept one configured Host so Traefik's requestHost grouping
+      # cannot multiply this pool through alternate Host headers.
+      inFlightReq:
+        amount: {{ env "GATEWAY_MAX_CONCURRENT_ARTIFACT_UPLOADS" }}
+
+    api-artifact-request-body-limit:
       buffering:
         # Traefik rejects oversized and chunked bodies with 413 before FastAPI
         # parses multipart data. Compose defaults this to UPLOAD_MAX_BYTES.
         maxRequestBodyBytes: {{ env "GATEWAY_MAX_REQUEST_BODY_BYTES" }}
         memRequestBodyBytes: 1048576
+
+    api-default-inflight-limit:
+      # Raising the entrypoint read deadline for multi-gigabyte uploads must
+      # not create unbounded slow-reader exposure on ordinary API routes.
+      inFlightReq:
+        amount: {{ env "GATEWAY_MAX_CONCURRENT_DEFAULT_API_REQUESTS" }}
+
+    api-default-request-body-limit:
+      buffering:
+        # Authentication, settings, and workflow JSON never need the artifact
+        # upload allowance. Keep their unauthenticated parsing envelope small.
+        maxRequestBodyBytes: {{ env "GATEWAY_DEFAULT_MAX_REQUEST_BODY_BYTES" }}
+        memRequestBodyBytes: 262144
+
+    ui-inflight-limit:
+      # The entrypoint has an upload-compatible read deadline. Keep slow UI
+      # requests in their own finite pool so they cannot consume it unbounded.
+      inFlightReq:
+        amount: {{ env "GATEWAY_MAX_CONCURRENT_UI_REQUESTS" }}
+
+    ui-request-body-limit:
+      buffering:
+        # Static application routes do not need meaningful request bodies.
+        maxRequestBodyBytes: {{ env "GATEWAY_UI_MAX_REQUEST_BODY_BYTES" }}
+        memRequestBodyBytes: 65536
 
     api-strip-prefix:
       stripPrefix:

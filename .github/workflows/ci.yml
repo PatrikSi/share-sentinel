@@ -140,7 +140,7 @@ jobs:
         run: pip-audit -r collector/requirements-dev.txt
 
   audit-attribution-postgres:
-    name: Audit attribution migrations on PostgreSQL
+    name: Audit and retention migrations on PostgreSQL
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -159,6 +159,8 @@ jobs:
           --health-retries 10
     env:
       AUDIT_ATTRIBUTION_TEST_DATABASE_URL: postgresql+psycopg://share_sentinel:CiAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
+      RUN_RETENTION_TEST_DATABASE_URL: postgresql+psycopg://share_sentinel:CiAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
+      SAVED_INVESTIGATION_TEST_DATABASE_URL: postgresql+psycopg://share_sentinel:CiAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -174,6 +176,12 @@ jobs:
       - name: Exercise audit attribution DDL, triggers, and bounded backfill
         working-directory: api
         run: pytest -q -p no:cacheprovider tests/test_audit_attribution_migration.py
+      - name: Exercise run-retention tool, cascades, and concurrent indexes
+        working-directory: api
+        run: pytest -q -p no:cacheprovider tests/test_run_retention_tool.py tests/test_run_retention_migration.py
+      - name: Exercise saved-view upgrade and JSONB admission
+        working-directory: api
+        run: pytest -q -p no:cacheprovider tests/test_saved_investigation_definition_migration.py
 
   containers:
     name: Compose, containers, and live smoke tests
@@ -257,11 +265,16 @@ jobs:
           AUTH_COOKIE_SECURE: "true"
           TRUSTED_HOSTS: sentinel.example.com
           CORS_ORIGINS: https://sentinel.example.com
-          GATEWAY_MAX_REQUEST_BODY_BYTES: "1024"
+          GATEWAY_MAX_REQUEST_BODY_BYTES: "2048"
+          GATEWAY_DEFAULT_MAX_REQUEST_BODY_BYTES: "1024"
+          GATEWAY_UI_MAX_REQUEST_BODY_BYTES: "512"
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait --wait-timeout 120
       - name: Verify production security posture
         env:
-          SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES: "1024"
+          SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES: "2048"
+          SHARE_SENTINEL_SMOKE_GATEWAY_DEFAULT_MAX_BYTES: "1024"
+          SHARE_SENTINEL_SMOKE_GATEWAY_UI_MAX_BYTES: "512"
+          SHARE_SENTINEL_SMOKE_GATEWAY_UPLOAD_SLOTS: "2"
         run: ./scripts/smoke-production.sh http://localhost:18081 sentinel.example.com admin@example.com
       - name: Clean up Compose resources
         if: always()
@@ -407,8 +420,13 @@ jobs:
       ADMIN_PASSWORD: CiAdminPassword123
       SHARE_SENTINEL_SMOKE_PASSWORD: CiAdminPassword123
       GATEWAY_HTTP_PORT: 18082
-      GATEWAY_MAX_REQUEST_BODY_BYTES: "1024"
-      SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES: "1024"
+      GATEWAY_MAX_REQUEST_BODY_BYTES: "2048"
+      GATEWAY_DEFAULT_MAX_REQUEST_BODY_BYTES: "1024"
+      GATEWAY_UI_MAX_REQUEST_BODY_BYTES: "512"
+      SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES: "2048"
+      SHARE_SENTINEL_SMOKE_GATEWAY_DEFAULT_MAX_BYTES: "1024"
+      SHARE_SENTINEL_SMOKE_GATEWAY_UI_MAX_BYTES: "512"
+      SHARE_SENTINEL_SMOKE_GATEWAY_UPLOAD_SLOTS: "2"
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

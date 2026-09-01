@@ -21,4 +21,7 @@ COPY --chown=app:app . .
 
 USER app
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Uvicorn's default access formatter includes the full query string. OIDC
+# callbacks carry short-lived authorization codes and state in that query, so
+# keep request logging in the application's redacting audit middleware instead.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

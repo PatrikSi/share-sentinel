@@ -2304,6 +2304,10 @@ def test_main_survives_transient_database_recovery_failure(monkeypatch) -> None:
             "job_type": "comparison",
             "comparison_id": "33333333-3333-3333-3333-333333333333",
         },
+        {
+            "job_type": "inventory_aggregate",
+            "run_id": "44444444-4444-4444-4444-444444444444",
+        },
     ],
 )
 def test_recovered_job_exception_is_persisted_and_contained(fields, monkeypatch) -> None:
@@ -2875,6 +2879,10 @@ def test_recovery_loop_routes_every_durable_job_through_safe_boundary(monkeypatc
             "job_type": "comparison",
             "comparison_id": "33333333-3333-3333-3333-333333333333",
         },
+        {
+            "job_type": "inventory_aggregate",
+            "run_id": "44444444-4444-4444-4444-444444444444",
+        },
     ]
     processed: list[dict[str, str]] = []
     maintenance_calls = 0
@@ -2899,6 +2907,7 @@ def test_recovery_loop_routes_every_durable_job_through_safe_boundary(monkeypatc
     monkeypatch.setattr(main, "discover_recoverable_monitoring_evaluations", lambda limit: [jobs[1]])
     monkeypatch.setattr(main, "discover_recoverable_comparison_finding_evaluations", lambda limit: [jobs[2]])
     monkeypatch.setattr(main, "discover_recoverable_comparisons", lambda limit: [jobs[3]])
+    monkeypatch.setattr(main, "discover_unmaterialized_inventory_aggregates", lambda limit: [jobs[4]])
     monkeypatch.setattr(main, "_process_recovered_job_safely", lambda fields: processed.append(fields) or "complete")
     monkeypatch.setattr(main._shutdown_event, "wait", lambda _timeout=None: False)
     main._shutdown_event.clear()
@@ -2908,7 +2917,7 @@ def test_recovery_loop_routes_every_durable_job_through_safe_boundary(monkeypatc
     finally:
         main._shutdown_event.clear()
 
-    assert processed == jobs
+    assert processed == [jobs[0], jobs[4], jobs[1], jobs[2], jobs[3]]
 
 
 def test_shutdown_signal_sets_cooperative_stop_event() -> None:

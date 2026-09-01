@@ -1,6 +1,8 @@
+import re
 from functools import lru_cache
 from ipaddress import ip_network
 from math import isfinite
+from urllib.parse import SplitResult, urlsplit
 
 from pydantic import EmailStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -11,6 +13,10 @@ PLACEHOLDER_PREFIXES = ("change-me", "changeme", "replace-", "replace_", "exampl
 DEFAULT_JWT_SECRET = "dev-secret-not-for-production-0123456789"
 DEFAULT_TOKEN_PEPPER = "dev-token-pepper-not-for-production-012345"
 MAX_UPLOAD_CHUNK_BYTES = 128 * 1024 * 1024
+OIDC_EMAIL_DOMAIN_RE = re.compile(
+    r"(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
+    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+)
 
 
 def looks_like_placeholder(value: str | None) -> bool:
@@ -42,6 +48,7 @@ class Settings(BaseSettings):
     api_inventory_export_lease_seconds: int = 300
     api_inventory_export_rate_limit: int = 12
     api_inventory_export_rate_window_seconds: int = 60
+    api_saved_investigations_max_per_project: int = 200
     migration_database_connect_timeout_seconds: int = 10
     migration_database_lock_timeout_ms: int = 60_000
     redis_url: str = "redis://redis:6379/0"
@@ -72,6 +79,37 @@ class Settings(BaseSettings):
     auth_csrf_header_name: str = "x-csrf-token"
     auth_refresh_cookie_name: str = "share_sentinel_refresh"
     auth_require_csrf: bool = True
+
+    oidc_enabled: bool = False
+    oidc_display_name: str = "Single sign-on"
+    oidc_issuer: str | None = None
+    oidc_authorization_endpoint: str | None = None
+    oidc_token_endpoint: str | None = None
+    oidc_jwks_uri: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: str | None = None
+    oidc_client_auth_method: str = "client_secret_basic"
+    oidc_redirect_uri: str | None = None
+    oidc_scopes: str = "openid profile email"
+    oidc_email_claim: str = "email"
+    oidc_allowed_email_domains: str = ""
+    oidc_require_email_verified: bool = True
+    oidc_auto_provision: bool = False
+    oidc_allow_email_linking: bool = False
+    oidc_state_ttl_seconds: int = 600
+    oidc_http_timeout_seconds: float = 10.0
+    oidc_jwks_cache_seconds: int = 3600
+    oidc_max_response_bytes: int = 1024 * 1024
+    oidc_clock_skew_seconds: int = 60
+    oidc_start_rate_limit: int = 300
+    oidc_start_rate_window_seconds: int = 60
+    oidc_callback_rate_limit: int = 1200
+    oidc_callback_rate_window_seconds: int = 60
+    oidc_callback_correlation_rate_limit: int = 5
+    oidc_callback_correlation_rate_window_seconds: int = 60
+    oidc_token_exchange_max_concurrent: int = 8
+    oidc_token_failure_backoff_seconds: int = 5
+    auth_oidc_state_cookie_name: str = "share_sentinel_oidc_state"
 
     cors_origins: str = "http://localhost"
     trusted_hosts: str = "localhost,127.0.0.1,testserver"
@@ -128,6 +166,90 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_csrf_header_name(cls, value: str) -> str:
         return str(value).strip().lower()
+
+    @field_validator(
+        "oidc_issuer",
+        "oidc_authorization_endpoint",
+        "oidc_token_endpoint",
+        "oidc_jwks_uri",
+        "oidc_client_id",
+        "oidc_client_secret",
+        "oidc_redirect_uri",
+        mode="before",
+    )
+    @classmethod
+    def _normalize_optional_oidc_value(cls, value: str | None) -> str | None:
+        normalized = str(value or "").strip()
+        return normalized or None
+
+    @field_validator("oidc_client_id", mode="after")
+    @classmethod
+    def _validate_oidc_client_id_length(cls, value: str | None) -> str | None:
+        if value is not None and len(value) > 512:
+            raise ValueError("oidc_client_id must be 512 characters or less")
+        return value
+
+    @field_validator("oidc_client_secret", mode="after")
+    @classmethod
+    def _validate_oidc_client_secret_length(cls, value: str | None) -> str | None:
+        if value is not None and len(value) > 8192:
+            raise ValueError("oidc_client_secret must be 8192 characters or less")
+        return value
+
+    @field_validator("oidc_allowed_email_domains", mode="before")
+    @classmethod
+    def _validate_oidc_domains_length(cls, value: str) -> str:
+        normalized = str(value or "").strip()
+        if len(normalized) > 4096:
+            raise ValueError("oidc_allowed_email_domains must be 4096 characters or less")
+        return normalized
+
+    @field_validator("oidc_display_name", "auth_oidc_state_cookie_name")
+    @classmethod
+    def _validate_bounded_oidc_label(cls, value: str, info) -> str:
+        normalized = str(value).strip()
+        if not normalized:
+            raise ValueError(f"{info.field_name} must not be blank")
+        if len(normalized) > 120:
+            raise ValueError(f"{info.field_name} must be 120 characters or less")
+        if any(ord(character) < 32 or ord(character) == 127 for character in normalized):
+            raise ValueError(f"{info.field_name} must not contain control characters")
+        if info.field_name == "auth_oidc_state_cookie_name" and not re.fullmatch(
+            r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+",
+            normalized,
+        ):
+            raise ValueError("auth_oidc_state_cookie_name must be a valid HTTP cookie name")
+        return normalized
+
+    @field_validator("oidc_email_claim", mode="before")
+    @classmethod
+    def _validate_oidc_email_claim(cls, value: str) -> str:
+        normalized = str(value or "").strip()
+        if normalized != "email":
+            raise ValueError(
+                "oidc_email_claim must be email; automatic account linking only accepts "
+                "the standard OIDC email claim covered by email_verified"
+            )
+        return normalized
+
+    @field_validator("oidc_client_auth_method", mode="before")
+    @classmethod
+    def _validate_oidc_client_auth_method(cls, value: str) -> str:
+        normalized = str(value).strip().lower()
+        if normalized not in {"client_secret_basic", "client_secret_post"}:
+            raise ValueError("oidc_client_auth_method must be client_secret_basic or client_secret_post")
+        return normalized
+
+    @field_validator("oidc_scopes", mode="before")
+    @classmethod
+    def _validate_oidc_scopes(cls, value: str) -> str:
+        scopes = [scope for scope in str(value or "").split() if scope]
+        missing = [required for required in ("openid", "email") if required not in scopes]
+        if missing:
+            raise ValueError(f"oidc_scopes must include: {', '.join(missing)}")
+        if len(scopes) > 20 or any(len(scope) > 80 for scope in scopes):
+            raise ValueError("oidc_scopes exceeds the supported scope count or length")
+        return " ".join(dict.fromkeys(scopes))
 
     @field_validator("trusted_proxy_cidrs")
     @classmethod
@@ -190,11 +312,30 @@ class Settings(BaseSettings):
         "auth_login_max_attempts",
         "auth_login_window_seconds",
         "auth_login_lockout_seconds",
+        "oidc_state_ttl_seconds",
+        "oidc_jwks_cache_seconds",
+        "oidc_max_response_bytes",
+        "oidc_start_rate_limit",
+        "oidc_start_rate_window_seconds",
+        "oidc_callback_rate_limit",
+        "oidc_callback_rate_window_seconds",
+        "oidc_callback_correlation_rate_limit",
+        "oidc_callback_correlation_rate_window_seconds",
+        "oidc_token_exchange_max_concurrent",
+        "oidc_token_failure_backoff_seconds",
+        "api_saved_investigations_max_per_project",
     )
     @classmethod
     def _validate_positive_runtime_setting(cls, value: int, info) -> int:
         if value <= 0:
             raise ValueError(f"{info.field_name} must be greater than zero")
+        return value
+
+    @field_validator("api_saved_investigations_max_per_project")
+    @classmethod
+    def _validate_saved_investigation_limit(cls, value: int) -> int:
+        if value > 5000:
+            raise ValueError("api_saved_investigations_max_per_project must be at most 5000")
         return value
 
     @field_validator(
@@ -349,6 +490,69 @@ class Settings(BaseSettings):
             raise ValueError(f"{info.field_name} must be 60 seconds or less")
         return value
 
+    @field_validator("oidc_http_timeout_seconds")
+    @classmethod
+    def _validate_oidc_http_timeout(cls, value: float) -> float:
+        if not isfinite(value) or value <= 0 or value > 60:
+            raise ValueError("oidc_http_timeout_seconds must be greater than zero and at most 60")
+        return value
+
+    @field_validator("oidc_state_ttl_seconds")
+    @classmethod
+    def _validate_oidc_state_ttl(cls, value: int) -> int:
+        if value < 60 or value > 3600:
+            raise ValueError("oidc_state_ttl_seconds must be between 60 and 3600")
+        return value
+
+    @field_validator("oidc_jwks_cache_seconds")
+    @classmethod
+    def _validate_oidc_jwks_cache(cls, value: int) -> int:
+        if value < 60 or value > 86_400:
+            raise ValueError("oidc_jwks_cache_seconds must be between 60 and 86400")
+        return value
+
+    @field_validator("oidc_max_response_bytes")
+    @classmethod
+    def _validate_oidc_response_limit(cls, value: int) -> int:
+        if value < 4096 or value > 16 * 1024 * 1024:
+            raise ValueError("oidc_max_response_bytes must be between 4096 and 16777216")
+        return value
+
+    @field_validator("oidc_clock_skew_seconds")
+    @classmethod
+    def _validate_oidc_clock_skew(cls, value: int) -> int:
+        if value < 0 or value > 300:
+            raise ValueError("oidc_clock_skew_seconds must be between 0 and 300")
+        return value
+
+    @field_validator(
+        "oidc_start_rate_limit",
+        "oidc_start_rate_window_seconds",
+        "oidc_callback_rate_limit",
+        "oidc_callback_rate_window_seconds",
+        "oidc_callback_correlation_rate_limit",
+        "oidc_callback_correlation_rate_window_seconds",
+    )
+    @classmethod
+    def _validate_oidc_rate_limit(cls, value: int, info) -> int:
+        if value > 86_400:
+            raise ValueError(f"{info.field_name} must be 86400 or less")
+        return value
+
+    @field_validator("oidc_token_exchange_max_concurrent")
+    @classmethod
+    def _validate_oidc_exchange_capacity(cls, value: int) -> int:
+        if value > 64:
+            raise ValueError("oidc_token_exchange_max_concurrent must be 64 or less")
+        return value
+
+    @field_validator("oidc_token_failure_backoff_seconds")
+    @classmethod
+    def _validate_oidc_exchange_backoff(cls, value: int) -> int:
+        if value > 300:
+            raise ValueError("oidc_token_failure_backoff_seconds must be 300 or less")
+        return value
+
     @model_validator(mode="after")
     def _validate_seed_admin_settings(self):
         has_seed_email = bool(self.seed_admin_email)
@@ -412,7 +616,122 @@ class Settings(BaseSettings):
                 raise ValueError("cors_origins must not contain a wildcard in production")
         return self
 
+    @model_validator(mode="after")
+    def _validate_oidc_settings(self):
+        if not self.oidc_enabled:
+            return self
+
+        required = {
+            "oidc_issuer": self.oidc_issuer,
+            "oidc_authorization_endpoint": self.oidc_authorization_endpoint,
+            "oidc_token_endpoint": self.oidc_token_endpoint,
+            "oidc_jwks_uri": self.oidc_jwks_uri,
+            "oidc_client_id": self.oidc_client_id,
+            "oidc_client_secret": self.oidc_client_secret,
+            "oidc_redirect_uri": self.oidc_redirect_uri,
+        }
+        missing = [name for name, value in required.items() if not value]
+        if missing:
+            raise ValueError(f"OIDC is enabled but required settings are missing: {', '.join(missing)}")
+        if len(str(self.oidc_client_secret)) < 16 or looks_like_placeholder(self.oidc_client_secret):
+            raise ValueError("oidc_client_secret must be a non-placeholder value of at least 16 characters")
+
+        production_like = self.app_env.lower() in {"production", "prod", "staging", "stage"}
+        for name in (
+            "oidc_issuer",
+            "oidc_authorization_endpoint",
+            "oidc_token_endpoint",
+            "oidc_jwks_uri",
+            "oidc_redirect_uri",
+        ):
+            raw = str(getattr(self, name) or "")
+            if len(raw) > 2048:
+                raise ValueError(f"{name} must be 2048 characters or less")
+            try:
+                parsed = urlsplit(raw)
+                # Accessing port performs validation that urlsplit otherwise
+                # defers (for example, https://id.example:invalid/token).
+                parsed.port
+            except ValueError as exc:
+                raise ValueError(f"{name} must be a well-formed absolute HTTP(S) URL") from exc
+            if any(ord(char) < 33 for char in raw):
+                raise ValueError(f"{name} must not contain whitespace or control characters")
+            if parsed.scheme not in {"https", "http"} or not parsed.hostname or parsed.username or parsed.password:
+                raise ValueError(f"{name} must be an absolute HTTP(S) URL without user information")
+            if parsed.fragment:
+                raise ValueError(f"{name} must not contain a URL fragment")
+            if name == "oidc_issuer" and parsed.query:
+                raise ValueError("oidc_issuer must not contain a URL query")
+            if production_like and parsed.scheme != "https":
+                raise ValueError(f"{name} must use HTTPS in production")
+
+        redirect = urlsplit(str(self.oidc_redirect_uri))
+        api_root = str(self.api_root_path or "").strip()
+        if api_root:
+            if not api_root.startswith("/") or api_root.endswith("/") or "//" in api_root:
+                raise ValueError("api_root_path must be empty or a normalized absolute path when OIDC is enabled")
+        expected_callback_path = f"{api_root}/auth/oidc/callback"
+        if redirect.path != expected_callback_path or redirect.query:
+            raise ValueError(
+                f"oidc_redirect_uri must use the exact callback path {expected_callback_path} without a query"
+            )
+
+        redirect_origin = _url_origin(redirect)
+        configured_origins: set[tuple[str, str, int]] = set()
+        for raw_origin in (origin.strip() for origin in self.cors_origins.split(",")):
+            if not raw_origin:
+                continue
+            try:
+                parsed_origin = urlsplit(raw_origin)
+                parsed_origin.port
+            except ValueError as exc:
+                raise ValueError("cors_origins contains a malformed origin") from exc
+            if (
+                parsed_origin.path not in {"", "/"}
+                or parsed_origin.query
+                or parsed_origin.fragment
+                or parsed_origin.username
+                or parsed_origin.password
+            ):
+                continue
+            if parsed_origin.scheme in {"http", "https"} and parsed_origin.hostname:
+                configured_origins.add(_url_origin(parsed_origin))
+        if redirect_origin not in configured_origins:
+            raise ValueError(
+                "oidc_redirect_uri must share an origin with the browser application and that origin "
+                "must be present in cors_origins"
+            )
+
+        raw_domains = self.oidc_allowed_email_domains
+        if any(character.isspace() for character in raw_domains):
+            raise ValueError("oidc_allowed_email_domains must not contain whitespace")
+        domains = [domain.lower() for domain in raw_domains.split(",")] if raw_domains else []
+        if any(not domain or OIDC_EMAIL_DOMAIN_RE.fullmatch(domain) is None for domain in domains):
+            raise ValueError("oidc_allowed_email_domains must contain canonical comma-separated DNS domain names")
+        if (self.oidc_auto_provision or self.oidc_allow_email_linking) and not domains:
+            raise ValueError(
+                "oidc_allowed_email_domains is required when OIDC auto-provisioning or email linking is enabled"
+            )
+        if (self.oidc_auto_provision or self.oidc_allow_email_linking) and not self.oidc_require_email_verified:
+            raise ValueError(
+                "oidc_require_email_verified must remain true when OIDC auto-provisioning or email linking is enabled"
+            )
+        if self.auth_oidc_state_cookie_name in {
+            self.auth_cookie_name,
+            self.auth_csrf_cookie_name,
+            self.auth_refresh_cookie_name,
+        }:
+            raise ValueError("auth_oidc_state_cookie_name must not collide with an authentication cookie")
+        self.oidc_allowed_email_domains = ",".join(dict.fromkeys(domains))
+        return self
+
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings(_env_file=".env")
+
+
+def _url_origin(parsed: SplitResult) -> tuple[str, str, int]:
+    scheme = parsed.scheme.lower()
+    default_port = 443 if scheme == "https" else 80
+    return scheme, str(parsed.hostname or "").lower(), parsed.port or default_port

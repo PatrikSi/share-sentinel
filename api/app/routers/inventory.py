@@ -1,15 +1,19 @@
 import asyncio
 import csv
 import io
+import json
 import logging
+import threading
 import time
 import uuid
+from collections import Counter
 from collections.abc import Iterator
+from datetime import datetime
 from enum import Enum
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import String, and_, case, cast, func, not_, or_, select
+from sqlalchemy import String, and_, case, cast, delete, func, not_, or_, select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.types import Receive, Scope, Send
@@ -26,11 +30,20 @@ from app.deps import (
     require_token_scopes,
 )
 from app.enums import ProjectRole, RunStatus
+from app.locking import advisory_xact_lock
 from app.models import ApiToken, Endpoint, Item, Project, Resource, SavedInvestigation, ScanRun, User
 from app.pagination import KeysetColumn, apply_keyset_pagination, paginate_rows, parse_int_cursor_value
 from app.rate_limit import RateLimiter
 from app.redis_client import create_redis_client
-from app.schemas import SavedInvestigationIn, SavedInvestigationOut, SavedInvestigationUpdateIn
+from app.schemas import (
+    MAX_SAVED_INVESTIGATION_DEFINITION_BYTES,
+    SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION,
+    SavedInvestigationIn,
+    SavedInvestigationOut,
+    SavedInvestigationUpdateIn,
+    saved_investigation_definition_encoded_bytes,
+    validate_saved_investigation_definition,
+)
 from app.services.access_evidence import build_access_evidence_summary
 from app.services.admission import AdmissionBackendUnavailable, LeaseAdmission
 from app.services.audit import write_audit_event
@@ -49,6 +62,15 @@ MAX_QUERY_DSL_CHARS = 4096
 MAX_RUN_IDS_FILTER_CHARS = 4096
 INVENTORY_EXPORT_BATCH_SIZE = 100
 INVENTORY_EXPORT_CHUNK_BYTES = 256 * 1024
+INVENTORY_AGGREGATE_SCHEMA_VERSION = 1
+INVENTORY_AGGREGATE_EXTENSION_LIMIT = 2_048
+INVENTORY_AGGREGATE_MAX_JSON_BYTES = 2 * 1024 * 1024
+INVENTORY_AGGREGATE_MAX_COUNT = 9_223_372_036_854_775_807
+INVENTORY_AGGREGATE_FALLBACK_MAX_RUNS = 25
+INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS = 100_000
+INVENTORY_AGGREGATE_SCOPE_MAX_RUNS = 1_000
+INVENTORY_AGGREGATE_SCOPE_MAX_BYTES = 32 * 1024 * 1024
+SAVED_INVESTIGATION_LEGACY_SAFE_STORAGE_BYTES = 16 * 1024
 logger = logging.getLogger("share_sentinel.inventory")
 rate_limiter = RateLimiter()
 
@@ -155,6 +177,99 @@ def _saved_investigation_out(model: SavedInvestigation) -> SavedInvestigationOut
     )
 
 
+def _saved_investigation_definition_admission(row: object) -> dict:
+    definition = getattr(row, "definition", None)
+    definition_schema_version = getattr(row, "definition_schema_version", None)
+    definition_encoded_bytes = getattr(row, "definition_size_bytes", None)
+    legacy_safe_candidate = getattr(row, "legacy_safe_candidate", False) is True
+    trusted = (
+        definition_schema_version == SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION
+        and isinstance(definition_encoded_bytes, int)
+        and 0 <= definition_encoded_bytes <= MAX_SAVED_INVESTIGATION_DEFINITION_BYTES
+    )
+    definition_available = definition is not None
+    unavailable_reason = None
+    trust_state = "trusted" if trusted else "legacy_safe" if legacy_safe_candidate else "quarantined"
+    actual_encoded_bytes = None
+    if definition_available:
+        try:
+            definition = validate_saved_investigation_definition(definition)
+            actual_encoded_bytes = saved_investigation_definition_encoded_bytes(definition)
+            if trusted and actual_encoded_bytes != definition_encoded_bytes:
+                raise ValueError("trusted definition size metadata does not match")
+            if not trusted and not legacy_safe_candidate:
+                raise ValueError("definition was not admitted by a trusted or safe legacy path")
+        except (TypeError, ValueError, RecursionError):
+            definition = None
+            definition_available = False
+            unavailable_reason = (
+                "trusted_definition_invalid" if trusted else "legacy_definition_invalid"
+            )
+            trust_state = "quarantined"
+            actual_encoded_bytes = None
+    else:
+        trust_state = "quarantined"
+        if definition_schema_version is None or definition_encoded_bytes is None:
+            unavailable_reason = "legacy_definition_quarantined"
+        elif definition_schema_version != SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION:
+            unavailable_reason = "definition_schema_unsupported"
+        elif not isinstance(definition_encoded_bytes, int) or not (
+            0 <= definition_encoded_bytes <= MAX_SAVED_INVESTIGATION_DEFINITION_BYTES
+        ):
+            unavailable_reason = "legacy_definition_too_large"
+        else:
+            unavailable_reason = "trusted_definition_invalid"
+    return {
+        "definition": definition,
+        "definition_available": definition_available,
+        "definition_unavailable_reason": unavailable_reason,
+        "definition_trust_state": trust_state,
+        "definition_encoded_bytes": actual_encoded_bytes,
+    }
+
+
+def _saved_investigation_list_out(row: object) -> dict:
+    definition_admission = _saved_investigation_definition_admission(row)
+    return {
+        "id": getattr(row, "id"),
+        "project_id": getattr(row, "project_id"),
+        "created_by_user_id": getattr(row, "created_by_user_id"),
+        "name": getattr(row, "name"),
+        "description": getattr(row, "description"),
+        "target_tab": getattr(row, "target_tab"),
+        "query_text": getattr(row, "query_text"),
+        **{
+            key: value
+            for key, value in definition_admission.items()
+            if key != "definition_encoded_bytes"
+        },
+        "created_at": getattr(row, "created_at"),
+        "updated_at": getattr(row, "updated_at"),
+    }
+
+
+def _saved_investigation_definition_expressions():
+    trusted = and_(
+        SavedInvestigation.definition_schema_version
+        == SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION,
+        SavedInvestigation.definition_size_bytes >= 0,
+        SavedInvestigation.definition_size_bytes
+        <= MAX_SAVED_INVESTIGATION_DEFINITION_BYTES,
+    )
+    legacy_safe = and_(
+        SavedInvestigation.definition_schema_version.is_(None),
+        SavedInvestigation.definition_size_bytes.is_(None),
+        func.pg_column_compression(SavedInvestigation.definition_json).is_(None),
+        func.pg_column_size(SavedInvestigation.definition_json)
+        <= SAVED_INVESTIGATION_LEGACY_SAFE_STORAGE_BYTES,
+    )
+    admitted_definition = case(
+        (or_(trusted, legacy_safe), SavedInvestigation.definition_json),
+        else_=None,
+    ).label("definition")
+    return trusted, legacy_safe, admitted_definition
+
+
 def _parse_run_ids(raw: str | None) -> list[uuid.UUID]:
     if not raw:
         return []
@@ -184,6 +299,291 @@ def _base_project_filters(project_id: uuid.UUID):
         ScanRun.project_id == project_id,
         ScanRun.status.in_([RunStatus.COMPLETE, RunStatus.INGESTING]),
     )
+
+
+def _validated_inventory_aggregate(summary: object) -> dict | None:
+    if not isinstance(summary, dict):
+        return None
+    aggregate = summary.get("_inventory_aggregate")
+    if not isinstance(aggregate, dict):
+        return None
+    expected_fields = {
+        "schema_version",
+        "state",
+        "semantics",
+        "generated_at",
+        "items",
+        "files",
+        "directories",
+        "file_types",
+        "extensions",
+        "extensions_materialized",
+        "extensions_truncated",
+        "extension_limit",
+    }
+    if set(aggregate) != expected_fields:
+        return None
+    try:
+        encoded_size = len(json.dumps(aggregate, ensure_ascii=True, separators=(",", ":")).encode("utf-8"))
+    except (TypeError, ValueError):
+        return None
+    if encoded_size > INVENTORY_AGGREGATE_MAX_JSON_BYTES:
+        return None
+    if aggregate.get("schema_version") != INVENTORY_AGGREGATE_SCHEMA_VERSION:
+        return None
+    if aggregate.get("state") != "complete" or aggregate.get("semantics") != "active_normalized_items_v1":
+        return None
+    generated_at = aggregate.get("generated_at")
+    if not isinstance(generated_at, str) or not generated_at or len(generated_at) > 64:
+        return None
+
+    counts: dict[str, int] = {}
+    for field in ("items", "files", "directories", "file_types", "extensions_materialized"):
+        value = aggregate.get(field)
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or value < 0
+            or value > INVENTORY_AGGREGATE_MAX_COUNT
+        ):
+            return None
+        counts[field] = value
+    if counts["items"] != counts["files"] + counts["directories"]:
+        return None
+    if counts["file_types"] > counts["files"]:
+        return None
+
+    truncated = aggregate.get("extensions_truncated")
+    if not isinstance(truncated, bool):
+        return None
+    extension_limit = aggregate.get("extension_limit")
+    if (
+        isinstance(extension_limit, bool)
+        or not isinstance(extension_limit, int)
+        or extension_limit < 1
+        or extension_limit > INVENTORY_AGGREGATE_EXTENSION_LIMIT
+    ):
+        return None
+    raw_extensions = aggregate.get("extensions")
+    if not isinstance(raw_extensions, list) or len(raw_extensions) > extension_limit:
+        return None
+
+    extensions: list[dict[str, int | str]] = []
+    seen: set[str] = set()
+    for raw in raw_extensions:
+        if not isinstance(raw, dict):
+            return None
+        ext = raw.get("ext")
+        count = raw.get("count")
+        if not isinstance(ext, str) or not ext or len(ext) > 255 or ext in seen:
+            return None
+        if (
+            isinstance(count, bool)
+            or not isinstance(count, int)
+            or count <= 0
+            or count > INVENTORY_AGGREGATE_MAX_COUNT
+        ):
+            return None
+        seen.add(ext)
+        extensions.append({"ext": ext, "count": count})
+    if counts["extensions_materialized"] != len(extensions):
+        return None
+    if counts["file_types"] < len(extensions):
+        return None
+    if sum(int(extension["count"]) for extension in extensions) > counts["files"]:
+        return None
+    if not truncated and counts["file_types"] != len(extensions):
+        return None
+    return {
+        **counts,
+        "extensions": extensions,
+        "extensions_truncated": truncated,
+    }
+
+
+def _inventory_scope_admission(
+    db: Session,
+    project_id: uuid.UUID,
+    run_id_list: list[uuid.UUID],
+) -> dict:
+    stmt = select(
+        func.count(ScanRun.id).label("run_count"),
+        func.count(ScanRun.id).filter(ScanRun.status == RunStatus.INGESTING).label("ingesting_count"),
+        func.coalesce(func.sum(func.pg_column_size(ScanRun.summary)), 0).label("summary_bytes"),
+    ).where(*_base_project_filters(project_id))
+    if run_id_list:
+        stmt = stmt.where(ScanRun.id.in_(run_id_list))
+    row = db.execute(stmt).one()
+    run_count = int(row.run_count or 0)
+    summary_bytes = int(row.summary_bytes or 0)
+    reasons: list[str] = []
+    if run_count > INVENTORY_AGGREGATE_SCOPE_MAX_RUNS:
+        reasons.append("aggregate_scope_run_limit_exceeded")
+    if summary_bytes > INVENTORY_AGGREGATE_SCOPE_MAX_BYTES:
+        reasons.append("aggregate_scope_byte_limit_exceeded")
+    return {
+        "admitted": not reasons,
+        "run_count": run_count,
+        "ingesting_count": int(row.ingesting_count or 0),
+        "summary_bytes": summary_bytes,
+        "max_runs": INVENTORY_AGGREGATE_SCOPE_MAX_RUNS,
+        "max_bytes": INVENTORY_AGGREGATE_SCOPE_MAX_BYTES,
+        "reasons": reasons,
+    }
+
+
+def _inventory_aggregate_scope(run_rows: list[object], *, admission: dict | None = None) -> dict:
+    aggregates: list[dict] = []
+    fallback_run_ids: list[uuid.UUID] = []
+    missing_complete = 0
+    ingesting = 0
+    estimated_fallback_items = 0
+    estimate_known = True
+
+    for row in run_rows:
+        run_id, raw_status, summary = row[0], row[1], row[2]
+        status_value = raw_status.value if isinstance(raw_status, RunStatus) else str(raw_status)
+        aggregate = _validated_inventory_aggregate(summary)
+        if status_value == RunStatus.COMPLETE.value and aggregate is not None:
+            aggregates.append(aggregate)
+            continue
+
+        fallback_run_ids.append(run_id)
+        if status_value == RunStatus.INGESTING.value:
+            ingesting += 1
+        else:
+            missing_complete += 1
+        estimate = summary.get("items") if isinstance(summary, dict) else None
+        if isinstance(estimate, bool) or not isinstance(estimate, int) or estimate < 0:
+            estimate_known = False
+        else:
+            estimated_fallback_items += estimate
+
+    fallback_allowed = (
+        estimate_known
+        and len(fallback_run_ids) <= INVENTORY_AGGREGATE_FALLBACK_MAX_RUNS
+        and estimated_fallback_items <= INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS
+    )
+    reasons: list[str] = []
+    if ingesting:
+        reasons.append("runs_ingesting")
+    if missing_complete:
+        reasons.append("legacy_or_invalid_aggregate")
+    if fallback_run_ids and not fallback_allowed:
+        reasons.append("bounded_fallback_exceeded")
+    truncated_extensions = sum(1 for aggregate in aggregates if aggregate["extensions_truncated"])
+    if truncated_extensions:
+        reasons.append("extension_materialization_truncated")
+    return {
+        "aggregates": aggregates,
+        "fallback_run_ids": fallback_run_ids,
+        "fallback_allowed": fallback_allowed,
+        "missing_complete": missing_complete,
+        "ingesting": ingesting,
+        "estimated_fallback_items": estimated_fallback_items if estimate_known else None,
+        "truncated_extensions": truncated_extensions,
+        "reasons": reasons,
+        "admission": admission
+        or {
+            "admitted": True,
+            "run_count": len(run_rows),
+            "ingesting_count": ingesting,
+            "summary_bytes": None,
+            "max_runs": INVENTORY_AGGREGATE_SCOPE_MAX_RUNS,
+            "max_bytes": INVENTORY_AGGREGATE_SCOPE_MAX_BYTES,
+            "reasons": [],
+        },
+    }
+
+
+def _unavailable_inventory_aggregate_scope(admission: dict) -> dict:
+    return {
+        "aggregates": [],
+        "fallback_run_ids": [],
+        "fallback_allowed": False,
+        "missing_complete": 0,
+        "ingesting": admission["ingesting_count"],
+        "estimated_fallback_items": None,
+        "truncated_extensions": 0,
+        "reasons": list(admission["reasons"]),
+        "admission": admission,
+    }
+
+
+def _inventory_coverage(scope: dict, *, counts_available: bool, extensions_complete: bool) -> dict:
+    if not counts_available:
+        state = "unavailable"
+    elif scope["ingesting"]:
+        state = "partial"
+    elif scope["missing_complete"]:
+        state = "degraded"
+    else:
+        state = "complete"
+    admission = scope["admission"]
+    recovery_hint = None
+    if not admission["admitted"]:
+        recovery_hint = (
+            "Select at most the supported number of runs, narrow the run scope, "
+            "or apply the documented run-retention policy."
+        )
+    return {
+        "state": state,
+        "aggregate_schema_version": INVENTORY_AGGREGATE_SCHEMA_VERSION,
+        "aggregate_runs": len(scope["aggregates"]),
+        "fallback_runs": len(scope["fallback_run_ids"]) if scope["fallback_allowed"] else 0,
+        "missing_aggregate_runs": scope["missing_complete"],
+        "ingesting_runs": scope["ingesting"],
+        "counts_available": counts_available,
+        "extensions_complete": extensions_complete,
+        "extension_truncated_runs": scope["truncated_extensions"],
+        "estimated_fallback_items": scope["estimated_fallback_items"],
+        "fallback_max_runs": INVENTORY_AGGREGATE_FALLBACK_MAX_RUNS,
+        "fallback_max_items": INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS,
+        "reason_codes": scope["reasons"],
+        "scope_admitted": admission["admitted"],
+        "scope_runs": admission["run_count"],
+        "uninspected_runs": 0 if admission["admitted"] else admission["run_count"],
+        "scope_summary_bytes": admission["summary_bytes"],
+        "scope_max_runs": admission["max_runs"],
+        "scope_max_summary_bytes": admission["max_bytes"],
+        "recovery_hint": recovery_hint,
+    }
+
+
+def _extension_counts_from_aggregates(aggregates: list[dict]) -> Counter[str]:
+    counts: Counter[str] = Counter()
+    for aggregate in aggregates:
+        for row in aggregate["extensions"]:
+            counts[str(row["ext"])] += int(row["count"])
+    return counts
+
+
+def _fallback_cardinality_within_bound(db: Session, run_ids: list[uuid.UUID]) -> bool:
+    if not run_ids:
+        return True
+    bounded_ids = (
+        select(Item.id)
+        .where(Item.run_id.in_(run_ids), Item.deleted.is_(False))
+        .limit(INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS + 1)
+        .subquery()
+    )
+    observed = int(db.execute(select(func.count()).select_from(bounded_ids)).scalar_one() or 0)
+    return observed <= INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS
+
+
+def _bounded_fallback_items(run_ids: list[uuid.UUID], *, name: str):
+    return (
+        select(Item.name.label("name"), Item.is_dir.label("is_dir"))
+        .where(Item.run_id.in_(run_ids), Item.deleted.is_(False))
+        .limit(INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS + 1)
+        .cte(name)
+    )
+
+
+def _disable_unsafe_fallback(scope: dict) -> None:
+    scope["fallback_allowed"] = False
+    if "bounded_fallback_exceeded" not in scope["reasons"]:
+        scope["reasons"].append("bounded_fallback_exceeded")
 
 
 def _provider_from_resource_type_expression():
@@ -1130,6 +1530,7 @@ def _inventory_csv_stream(
     audit_attribution: dict | None = None,
     request_metadata: dict,
     scope_metadata: dict,
+    lease_lost_event: threading.Event | None = None,
 ) -> Iterator[bytes]:
     started = time.monotonic()
     row_count = 0
@@ -1138,13 +1539,30 @@ def _inventory_csv_stream(
     failure_type: str | None = None
     batch = first_batch
 
+    def ensure_lease() -> None:
+        if lease_lost_event is not None and lease_lost_event.is_set():
+            raise _InventoryExportLeaseLost(
+                "The distributed inventory export lease was lost; terminate this export."
+            )
+
+    def checked_chunks(chunks: Iterator[bytes]) -> Iterator[bytes]:
+        for chunk in chunks:
+            ensure_lease()
+            yield chunk
+            # A generator resumes here after the response has sent the prior
+            # chunk. Checking again makes renewal loss observable even when
+            # that was the final CSV chunk.
+            ensure_lease()
+
     try:
+        ensure_lease()
         if batch:
             row_count += len(batch)
             batch_count += 1
-        yield from _inventory_csv_chunks(tab, batch, include_header=True)
+        yield from checked_chunks(_inventory_csv_chunks(tab, batch, include_header=True))
 
         while len(batch) == INVENTORY_EXPORT_BATCH_SIZE:
+            ensure_lease()
             last_id = int(batch[-1].id)
             batch = _load_inventory_export_batch_in_new_session(
                 project_id,
@@ -1155,11 +1573,13 @@ def _inventory_csv_stream(
                 high_watermark=high_watermark,
                 after_id=last_id,
             )
+            ensure_lease()
             if not batch:
                 break
             row_count += len(batch)
             batch_count += 1
-            yield from _inventory_csv_chunks(tab, batch)
+            yield from checked_chunks(_inventory_csv_chunks(tab, batch))
+        ensure_lease()
         outcome = "completed"
     except (GeneratorExit, asyncio.CancelledError):
         outcome = "cancelled"
@@ -1178,6 +1598,8 @@ def _inventory_csv_stream(
         }
         if failure_type:
             terminal_metadata["failure_type"] = failure_type
+        if failure_type == _InventoryExportLeaseLost.__name__:
+            terminal_metadata["failure_code"] = "INVENTORY_EXPORT_LEASE_LOST"
         _record_inventory_export_terminal_audit(
             action=f"PROJECT_INVENTORY_CSV_EXPORT_{outcome.upper()}",
             project_id=project_id,
@@ -1193,6 +1615,10 @@ def _next_inventory_csv_chunk(stream: Iterator[bytes]) -> tuple[bool, bytes | No
         return True, next(stream)
     except StopIteration:
         return False, None
+
+
+class _InventoryExportLeaseLost(RuntimeError):
+    """The export can no longer prove ownership of its distributed capacity slot."""
 
 
 async def _close_inventory_csv_stream(stream: Iterator[bytes]) -> None:
@@ -1230,12 +1656,16 @@ class _InventoryCSVStreamingResponse(StreamingResponse):
         headers: dict[str, str],
         renew_slot=None,
         renew_interval_seconds: int = 60,
+        lease_lost_event: threading.Event | None = None,
+        export_id: str | None = None,
     ) -> None:
         self._sync_stream = stream
         self._initial_chunk = initial_chunk
         self._release_slot = release_slot
         self._renew_slot = renew_slot
         self._renew_interval_seconds = max(1, renew_interval_seconds)
+        self._lease_lost_event = lease_lost_event or threading.Event()
+        self._export_id = export_id
         self._cleanup_task: asyncio.Task | None = None
         super().__init__(self._stream_chunks(), media_type=media_type, headers=headers)
 
@@ -1272,6 +1702,7 @@ class _InventoryCSVStreamingResponse(StreamingResponse):
 
     async def _stream_chunks(self):
         try:
+            await self._terminate_if_lease_lost()
             yield self._initial_chunk
             while True:
                 has_chunk, chunk = await run_in_threadpool(
@@ -1280,23 +1711,48 @@ class _InventoryCSVStreamingResponse(StreamingResponse):
                 )
                 if not has_chunk:
                     break
+                await self._terminate_if_lease_lost()
                 if chunk:
                     yield chunk
         finally:
             await self._finish()
+
+    async def _terminate_if_lease_lost(self) -> None:
+        if not self._lease_lost_event.is_set():
+            return
+        # Advance the shared, lease-aware generator so it records a FAILED
+        # terminal audit instead of looking like an ordinary client cancel.
+        # This is only called between generator advances, never concurrently.
+        await run_in_threadpool(_next_inventory_csv_chunk, self._sync_stream)
+        raise _InventoryExportLeaseLost(
+            "The distributed inventory export lease was lost; the CSV response is incomplete."
+        )
+
+    async def _renew_lease_once(self) -> bool:
+        try:
+            renewed = await run_in_threadpool(self._renew_slot)
+        except Exception:
+            self._lease_lost_event.set()
+            logger.exception(
+                "inventory_export_admission_renewal_failed export_id=%s; terminating_stream=true",
+                self._export_id,
+            )
+            return False
+        if not renewed:
+            self._lease_lost_event.set()
+            logger.error(
+                "inventory_export_admission_lease_lost export_id=%s; terminating_stream=true",
+                self._export_id,
+            )
+            return False
+        return True
 
     async def _renew_lease(self) -> None:
         while self._cleanup_task is None:
             await asyncio.sleep(self._renew_interval_seconds)
             if self._cleanup_task is not None:
                 return
-            try:
-                renewed = await run_in_threadpool(self._renew_slot)
-            except Exception:
-                logger.exception("inventory_export_admission_renewal_failed")
-                return
-            if not renewed:
-                logger.error("inventory_export_admission_lease_lost")
+            if not await self._renew_lease_once():
                 return
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -1324,14 +1780,39 @@ def list_saved_investigations(
     auth: AuthContext = Depends(get_auth_context),
 ):
     require_project_role(project_id, ProjectRole.VIEWER, auth, db)
-    investigations = (
-        db.execute(
-            select(SavedInvestigation)
-            .where(SavedInvestigation.project_id == project_id)
-            .order_by(SavedInvestigation.updated_at.desc(), SavedInvestigation.created_at.desc())
+    settings = get_settings()
+    _trusted_definition, legacy_safe_definition, admitted_definition = (
+        _saved_investigation_definition_expressions()
+    )
+    investigations = db.execute(
+        select(
+            SavedInvestigation.id,
+            SavedInvestigation.project_id,
+            SavedInvestigation.created_by_user_id,
+            SavedInvestigation.name,
+            SavedInvestigation.description,
+            SavedInvestigation.target_tab,
+            SavedInvestigation.query_text,
+            admitted_definition,
+            legacy_safe_definition.label("legacy_safe_candidate"),
+            SavedInvestigation.definition_schema_version,
+            SavedInvestigation.definition_size_bytes,
+            SavedInvestigation.created_at,
+            SavedInvestigation.updated_at,
         )
-        .scalars()
-        .all()
+        .where(SavedInvestigation.project_id == project_id)
+        .order_by(
+            SavedInvestigation.updated_at.desc(),
+            SavedInvestigation.created_at.desc(),
+            SavedInvestigation.id.desc(),
+        )
+        .limit(settings.api_saved_investigations_max_per_project + 1)
+    ).all()
+    truncated = len(investigations) > settings.api_saved_investigations_max_per_project
+    investigations = investigations[: settings.api_saved_investigations_max_per_project]
+    response_items = [_saved_investigation_list_out(row) for row in investigations]
+    unavailable_definitions = sum(
+        1 for item in response_items if not item["definition_available"]
     )
 
     _audit_read(
@@ -1340,10 +1821,19 @@ def list_saved_investigations(
         auth,
         project_id,
         action="PROJECT_INVESTIGATIONS_LISTED",
-        metadata={"result_count": len(investigations)},
+        metadata={
+            "result_count": len(investigations),
+            "truncated": truncated,
+            "unavailable_definitions": unavailable_definitions,
+        },
     )
     db.commit()
-    return {"items": [_saved_investigation_out(model).model_dump(mode="json") for model in investigations]}
+    return {
+        "items": response_items,
+        "truncated": truncated,
+        "max_items": settings.api_saved_investigations_max_per_project,
+        "unavailable_definitions": unavailable_definitions,
+    }
 
 
 @router.post("/investigations", response_model=SavedInvestigationOut)
@@ -1357,7 +1847,27 @@ def create_saved_investigation(
     auth: AuthContext = Depends(get_auth_context),
 ):
     _ = _user
-    require_project_role(project_id, ProjectRole.VIEWER, auth, db)
+    require_project_role(project_id, ProjectRole.OPERATOR, auth, db)
+    settings = get_settings()
+    advisory_xact_lock(db, "share-sentinel", f"saved-investigations:{project_id}")
+    existing_count = int(
+        db.execute(
+            select(func.count(SavedInvestigation.id)).where(SavedInvestigation.project_id == project_id)
+        ).scalar_one()
+        or 0
+    )
+    if existing_count >= settings.api_saved_investigations_max_per_project:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "SAVED_INVESTIGATION_LIMIT_REACHED",
+                "message": (
+                    "This project has reached its saved-investigation limit. "
+                    "Delete an existing saved investigation before creating another."
+                ),
+                "limit": settings.api_saved_investigations_max_per_project,
+            },
+        )
     investigation = SavedInvestigation(
         project_id=project_id,
         created_by_user_id=auth.user_id,
@@ -1366,6 +1876,8 @@ def create_saved_investigation(
         target_tab=payload.target_tab,
         query_text=payload.query_text,
         definition_json=payload.definition,
+        definition_schema_version=SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION,
+        definition_size_bytes=saved_investigation_definition_encoded_bytes(payload.definition),
     )
     db.add(investigation)
     db.flush()
@@ -1397,23 +1909,113 @@ def update_saved_investigation(
     auth: AuthContext = Depends(get_auth_context),
 ):
     _ = _user
-    require_project_role(project_id, ProjectRole.VIEWER, auth, db)
-    investigation = db.get(SavedInvestigation, investigation_id)
-    if investigation is None or investigation.project_id != project_id:
+    require_project_role(project_id, ProjectRole.OPERATOR, auth, db)
+    _trusted_definition, legacy_safe_definition, admitted_definition = (
+        _saved_investigation_definition_expressions()
+    )
+    investigation_metadata = db.execute(
+        select(
+            SavedInvestigation.id,
+            SavedInvestigation.definition_schema_version,
+            SavedInvestigation.definition_size_bytes,
+            admitted_definition,
+            legacy_safe_definition.label("legacy_safe_candidate"),
+            SavedInvestigation.updated_at,
+        )
+        .where(
+            SavedInvestigation.id == investigation_id,
+            SavedInvestigation.project_id == project_id,
+        )
+        .with_for_update()
+    ).one_or_none()
+    if investigation_metadata is None:
         raise HTTPException(status_code=404, detail="investigation not found")
+    if investigation_metadata.updated_at != payload.expected_updated_at:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "SAVED_INVESTIGATION_STALE",
+                "message": (
+                    "This saved view changed after it was loaded. Reload the shared-view list, "
+                    "review the current definition, and retry your preserved draft."
+                ),
+                "current_updated_at": investigation_metadata.updated_at.isoformat(),
+            },
+        )
 
+    definition_replacement = payload.definition is not None
+    existing_definition_admission = _saved_investigation_definition_admission(
+        investigation_metadata
+    )
+    if not existing_definition_admission["definition_available"] and not definition_replacement:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "SAVED_INVESTIGATION_DEFINITION_REPLACEMENT_REQUIRED",
+                "message": (
+                    "This legacy saved view has no trusted bounded definition. "
+                    "Replace its definition in the same update or delete the view."
+                ),
+            },
+        )
+
+    update_values: dict[str, object] = {}
     if payload.name is not None:
-        investigation.name = payload.name
-    if payload.description is not None:
-        investigation.description = payload.description
+        update_values["name"] = payload.name
+    if "description" in payload.model_fields_set:
+        update_values["description"] = payload.description
     if payload.target_tab is not None:
-        investigation.target_tab = payload.target_tab
+        update_values["target_tab"] = payload.target_tab
     if payload.query_text is not None:
-        investigation.query_text = payload.query_text
-    if payload.definition is not None:
-        investigation.definition_json = payload.definition
+        update_values["query_text"] = payload.query_text
+    if definition_replacement:
+        update_values["definition_json"] = payload.definition
+        update_values["definition_schema_version"] = (
+            SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION
+        )
+        update_values["definition_size_bytes"] = (
+            saved_investigation_definition_encoded_bytes(payload.definition)
+        )
+    elif existing_definition_admission["definition_trust_state"] == "legacy_safe":
+        update_values["definition_schema_version"] = (
+            SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION
+        )
+        update_values["definition_size_bytes"] = existing_definition_admission[
+            "definition_encoded_bytes"
+        ]
 
-    db.add(investigation)
+    response_columns = (
+        SavedInvestigation.id,
+        SavedInvestigation.project_id,
+        SavedInvestigation.created_by_user_id,
+        SavedInvestigation.name,
+        SavedInvestigation.description,
+        SavedInvestigation.target_tab,
+        SavedInvestigation.query_text,
+        SavedInvestigation.definition_json.label("definition"),
+        SavedInvestigation.definition_schema_version,
+        SavedInvestigation.definition_size_bytes,
+        SavedInvestigation.created_at,
+        SavedInvestigation.updated_at,
+    )
+    if update_values:
+        investigation = db.execute(
+            update(SavedInvestigation)
+            .where(
+                SavedInvestigation.id == investigation_id,
+                SavedInvestigation.project_id == project_id,
+            )
+            .values(**update_values)
+            .returning(*response_columns)
+        ).one()
+    else:
+        investigation = db.execute(
+            select(*response_columns).where(
+                SavedInvestigation.id == investigation_id,
+                SavedInvestigation.project_id == project_id,
+            )
+        ).one()
+    response_payload = _saved_investigation_list_out(investigation)
     write_audit_event(
         db,
         action="PROJECT_INVESTIGATION_UPDATED",
@@ -1422,11 +2024,15 @@ def update_saved_investigation(
         actor_user_id=auth.user_id,
         actor_token_id=auth.token_id,
         project_id=project_id,
-        metadata={**request_meta(request), "name": investigation.name, "target_tab": investigation.target_tab},
+        metadata={
+            **request_meta(request),
+            "name": investigation.name,
+            "target_tab": investigation.target_tab,
+            "definition_replaced": definition_replacement,
+        },
     )
     db.commit()
-    db.refresh(investigation)
-    return _saved_investigation_out(investigation)
+    return response_payload
 
 
 @router.delete("/investigations/{investigation_id}")
@@ -1434,18 +2040,52 @@ def delete_saved_investigation(
     project_id: uuid.UUID,
     investigation_id: uuid.UUID,
     request: Request,
+    expected_updated_at: datetime = Query(...),
     db: Session = Depends(get_db),
     _user: User = Depends(require_session_user),
     _: AuthContext = Depends(require_token_scopes(SCOPE_READ_INVENTORY)),
     auth: AuthContext = Depends(get_auth_context),
 ):
     _ = _user
-    require_project_role(project_id, ProjectRole.VIEWER, auth, db)
-    investigation = db.get(SavedInvestigation, investigation_id)
-    if investigation is None or investigation.project_id != project_id:
+    require_project_role(project_id, ProjectRole.OPERATOR, auth, db)
+    if expected_updated_at.tzinfo is None or expected_updated_at.utcoffset() is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="expected_updated_at must include a timezone",
+        )
+    investigation_metadata = db.execute(
+        select(SavedInvestigation.id, SavedInvestigation.updated_at)
+        .where(
+            SavedInvestigation.id == investigation_id,
+            SavedInvestigation.project_id == project_id,
+        )
+        .with_for_update()
+    ).one_or_none()
+    if investigation_metadata is None:
+        raise HTTPException(status_code=404, detail="investigation not found")
+    if investigation_metadata.updated_at != expected_updated_at:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "SAVED_INVESTIGATION_STALE",
+                "message": (
+                    "This saved view changed after it was loaded. Reload the shared-view list "
+                    "before deleting it."
+                ),
+                "current_updated_at": investigation_metadata.updated_at.isoformat(),
+            },
+        )
+    deleted_id = db.execute(
+        delete(SavedInvestigation)
+        .where(
+            SavedInvestigation.id == investigation_id,
+            SavedInvestigation.project_id == project_id,
+        )
+        .returning(SavedInvestigation.id)
+    ).scalar_one_or_none()
+    if deleted_id is None:
         raise HTTPException(status_code=404, detail="investigation not found")
 
-    db.delete(investigation)
     write_audit_event(
         db,
         action="PROJECT_INVESTIGATION_DELETED",
@@ -1477,6 +2117,18 @@ def inventory_stats(
     scope_runs_stmt = select(ScanRun.id).where(*_base_project_filters(project_id))
     if run_id_list:
         scope_runs_stmt = scope_runs_stmt.where(ScanRun.id.in_(run_id_list))
+
+    scope_admission = _inventory_scope_admission(db, project_id, run_id_list)
+    if scope_admission["admitted"]:
+        scope_rows_stmt = select(ScanRun.id, ScanRun.status, ScanRun.summary).where(
+            *_base_project_filters(project_id)
+        )
+        if run_id_list:
+            scope_rows_stmt = scope_rows_stmt.where(ScanRun.id.in_(run_id_list))
+        scope_rows = db.execute(scope_rows_stmt).all()
+        aggregate_scope = _inventory_aggregate_scope(scope_rows, admission=scope_admission)
+    else:
+        aggregate_scope = _unavailable_inventory_aggregate_scope(scope_admission)
 
     scope_runs = scope_runs_stmt.cte("scope_runs")
     scope_run_ids = select(scope_runs.c.id)
@@ -1516,27 +2168,97 @@ def inventory_stats(
     resource_count = int(entity_totals.resources or 0)
     unique_hosts = int(entity_totals.unique_hosts or 0)
 
-    item_totals = db.execute(
-        select(
-            func.count(Item.id),
-            func.count(Item.id).filter(Item.is_dir.is_(False)),
-            func.count(Item.id).filter(Item.is_dir.is_(True)),
-            func.count(func.distinct(func.lower(func.substring(Item.name, r"\.[^.]+$")))).filter(
-                Item.is_dir.is_(False),
-            ),
-        ).where(Item.run_id.in_(scope_run_ids), Item.deleted.is_(False))
-    ).one()
-    items_total = int(item_totals[0] or 0)
-    files_total = int(item_totals[1] or 0)
-    directories_total = int(item_totals[2] or 0)
-    file_types_count = int(item_totals[3] or 0)
+    aggregate_items = sum(int(aggregate["items"]) for aggregate in aggregate_scope["aggregates"])
+    aggregate_files = sum(int(aggregate["files"]) for aggregate in aggregate_scope["aggregates"])
+    aggregate_directories = sum(int(aggregate["directories"]) for aggregate in aggregate_scope["aggregates"])
+    fallback_run_ids = aggregate_scope["fallback_run_ids"]
+    if (
+        fallback_run_ids
+        and aggregate_scope["fallback_allowed"]
+        and not _fallback_cardinality_within_bound(db, fallback_run_ids)
+    ):
+        _disable_unsafe_fallback(aggregate_scope)
+    counts_available = scope_admission["admitted"] and (
+        not fallback_run_ids or aggregate_scope["fallback_allowed"]
+    )
+    fallback_items = fallback_files = fallback_directories = 0
+    if fallback_run_ids and aggregate_scope["fallback_allowed"]:
+        bounded_fallback = _bounded_fallback_items(
+            fallback_run_ids,
+            name="bounded_stats_fallback_items",
+        )
+        fallback_totals = db.execute(
+            select(
+                func.count(),
+                func.count().filter(bounded_fallback.c.is_dir.is_(False)),
+                func.count().filter(bounded_fallback.c.is_dir.is_(True)),
+            ).select_from(bounded_fallback)
+        ).one()
+        observed_fallback_items = int(fallback_totals[0] or 0)
+        if observed_fallback_items > INVENTORY_AGGREGATE_FALLBACK_MAX_ITEMS:
+            _disable_unsafe_fallback(aggregate_scope)
+            counts_available = False
+        else:
+            fallback_items = observed_fallback_items
+            fallback_files = int(fallback_totals[1] or 0)
+            fallback_directories = int(fallback_totals[2] or 0)
+
+    items_total = aggregate_items + fallback_items if counts_available else None
+    files_total = aggregate_files + fallback_files if counts_available else None
+    directories_total = aggregate_directories + fallback_directories if counts_available else None
+
+    extensions_complete = (
+        counts_available
+        and aggregate_scope["truncated_extensions"] == 0
+        and aggregate_scope["ingesting"] == 0
+    )
+    file_types_count: int | None = None
+    if extensions_complete:
+        extension_counts = _extension_counts_from_aggregates(aggregate_scope["aggregates"])
+        if fallback_run_ids:
+            bounded_extensions = _bounded_fallback_items(
+                fallback_run_ids,
+                name="bounded_stats_fallback_extensions",
+            )
+            ext_expr = func.lower(func.substring(bounded_extensions.c.name, r"\.[^.]+$"))
+            fallback_extensions = db.execute(
+                select(ext_expr)
+                .select_from(bounded_extensions)
+                .where(
+                    bounded_extensions.c.is_dir.is_(False),
+                    ext_expr.is_not(None),
+                )
+                .group_by(ext_expr)
+                .order_by(ext_expr)
+                .limit(INVENTORY_AGGREGATE_EXTENSION_LIMIT + 1)
+            ).all()
+            if len(fallback_extensions) > INVENTORY_AGGREGATE_EXTENSION_LIMIT:
+                extensions_complete = False
+                if "fallback_extension_cardinality_exceeded" not in aggregate_scope["reasons"]:
+                    aggregate_scope["reasons"].append("fallback_extension_cardinality_exceeded")
+            else:
+                extension_counts.update(str(row[0]) for row in fallback_extensions if row[0])
+        if extensions_complete:
+            file_types_count = len(extension_counts)
+
+    coverage = _inventory_coverage(
+        aggregate_scope,
+        counts_available=counts_available,
+        extensions_complete=extensions_complete,
+    )
     _audit_read(
         db,
         request,
         auth,
         project_id,
         action="PROJECT_INVENTORY_STATS_VIEWED",
-        metadata={"run_ids": run_ids, "scope_runs": project_run_count_in_scope},
+        metadata={
+            "run_ids": run_ids,
+            "scope_runs": project_run_count_in_scope,
+            "aggregate_coverage_state": coverage["state"],
+            "fallback_runs": coverage["fallback_runs"],
+            "reason_codes": coverage["reason_codes"],
+        },
     )
     db.commit()
 
@@ -1553,6 +2275,10 @@ def inventory_stats(
         "file_types": file_types_count,
         "unique_hosts": unique_hosts,
         "latest_run_at": latest_run_at.isoformat() if latest_run_at else None,
+        "confirmed_items": aggregate_items if scope_admission["admitted"] else None,
+        "confirmed_files": aggregate_files if scope_admission["admitted"] else None,
+        "confirmed_directories": aggregate_directories if scope_admission["admitted"] else None,
+        "coverage": coverage,
     }
 
 
@@ -1571,26 +2297,67 @@ def inventory_extensions(
     require_project_role(project_id, ProjectRole.VIEWER, auth, db)
     run_id_list = _parse_run_ids(run_ids)
 
-    ext_expr = func.lower(func.substring(Item.name, r"\.[^.]+$"))
-    stmt = (
-        select(ext_expr.label("ext"), func.count(Item.id).label("count"))
-        .select_from(Item)
-        .join(ScanRun, ScanRun.id == Item.run_id)
-        .where(
-            *_base_project_filters(project_id),
-            Item.is_dir.is_(False),
-            Item.deleted.is_(False),
-            ext_expr.is_not(None),
+    scope_admission = _inventory_scope_admission(db, project_id, run_id_list)
+    if scope_admission["admitted"]:
+        scope_rows_stmt = select(ScanRun.id, ScanRun.status, ScanRun.summary).where(
+            *_base_project_filters(project_id)
         )
-        .group_by(ext_expr)
-        .order_by(func.count(Item.id).desc(), ext_expr.asc())
-        .limit(limit)
+        if run_id_list:
+            scope_rows_stmt = scope_rows_stmt.where(ScanRun.id.in_(run_id_list))
+        scope_rows = db.execute(scope_rows_stmt).all()
+        aggregate_scope = _inventory_aggregate_scope(scope_rows, admission=scope_admission)
+    else:
+        aggregate_scope = _unavailable_inventory_aggregate_scope(scope_admission)
+    extension_counts = _extension_counts_from_aggregates(aggregate_scope["aggregates"])
+    fallback_run_ids = aggregate_scope["fallback_run_ids"]
+    if (
+        fallback_run_ids
+        and aggregate_scope["fallback_allowed"]
+        and not _fallback_cardinality_within_bound(db, fallback_run_ids)
+    ):
+        _disable_unsafe_fallback(aggregate_scope)
+    fallback_available = scope_admission["admitted"] and (
+        not fallback_run_ids or aggregate_scope["fallback_allowed"]
     )
-    if run_id_list:
-        stmt = stmt.where(Item.run_id.in_(run_id_list))
+    fallback_extensions_truncated = False
+    if fallback_run_ids and aggregate_scope["fallback_allowed"]:
+        bounded_extensions = _bounded_fallback_items(
+            fallback_run_ids,
+            name="bounded_extension_fallback_items",
+        )
+        ext_expr = func.lower(func.substring(bounded_extensions.c.name, r"\.[^.]+$"))
+        rows = db.execute(
+            select(ext_expr.label("ext"), func.count().label("count"))
+            .select_from(bounded_extensions)
+            .where(
+                bounded_extensions.c.is_dir.is_(False),
+                ext_expr.is_not(None),
+            )
+            .group_by(ext_expr)
+            .order_by(func.count().desc(), ext_expr)
+            .limit(INVENTORY_AGGREGATE_EXTENSION_LIMIT + 1)
+        ).all()
+        fallback_extensions_truncated = len(rows) > INVENTORY_AGGREGATE_EXTENSION_LIMIT
+        rows = rows[:INVENTORY_AGGREGATE_EXTENSION_LIMIT]
+        extension_counts.update({str(row.ext): int(row.count) for row in rows if row.ext})
+        if fallback_extensions_truncated:
+            aggregate_scope["reasons"].append("fallback_extension_cardinality_exceeded")
 
-    rows = db.execute(stmt).all()
-    items = [{"ext": row.ext, "count": int(row.count)} for row in rows if row.ext]
+    items = [
+        {"ext": ext, "count": count}
+        for ext, count in sorted(extension_counts.items(), key=lambda pair: (-pair[1], pair[0]))[:limit]
+    ]
+    extensions_complete = (
+        fallback_available
+        and aggregate_scope["truncated_extensions"] == 0
+        and aggregate_scope["ingesting"] == 0
+        and not fallback_extensions_truncated
+    )
+    coverage = _inventory_coverage(
+        aggregate_scope,
+        counts_available=fallback_available,
+        extensions_complete=extensions_complete,
+    )
 
     _audit_read(
         db,
@@ -1598,10 +2365,21 @@ def inventory_extensions(
         auth,
         project_id,
         action="PROJECT_INVENTORY_EXTENSIONS_LISTED",
-        metadata={"run_ids": run_ids, "limit": limit, "result_count": len(items)},
+        metadata={
+            "run_ids": run_ids,
+            "limit": limit,
+            "result_count": len(items),
+            "aggregate_coverage_state": coverage["state"],
+            "counts_are_lower_bounds": not extensions_complete or bool(aggregate_scope["ingesting"]),
+            "reason_codes": coverage["reason_codes"],
+        },
     )
     db.commit()
-    return {"items": items}
+    return {
+        "items": items,
+        "counts_are_lower_bounds": not extensions_complete or bool(aggregate_scope["ingesting"]),
+        "coverage": coverage,
+    }
 
 
 @router.get("/export.csv")
@@ -1707,6 +2485,7 @@ def export_inventory_csv(
             )
             raise
 
+        lease_lost_event = threading.Event()
         sync_stream = _inventory_csv_stream(
             project_id=project_id,
             tab=tab,
@@ -1720,6 +2499,7 @@ def export_inventory_csv(
             audit_attribution=audit_attribution,
             request_metadata=request_meta(request),
             scope_metadata=scope_metadata,
+            lease_lost_event=lease_lost_event,
         )
         has_initial_chunk, initial_chunk = _next_inventory_csv_chunk(sync_stream)
         if not has_initial_chunk or initial_chunk is None:
@@ -1731,6 +2511,8 @@ def export_inventory_csv(
             release_slot=export_lease.release,
             renew_slot=export_lease.renew,
             renew_interval_seconds=max(10, export_lease.lease_seconds // 3),
+            lease_lost_event=lease_lost_event,
+            export_id=export_id,
             media_type="text/csv",
             headers={
                 "Cache-Control": "no-store",

@@ -16,7 +16,7 @@ Out of scope:
 
 - live endpoint collection from the server side
 - object storage orchestration
-- MFA, SSO, or SCIM
+- application-native MFA, OIDC discovery/session federation, or SCIM
 - high-availability orchestration beyond the local Docker deployment
 
 ## Runtime components
@@ -62,6 +62,7 @@ Redis is used for:
 
 - ingest queueing through Streams
 - login throttling and fixed-window rate limiting
+- short-lived, one-time OIDC authorization state when OIDC login is enabled
 
 ### Shared artifact storage
 
@@ -113,7 +114,9 @@ The worker consumes the queued job, opens the artifact, parses the records, and 
 - permission assessments, principals, entries, integrity hashes, and bounded evidence summaries when schema-v2 evidence is present
 - ingest errors
 
-The worker updates `scan_runs.summary` and `scan_runs.ingest_progress` as it goes. Once a run is complete, it derives a stable source from credential-free collection context. A disabled source still accepts inventory, but does not claim new automatic comparison or policy work; a bounded unit already claimed before the switch may finish and remains visible in coverage/audit state.
+The worker updates `scan_runs.summary` and `scan_runs.ingest_progress` as it goes. At completion it adds a versioned, consumer-owned active-inventory aggregate to the run summary. Repeated dashboard and extension-facet reads therefore scale with selected run count rather than retained item count; active or legacy runs use only a bounded fallback and expose coverage when an exact aggregate is unavailable. This is an online materialization: upgrades do not rewrite the item table, and the normal database recovery pass repairs older completed runs incrementally. Once a run is complete, the worker also derives a stable source from credential-free collection context. A disabled source still accepts inventory, but does not claim new automatic comparison or policy work; a bounded unit already claimed before the switch may finish and remains visible in coverage/audit state.
+
+Saved investigation JSON is a separate trust boundary. New validated writes persist a schema marker and compact encoded size; floating-point values are excluded so JSONB numeric canonicalization cannot invalidate that marker. For upgrade compatibility, list reads project an unmarked legacy value only when PostgreSQL reports no column compression and a conservative binary size cap admits it, after which the normal structural/encoded validator runs. Compressed, large, or invalid legacy rows remain visible with an unavailable reason and can be deleted or replaced without ORM-loading their definition. A safe legacy definition is promoted when an operator updates it. Optimistic `updated_at` tokens prevent concurrent operators from silently overwriting or deleting one another's shared views.
 
 If Redis queue handoff falls back, the run can remain `UPLOADED` until the worker discovers it through its recovery scan.
 
@@ -179,6 +182,8 @@ Share Sentinel splits auth into two paths:
 - refresh cookies
 - CSRF cookie/header checks for unsafe methods
 - session invalidation on logout, logout-all, password change, admin password reset, disable, and unapprove
+- optional OIDC authorization-code login with PKCE and nonce, followed by the same local access/refresh session issuance
+- durable identity binding by the configured issuer and provider subject; email is used only for an explicitly configured initial link or auto-provision decision
 
 ### API tokens
 

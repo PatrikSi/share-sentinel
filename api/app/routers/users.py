@@ -11,7 +11,7 @@ from app.db import escape_like, get_db
 from app.deps import AuthContext, get_auth_context, request_meta, require_sysadmin, require_token_scopes
 from app.enums import ProjectRole
 from app.locking import lock_project_admin_guard, lock_sysadmin_guard
-from app.models import Project, ProjectMember, RefreshToken, User
+from app.models import ExternalIdentity, Project, ProjectMember, RefreshToken, User
 from app.pagination import (
     KeysetColumn,
     apply_keyset_pagination,
@@ -20,9 +20,20 @@ from app.pagination import (
     parse_uuid_cursor_value,
 )
 from app.password_policy import password_policy_kwargs
-from app.schemas import UserAdminOut, UserApprovalIn, UserAssignAllProjectsIn, UserCreateIn, UserOut, UserUpdateIn
+from app.schemas import (
+    ExternalIdentityAdminCreateIn,
+    ExternalIdentityAdminOut,
+    ExternalIdentityAdminUnlinkIn,
+    UserAdminOut,
+    UserApprovalIn,
+    UserAssignAllProjectsIn,
+    UserCreateIn,
+    UserOut,
+    UserUpdateIn,
+)
 from app.security import hash_password, next_session_version, validate_password_strength
 from app.services.audit import write_audit_event
+from app.services.oidc import identity_key, issuer_key
 from app.token_scopes import SCOPE_READ_USERS, SCOPE_WRITE_MEMBERS, SCOPE_WRITE_USERS, has_required_scope
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -153,6 +164,197 @@ def get_user(
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
     return _to_user_admin_out(user)
+
+
+@router.get("/{user_id}/external-identities", response_model=list[ExternalIdentityAdminOut])
+def list_external_identities(
+    user_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: AuthContext = Depends(get_auth_context),
+    _: AuthContext = Depends(require_token_scopes(SCOPE_READ_USERS)),
+    __: User = Depends(require_sysadmin),
+):
+    _ = __
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
+    identities = db.execute(
+        select(ExternalIdentity)
+        .where(ExternalIdentity.user_id == user_id)
+        .order_by(ExternalIdentity.created_at.asc(), ExternalIdentity.id.asc())
+    ).scalars().all()
+    outputs = [_external_identity_out(identity, user.email) for identity in identities]
+    write_audit_event(
+        db,
+        action="EXTERNAL_IDENTITIES_VIEWED",
+        object_type="user",
+        object_id=str(user.id),
+        actor_user_id=auth.user_id,
+        metadata={
+            **request_meta(request),
+            "user_email": user.email,
+            "identity_count": len(identities),
+            "issuer_keys": sorted({identity.issuer_key for identity in identities})[:10],
+        },
+    )
+    db.commit()
+    return outputs
+
+
+@router.post("/{user_id}/external-identities", response_model=ExternalIdentityAdminOut)
+def bind_external_identity(
+    user_id: uuid.UUID,
+    payload: ExternalIdentityAdminCreateIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: AuthContext = Depends(get_auth_context),
+    _: AuthContext = Depends(require_token_scopes(SCOPE_WRITE_USERS)),
+    __: User = Depends(require_sysadmin),
+):
+    _ = __
+    settings = get_settings()
+    if not settings.oidc_enabled:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="OIDC must be enabled before identities can be bound")
+    provider_issuer = str(settings.oidc_issuer)
+    if payload.expected_issuer != provider_issuer:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="the configured OIDC issuer changed after this page loaded; refresh the user before binding",
+        )
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
+    if payload.confirm_email.lower() != user.email.lower():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="confirmation email does not match the user")
+
+    provider_key = issuer_key(provider_issuer)
+    external_key = identity_key(provider_issuer, payload.subject)
+    existing_subject = db.execute(
+        select(ExternalIdentity).where(ExternalIdentity.identity_key == external_key)
+    ).scalar_one_or_none()
+    if existing_subject is not None:
+        if existing_subject.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="provider subject is already bound to another user")
+        output = _external_identity_out(existing_subject, user.email)
+        write_audit_event(
+            db,
+            action="EXTERNAL_IDENTITY_BIND_NOOP",
+            object_type="external_identity",
+            object_id=str(existing_subject.id),
+            actor_user_id=auth.user_id,
+            metadata={
+                **request_meta(request),
+                "user_id": str(user.id),
+                "user_email": user.email,
+                "issuer_key": existing_subject.issuer_key,
+                "identity_key": existing_subject.identity_key,
+                "reason": "already_bound_to_requested_user",
+            },
+        )
+        db.commit()
+        return output
+
+    existing_provider = db.execute(
+        select(ExternalIdentity).where(
+            ExternalIdentity.user_id == user_id,
+            ExternalIdentity.issuer_key == provider_key,
+        )
+    ).scalar_one_or_none()
+    if existing_provider is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="user already has an identity for this provider")
+
+    external = ExternalIdentity(
+        user_id=user.id,
+        identity_key=external_key,
+        issuer_key=provider_key,
+        issuer=provider_issuer,
+        subject=payload.subject,
+        email_at_link=user.email.lower(),
+        last_login_at=None,
+    )
+    db.add(external)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="identity binding changed concurrently; refresh the user and retry",
+        ) from exc
+    write_audit_event(
+        db,
+        action="EXTERNAL_IDENTITY_LINKED_BY_ADMIN",
+        object_type="external_identity",
+        object_id=str(external.id),
+        actor_user_id=auth.user_id,
+        metadata={
+            **request_meta(request),
+            "user_id": str(user.id),
+            "user_email": user.email,
+            "issuer_key": provider_key,
+            "identity_key": external_key,
+        },
+    )
+    db.commit()
+    db.refresh(external)
+    return _external_identity_out(external, user.email)
+
+
+@router.delete("/{user_id}/external-identities/{identity_id}")
+def unlink_external_identity(
+    user_id: uuid.UUID,
+    identity_id: uuid.UUID,
+    payload: ExternalIdentityAdminUnlinkIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: AuthContext = Depends(get_auth_context),
+    _: AuthContext = Depends(require_token_scopes(SCOPE_WRITE_USERS)),
+    __: User = Depends(require_sysadmin),
+):
+    _ = __
+    if auth.user_id == user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="another sysadmin must remove your external identity to protect administrator access",
+        )
+    # Lock the binding before the user row. OIDC login uses the same order, so
+    # either login completes before revocation or it observes the deleted link.
+    external = db.execute(
+        select(ExternalIdentity)
+        .where(ExternalIdentity.id == identity_id, ExternalIdentity.user_id == user_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if external is None or external.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="external identity not found")
+    user = db.execute(select(User).where(User.id == user_id).with_for_update()).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
+    if payload.confirm_email.lower() != user.email.lower():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="confirmation email does not match the user")
+
+    user.session_version = next_session_version(getattr(user, "session_version", 1))
+    db.add(user)
+    revoked_sessions = _revoke_active_refresh_tokens(db, user.id)
+    write_audit_event(
+        db,
+        action="EXTERNAL_IDENTITY_UNLINKED_BY_ADMIN",
+        object_type="external_identity",
+        object_id=str(external.id),
+        actor_user_id=auth.user_id,
+        metadata={
+            **request_meta(request),
+            "user_id": str(user.id),
+            "user_email": user.email,
+            "issuer_key": external.issuer_key,
+            "identity_key": external.identity_key,
+            "revoked_sessions": revoked_sessions,
+            "session_version": user.session_version,
+        },
+    )
+    db.delete(external)
+    db.commit()
+    return {"ok": True}
 
 
 @router.patch("/{user_id}", response_model=UserOut)
@@ -386,6 +588,19 @@ def _to_user_admin_out(user: User) -> UserAdminOut:
         approved_by_user_id=user.approved_by_user_id,
         ui_theme=user.ui_theme,
         created_at=user.created_at,
+    )
+
+
+def _external_identity_out(identity: ExternalIdentity, user_email: str) -> ExternalIdentityAdminOut:
+    return ExternalIdentityAdminOut(
+        id=identity.id,
+        user_id=identity.user_id,
+        user_email=user_email,
+        issuer=identity.issuer,
+        subject=identity.subject,
+        email_at_link=identity.email_at_link,
+        created_at=identity.created_at,
+        last_login_at=identity.last_login_at,
     )
 
 

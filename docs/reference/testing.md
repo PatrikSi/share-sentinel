@@ -82,7 +82,7 @@ Validate the rendered deployment restrictions in both published-image and local-
 ./scripts/check-compose-hardening.sh -f docker-compose.yml -f docker-compose.dev.yml --profile tools
 ```
 
-CI additionally starts Traefik with `GATEWAY_MAX_REQUEST_BODY_BYTES=1024` and runs the production smoke with `SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES=1024`. This sends a 1,025-byte multipart body and requires the gateway to return `413` before it can reach FastAPI.
+CI additionally starts Traefik with both ingress ceilings set to 1,024 bytes. The production smoke sends a 1,025-byte multipart body to the artifact route and a 1,025-byte JSON body to login; both must return `413` before reaching FastAPI. This also catches accidental routing of ordinary endpoints through the large artifact allowance.
 
 For a larger streaming ingest, generate a synthetic NDJSON artifact and pass it as the optional third argument. The smoke performs a dependency-free bounded structural/count validation before upload, waits for completion, verifies persisted inventory, and removes its temporary project:
 

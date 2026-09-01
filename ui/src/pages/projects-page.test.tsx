@@ -117,6 +117,46 @@ describe("ProjectsPage overview evidence", () => {
     expect(screen.getAllByText("Active collection")).toHaveLength(2);
   });
 
+  it("does not present an over-broad aggregate scope as zero or an empty file-type fact", async () => {
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path === "/projects/project-1/inventory/stats") {
+        return projectStats({
+          items: null,
+          files: null,
+          directories: null,
+          file_types: null,
+          coverage: {
+            state: "unavailable",
+            missing_aggregate_runs: 0,
+            ingesting_runs: 0,
+            counts_available: false,
+            extensions_complete: false,
+            reason_codes: ["aggregate_scope_run_limit_exceeded"],
+          },
+        });
+      }
+      if (path === "/projects/project-1/inventory/extensions?limit=8") {
+        return { items: [], counts_are_lower_bounds: true };
+      }
+      if (path === "/projects/project-1/runs?limit=1") return { items: [] };
+      if (path === "/projects/project-1/runs?limit=50") return { items: [], next_cursor: null };
+      if (path === "/projects/project-1/my-role") return { role: "admin" };
+      throw new Error(`Unexpected request: ${path}`);
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/projects/project-1"]}>
+        <Routes>
+          <Route path="/projects/:projectId" element={<ProjectsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/bounded legacy\/active-run fallback was exceeded/i)).toBeInTheDocument();
+    expect(screen.getByText(/File-type totals are unavailable for this broad run scope/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No file types were present/i)).not.toBeInTheDocument();
+  });
+
   it("does not let a post-delete request from an old filter replace the current run page", async () => {
     const deletion = deferred<unknown>();
     const initialRun = runRecord("run-initial", "Initial run", "COMPLETE");

@@ -29,6 +29,13 @@ def test_api_responses_include_security_headers() -> None:
     assert response.headers["x-request-id"]
 
 
+def test_oidc_callback_never_forwards_query_values_as_a_referrer() -> None:
+    response = TestClient(app).get("/auth/oidc/callback?code=secret-code&state=secret-state")
+
+    assert response.status_code == 404
+    assert response.headers["referrer-policy"] == "no-referrer"
+
+
 def test_untrusted_host_is_rejected() -> None:
     response = TestClient(app).get("/healthz", headers={"host": "attacker.example"})
 

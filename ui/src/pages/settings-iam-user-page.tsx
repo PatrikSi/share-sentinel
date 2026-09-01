@@ -14,6 +14,22 @@ type SecuritySettings = {
   password_require_uppercase: boolean;
   password_require_number: boolean;
   password_require_special: boolean;
+  sso_enabled: boolean;
+  sso_display_name?: string | null;
+  sso_issuer?: string | null;
+  sso_allow_email_linking?: boolean;
+  sso_auto_provision?: boolean;
+};
+
+type ExternalIdentity = {
+  id: string;
+  user_id: string;
+  user_email: string;
+  issuer: string;
+  subject: string;
+  email_at_link: string;
+  created_at: string;
+  last_login_at: string | null;
 };
 
 type IdentityAction = "toggle_active" | "toggle_approval" | "toggle_sysadmin" | "assign_baseline";
@@ -52,6 +68,8 @@ export function SettingsIamUserPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings | null>(null);
+  const [externalIdentities, setExternalIdentities] = useState<ExternalIdentity[]>([]);
+  const [externalIdentityError, setExternalIdentityError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +85,11 @@ export function SettingsIamUserPage() {
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [membershipToRemove, setMembershipToRemove] = useState<Membership | null>(null);
   const [pendingIdentityAction, setPendingIdentityAction] = useState<IdentityAction | null>(null);
+  const [externalSubjectDraft, setExternalSubjectDraft] = useState("");
+  const [externalConfirmEmail, setExternalConfirmEmail] = useState("");
+  const [externalIdentityBusy, setExternalIdentityBusy] = useState(false);
+  const [identityToUnlink, setIdentityToUnlink] = useState<ExternalIdentity | null>(null);
+  const [externalUnlinkConfirmEmail, setExternalUnlinkConfirmEmail] = useState("");
 
   function isCurrentUser(targetUserId: string, signal?: AbortSignal): boolean {
     return !signal?.aborted && userIdRef.current === targetUserId;
@@ -77,7 +100,13 @@ export function SettingsIamUserPage() {
     setLoading(true);
     setError(null);
     try {
-      const [userData, projectData, membershipResult, settingsData] = await Promise.all([
+      const identityResultPromise = apiFetch(`/users/${targetUserId}/external-identities`, { signal })
+        .then((data) => ({ data: (data || []) as ExternalIdentity[], error: null }))
+        .catch((identityError: unknown) => ({
+          data: [] as ExternalIdentity[],
+          error: identityError instanceof Error ? identityError.message : "Failed to load external identities",
+        }));
+      const [userData, projectData, membershipResult, settingsData, identityResult] = await Promise.all([
         apiFetch(`/users/${targetUserId}`, { signal }),
         apiFetch("/settings/projects", { signal }),
         apiFetchAllPages<Membership>((cursor) => {
@@ -87,6 +116,7 @@ export function SettingsIamUserPage() {
           return `/settings/rbac/project-memberships?${query.toString()}`;
         }, { signal }, { maxPages: 20, maxItems: 5_000, maxDurationMs: 15_000 }),
         apiFetch("/auth/security-settings", { signal }),
+        identityResultPromise,
       ]);
       if (!isCurrentUser(targetUserId, signal)) return;
       setUser((userData || null) as UserRow | null);
@@ -94,6 +124,8 @@ export function SettingsIamUserPage() {
       setMemberships(membershipResult.items);
       setMembershipsLimited(membershipResult.truncated);
       setSecuritySettings(settingsData as SecuritySettings);
+      setExternalIdentities(identityResult.data);
+      setExternalIdentityError(identityResult.error);
     } catch (err) {
       if (!isCurrentUser(targetUserId, signal) || isAbortError(err)) return;
       setError(err instanceof Error ? err.message : "Failed to load user details");
@@ -107,6 +139,8 @@ export function SettingsIamUserPage() {
     setProjects([]);
     setMemberships([]);
     setSecuritySettings(null);
+    setExternalIdentities([]);
+    setExternalIdentityError(null);
     setMembershipsLimited(false);
     setMembershipRoleDraft({});
     setNewProjectId("");
@@ -117,6 +151,11 @@ export function SettingsIamUserPage() {
     setPasswordDialogOpen(false);
     setMembershipToRemove(null);
     setPendingIdentityAction(null);
+    setExternalSubjectDraft("");
+    setExternalConfirmEmail("");
+    setExternalIdentityBusy(false);
+    setIdentityToUnlink(null);
+    setExternalUnlinkConfirmEmail("");
     setError(userId ? null : "No user identifier was provided.");
     setInfo(null);
     setLoading(!!userId);
@@ -181,6 +220,83 @@ export function SettingsIamUserPage() {
     if (updated) {
       setPasswordDraft("");
       setPasswordDialogOpen(false);
+    }
+  }
+
+  async function bindExternalIdentity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const targetUserId = user?.id;
+    if (!targetUserId || targetUserId !== userIdRef.current || externalIdentityBusy) return;
+    if (!externalSubjectDraft) {
+      setError("Enter the exact subject identifier issued by the configured identity provider.");
+      return;
+    }
+    if (externalConfirmEmail.toLowerCase() !== user.email.toLowerCase()) {
+      setError(`Type ${user.email} to confirm this identity binding.`);
+      return;
+    }
+    const expectedIssuer = securitySettings?.sso_issuer;
+    if (!expectedIssuer) {
+      setError("The current OIDC issuer is unavailable. Refresh this page before binding an identity.");
+      return;
+    }
+    setExternalIdentityBusy(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const data = await apiFetch(`/users/${targetUserId}/external-identities`, {
+        method: "POST",
+        body: JSON.stringify({
+          subject: externalSubjectDraft,
+          confirm_email: externalConfirmEmail,
+          expected_issuer: expectedIssuer,
+        }),
+      });
+      if (!isCurrentUser(targetUserId)) return;
+      const bound = data as ExternalIdentity;
+      setExternalIdentities((current) =>
+        [...current.filter((identity) => identity.id !== bound.id), bound].sort((left, right) =>
+          left.issuer.localeCompare(right.issuer),
+        ),
+      );
+      setExternalIdentityError(null);
+      setExternalSubjectDraft("");
+      setExternalConfirmEmail("");
+      setInfo("External identity bound. The next matching provider login will use this local account.");
+    } catch (err) {
+      if (!isCurrentUser(targetUserId)) return;
+      setError(err instanceof Error ? err.message : "Failed to bind external identity");
+    } finally {
+      if (isCurrentUser(targetUserId)) setExternalIdentityBusy(false);
+    }
+  }
+
+  async function unlinkExternalIdentity() {
+    const targetUserId = user?.id;
+    const identity = identityToUnlink;
+    if (!targetUserId || targetUserId !== userIdRef.current || !identity || externalIdentityBusy) return;
+    if (externalUnlinkConfirmEmail.toLowerCase() !== user.email.toLowerCase()) {
+      setError(`Type ${user.email} to confirm unlinking this identity.`);
+      return;
+    }
+    setExternalIdentityBusy(true);
+    setError(null);
+    setInfo(null);
+    try {
+      await apiFetch(`/users/${targetUserId}/external-identities/${identity.id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ confirm_email: externalUnlinkConfirmEmail }),
+      });
+      if (!isCurrentUser(targetUserId)) return;
+      setExternalIdentities((current) => current.filter((entry) => entry.id !== identity.id));
+      setIdentityToUnlink(null);
+      setExternalUnlinkConfirmEmail("");
+      setInfo("External identity unlinked and the user's existing Share Sentinel sessions were revoked.");
+    } catch (err) {
+      if (!isCurrentUser(targetUserId)) return;
+      setError(err instanceof Error ? err.message : "Failed to unlink external identity");
+    } finally {
+      if (isCurrentUser(targetUserId)) setExternalIdentityBusy(false);
     }
   }
 
@@ -476,6 +592,152 @@ export function SettingsIamUserPage() {
       <section className="settings-panel">
         <div className="settings-panel-header">
           <div>
+            <h3 className="settings-panel-title">Single sign-on identity</h3>
+            <p className="settings-panel-copy">
+              Bind the configured provider's immutable subject to this local account. Email is confirmation context, not the durable identity key.
+            </p>
+          </div>
+          <div className="settings-badge-row">
+            <span className={securitySettings?.sso_enabled ? "settings-badge settings-badge-positive" : "settings-badge settings-badge-neutral"}>
+              {securitySettings?.sso_enabled ? securitySettings.sso_display_name || "OIDC enabled" : "OIDC disabled"}
+            </span>
+            {securitySettings?.sso_enabled ? (
+              <>
+                <span className={securitySettings.sso_allow_email_linking ? "settings-badge settings-badge-warning" : "settings-badge settings-badge-neutral"}>
+                  Email linking {securitySettings.sso_allow_email_linking ? "allowed" : "disabled"}
+                </span>
+                <span className={securitySettings.sso_auto_provision ? "settings-badge settings-badge-warning" : "settings-badge settings-badge-neutral"}>
+                  Auto-provision {securitySettings.sso_auto_provision ? "enabled" : "disabled"}
+                </span>
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        {externalIdentityError ? (
+          <StatusBanner tone="warning" title="External identity state unavailable">
+            <p>{externalIdentityError} No binding changes are available until this state is refreshed.</p>
+          </StatusBanner>
+        ) : null}
+
+        {externalIdentities.length > 0 ? (
+          <div className="mt-4 settings-table-wrap">
+            <table className="settings-table">
+              <caption className="sr-only">External identities bound to this user</caption>
+              <thead>
+                <tr>
+                  <th>Provider</th>
+                  <th>Subject</th>
+                  <th>Activity</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {externalIdentities.map((identity) => (
+                  <tr key={identity.id}>
+                    <td>
+                      <div className="max-w-[22rem] break-all font-semibold">{identity.issuer}</div>
+                      {identity.issuer === securitySettings?.sso_issuer ? (
+                        <div className="mt-1"><span className="settings-badge settings-badge-positive">Current provider</span></div>
+                      ) : (
+                        <div className="mt-1"><span className="settings-badge settings-badge-neutral">Previous provider</span></div>
+                      )}
+                      <div className="settings-meta">Linked as {identity.email_at_link}</div>
+                    </td>
+                    <td className="max-w-[24rem] break-all font-mono text-xs">{identity.subject}</td>
+                    <td>
+                      <div>Bound {formatDate(identity.created_at)}</div>
+                      <div className="settings-meta">
+                        {identity.last_login_at ? `Last login ${formatDate(identity.last_login_at)}` : "No completed provider login yet"}
+                      </div>
+                    </td>
+                    <td className="text-right">
+                      <button
+                        className="settings-button-danger"
+                        disabled={externalIdentityBusy || me.id === user.id}
+                        onClick={() => {
+                          setExternalUnlinkConfirmEmail("");
+                          setIdentityToUnlink(identity);
+                        }}
+                        title={me.id === user.id ? "Another sysadmin must remove your own binding." : undefined}
+                        type="button"
+                      >
+                        Unlink
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
+        {securitySettings?.sso_enabled &&
+        securitySettings.sso_issuer &&
+        !externalIdentityError &&
+        !externalIdentities.some((identity) => identity.issuer === securitySettings.sso_issuer) ? (
+          <form className="mt-4 grid gap-4 lg:grid-cols-2" onSubmit={bindExternalIdentity}>
+            <div className="settings-note-list lg:col-span-2">
+              <p>
+                Current issuer: <span className="break-all font-mono">{securitySettings.sso_issuer}</span>
+              </p>
+              <p>If this provider changes while the page is open, the API rejects the binding and asks you to refresh.</p>
+            </div>
+            <div className="settings-field lg:col-span-2">
+              <label className="settings-label" htmlFor="external-identity-subject">
+                Provider subject (sub)
+              </label>
+              <input
+                aria-describedby="external-identity-subject-help"
+                className="settings-input font-mono"
+                disabled={externalIdentityBusy}
+                id="external-identity-subject"
+                maxLength={4096}
+                onChange={(event) => setExternalSubjectDraft(event.target.value)}
+                placeholder="Immutable subject from the identity provider"
+                required
+                value={externalSubjectDraft}
+              />
+              <span className="settings-meta" id="external-identity-subject-help">
+                Copy the exact signed subject from the provider. Do not enter an email address unless it is literally the provider subject.
+              </span>
+            </div>
+            <label className="settings-field">
+              <span className="settings-label">Confirm local account email</span>
+              <input
+                autoComplete="off"
+                className="settings-input"
+                disabled={externalIdentityBusy}
+                onChange={(event) => setExternalConfirmEmail(event.target.value)}
+                placeholder={user.email}
+                required
+                type="email"
+                value={externalConfirmEmail}
+              />
+            </label>
+            <div className="flex items-end">
+              <button className="settings-button-primary" disabled={externalIdentityBusy} type="submit">
+                {externalIdentityBusy ? "Binding identity..." : "Bind external identity"}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {externalIdentities.length === 0 && !externalIdentityError && !securitySettings?.sso_enabled ? (
+          <div className="mt-4 settings-empty">
+            OIDC is disabled. Enable and validate the provider configuration before creating a binding.
+          </div>
+        ) : null}
+
+        <div className="mt-4 settings-note-list">
+          <p>Removing a binding revokes this user's current local sessions. Another sysadmin must remove your own binding.</p>
+          <p>Changing the configured issuer creates a different identity namespace; plan the replacement binding before rollout.</p>
+        </div>
+      </section>
+
+      <section className="settings-panel">
+        <div className="settings-panel-header">
+          <div>
             <h3 className="settings-panel-title">Project Access</h3>
             <p className="settings-panel-copy">Manage explicit memberships one project at a time.</p>
           </div>
@@ -598,6 +860,62 @@ export function SettingsIamUserPage() {
           </ul>
         </div>
       </section>
+
+      <Dialog
+        open={identityToUnlink !== null}
+        onClose={() => {
+          if (!externalIdentityBusy) {
+            setIdentityToUnlink(null);
+            setExternalUnlinkConfirmEmail("");
+          }
+        }}
+        title={`Unlink single sign-on from ${user.email}?`}
+        description="The provider subject will no longer authenticate as this user, and all current local sessions for the user will be revoked."
+        footer={
+          <>
+            <button
+              className="settings-button"
+              disabled={externalIdentityBusy}
+              onClick={() => {
+                setIdentityToUnlink(null);
+                setExternalUnlinkConfirmEmail("");
+              }}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              className="settings-button-danger"
+              disabled={
+                externalIdentityBusy ||
+                externalUnlinkConfirmEmail.toLowerCase() !== user.email.toLowerCase()
+              }
+              onClick={() => unlinkExternalIdentity().catch(() => undefined)}
+              type="button"
+            >
+              {externalIdentityBusy ? "Unlinking..." : "Unlink and revoke sessions"}
+            </button>
+          </>
+        }
+      >
+        {identityToUnlink ? (
+          <div className="settings-note-list">
+            <p className="break-all">Issuer: {identityToUnlink.issuer}</p>
+            <p className="break-all">Subject: {identityToUnlink.subject}</p>
+            <label className="settings-field">
+              <span className="settings-label">Type {user.email} to confirm unlink</span>
+              <input
+                autoComplete="off"
+                className="settings-input"
+                disabled={externalIdentityBusy}
+                onChange={(event) => setExternalUnlinkConfirmEmail(event.target.value)}
+                type="email"
+                value={externalUnlinkConfirmEmail}
+              />
+            </label>
+          </div>
+        ) : null}
+      </Dialog>
 
       <Dialog
         open={passwordDialogOpen}

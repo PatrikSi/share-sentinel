@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from app.models import RefreshToken, User
+from app.models import RefreshToken
 from app.routers import auth as auth_router
 from app.schemas import RefreshIn
 from fastapi import HTTPException
@@ -101,8 +101,8 @@ def test_refresh_allows_single_use_and_rejects_replay(monkeypatch) -> None:
     user_id = uuid.uuid4()
     used = False
     consumed = SimpleNamespace(id=uuid.uuid4(), user_id=user_id)
-    fake_db = _FakeDb()
-    fake_db.get_map[(User, user_id)] = SimpleNamespace(id=user_id, is_active=True, is_approved=True, session_version=7)
+    user = SimpleNamespace(id=user_id, is_active=True, is_approved=True, session_version=7)
+    fake_db = _FakeDb(execute_row=user)
     access_token_calls: list[tuple[str, int | None, str | None]] = []
 
     def _consume_once(_db, _token_hash, _now):
@@ -127,6 +127,7 @@ def test_refresh_allows_single_use_and_rejects_replay(monkeypatch) -> None:
         ),
     )
     monkeypatch.setattr(auth_router, "_consume_refresh_token", _consume_once)
+    monkeypatch.setattr(auth_router, "_refresh_candidate_user_id", lambda *_args, **_kwargs: user_id)
     monkeypatch.setattr(auth_router, "hash_external_token", lambda value: f"hash:{value}")
     monkeypatch.setattr(auth_router, "random_token", lambda *_args, **_kwargs: "new-refresh")
     monkeypatch.setattr(
@@ -160,8 +161,7 @@ def test_refresh_allows_single_use_and_rejects_replay(monkeypatch) -> None:
 def test_refresh_accepts_refresh_cookie_when_csrf_matches(monkeypatch) -> None:
     user_id = uuid.uuid4()
     consumed = SimpleNamespace(id=uuid.uuid4(), user_id=user_id)
-    fake_db = _FakeDb()
-    fake_db.get_map[(User, user_id)] = SimpleNamespace(id=user_id, is_active=True, is_approved=True)
+    fake_db = _FakeDb(execute_row=SimpleNamespace(id=user_id, is_active=True, is_approved=True))
     monkeypatch.setattr(auth_router, "get_settings", lambda: _settings())
     settings = auth_router.get_settings()
     cookie_header = (
@@ -172,6 +172,7 @@ def test_refresh_accepts_refresh_cookie_when_csrf_matches(monkeypatch) -> None:
     refresh_cookie_calls: list[str] = []
 
     monkeypatch.setattr(auth_router, "_consume_refresh_token", lambda *_args, **_kwargs: consumed)
+    monkeypatch.setattr(auth_router, "_refresh_candidate_user_id", lambda *_args, **_kwargs: user_id)
     monkeypatch.setattr(auth_router, "hash_external_token", lambda value: f"hash:{value}")
     monkeypatch.setattr(auth_router, "random_token", lambda *_args, **_kwargs: "next-refresh")
     monkeypatch.setattr(auth_router, "make_access_token", lambda *_args, **_kwargs: "next-access")
@@ -258,16 +259,15 @@ def test_refresh_prefers_cookie_token_over_body_token(monkeypatch) -> None:
     captured: list[str] = []
     user_id = uuid.uuid4()
     consumed = SimpleNamespace(id=uuid.uuid4(), user_id=user_id)
-    fake_db = _FakeDb()
+    fake_db = _FakeDb(execute_row=SimpleNamespace(id=user_id, is_active=True, is_approved=True))
     monkeypatch.setattr(auth_router, "get_settings", lambda: _settings())
     settings = auth_router.get_settings()
     cookie_header = (
         f"{settings.auth_refresh_cookie_name}=cookie-refresh; "
         f"{settings.auth_csrf_cookie_name}=csrf-token"
     )
-    fake_db.get_map[(User, user_id)] = SimpleNamespace(id=user_id, is_active=True, is_approved=True)
-
     monkeypatch.setattr(auth_router, "_consume_refresh_token", lambda *_args, **_kwargs: consumed)
+    monkeypatch.setattr(auth_router, "_refresh_candidate_user_id", lambda *_args, **_kwargs: user_id)
     monkeypatch.setattr(auth_router, "hash_external_token", lambda value: captured.append(value) or f"hash:{value}")
     monkeypatch.setattr(auth_router, "random_token", lambda *_args, **_kwargs: "next-refresh")
     monkeypatch.setattr(auth_router, "make_access_token", lambda *_args, **_kwargs: "next-access")
@@ -328,14 +328,23 @@ def test_logout_revokes_refresh_cookie_when_present(monkeypatch) -> None:
 
 def test_logout_all_revokes_refresh_sessions_and_bumps_session_version(monkeypatch) -> None:
     user_id = uuid.uuid4()
-    user = SimpleNamespace(id=user_id, session_version=2)
+    user = SimpleNamespace(id=user_id, session_version=2, is_active=True, is_approved=True)
     refresh_tokens = [
         SimpleNamespace(id=uuid.uuid4(), user_id=user_id, revoked_at=None),
         SimpleNamespace(id=uuid.uuid4(), user_id=user_id, revoked_at=None),
     ]
     fake_db = _FakeDb(execute_row=refresh_tokens)
     audit_calls: list[dict[str, Any]] = []
+    ordering: list[str] = []
+    execute = fake_db.execute
 
+    def execute_after_lock(statement):
+        ordering.append("tokens")
+        return execute(statement)
+
+    fake_db.execute = execute_after_lock  # type: ignore[method-assign]
+
+    monkeypatch.setattr(auth_router, "_lock_session_user", lambda *_args, **_kwargs: ordering.append("lock") or user)
     monkeypatch.setattr(auth_router, "write_audit_event", lambda *_args, **kwargs: audit_calls.append(kwargs))
 
     result = auth_router.logout_all(_request(), Response(), fake_db, user)
@@ -345,3 +354,4 @@ def test_logout_all_revokes_refresh_sessions_and_bumps_session_version(monkeypat
     assert all(token.revoked_at is not None for token in refresh_tokens)
     assert fake_db.commit_count == 1
     assert audit_calls[-1]["metadata"]["session_version"] == 3
+    assert ordering == ["lock", "tokens"]

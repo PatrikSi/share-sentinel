@@ -56,10 +56,16 @@ def _request() -> Request:
 
 def test_change_password_rejects_invalid_current_password(monkeypatch) -> None:
     fake_db = _FakeDb()
-    user = SimpleNamespace(id=uuid.uuid4(), password_hash="old-hash")
+    user = SimpleNamespace(
+        id=uuid.uuid4(),
+        password_hash="old-hash",
+        is_active=True,
+        is_approved=True,
+    )
     payload = ChangePasswordIn(current_password="bad", new_password="NewPassword123456")
 
     monkeypatch.setattr(auth_router, "verify_password", lambda *_args, **_kwargs: False)
+    monkeypatch.setattr(auth_router, "_lock_session_user", lambda *_args, **_kwargs: user)
 
     with pytest.raises(HTTPException) as exc:
         auth_router.change_password(payload, _request(), fake_db, user)
@@ -70,12 +76,20 @@ def test_change_password_rejects_invalid_current_password(monkeypatch) -> None:
 
 def test_change_password_revokes_active_refresh_sessions(monkeypatch) -> None:
     fake_db = _FakeDb()
-    user = SimpleNamespace(id=uuid.uuid4(), password_hash="old-hash", session_version=3)
+    user = SimpleNamespace(
+        id=uuid.uuid4(),
+        password_hash="old-hash",
+        session_version=3,
+        is_active=True,
+        is_approved=True,
+    )
     active_session = SimpleNamespace(id=uuid.uuid4(), user_id=user.id, revoked_at=None)
     fake_db.execute_queue.append(_ExecuteResult([active_session]))
     payload = ChangePasswordIn(current_password="old-password", new_password="NewPassword123456")
+    ordering: list[str] = []
 
-    monkeypatch.setattr(auth_router, "verify_password", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(auth_router, "verify_password", lambda *_args, **_kwargs: ordering.append("verify") or True)
+    monkeypatch.setattr(auth_router, "_lock_session_user", lambda *_args, **_kwargs: ordering.append("lock") or user)
     monkeypatch.setattr(auth_router, "validate_password_strength", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(auth_router, "hash_password", lambda *_args, **_kwargs: "new-hash")
     monkeypatch.setattr(auth_router, "get_settings", lambda: SimpleNamespace(password_min_length=12))
@@ -89,3 +103,4 @@ def test_change_password_revokes_active_refresh_sessions(monkeypatch) -> None:
     assert active_session.revoked_at is not None
     assert active_session.revoked_at > datetime.now(tz=UTC) - timedelta(minutes=1)
     assert fake_db.commit_count == 1
+    assert ordering == ["lock", "verify"]
