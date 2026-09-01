@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from app import deps as deps_module
-from app.deps import get_auth_context, require_session_user, require_sysadmin
+from app.deps import get_auth_context, require_observability_access, require_session_user, require_sysadmin
 from app.enums import ProjectRole
 from app.models import ProjectMember, RefreshToken, User
 from fastapi import HTTPException
@@ -201,3 +201,35 @@ def test_require_sysadmin_rejects_api_token_auth() -> None:
 
     assert exc.value.status_code == 403
     assert exc.value.detail == "user login required"
+
+
+def test_observability_access_accepts_dedicated_token(monkeypatch) -> None:
+    token = "metrics-" + "x" * 40
+    monkeypatch.setattr(deps_module, "get_settings", lambda: SimpleNamespace(metrics_bearer_token=token))
+    request = _request()
+
+    result = require_observability_access(
+        request,
+        HTTPAuthorizationCredentials(scheme="Bearer", credentials=token),
+        _FakeDb(token_row=None),
+    )
+
+    assert result is None
+    assert request.state.token_scopes is None
+
+
+def test_observability_access_rejects_wrong_dedicated_token(monkeypatch) -> None:
+    monkeypatch.setattr(
+        deps_module,
+        "get_settings",
+        lambda: SimpleNamespace(metrics_bearer_token="metrics-" + "x" * 40),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        require_observability_access(
+            _request(),
+            HTTPAuthorizationCredentials(scheme="Bearer", credentials="metrics-" + "y" * 40),
+            _FakeDb(token_row=None),
+        )
+
+    assert exc.value.status_code == 401

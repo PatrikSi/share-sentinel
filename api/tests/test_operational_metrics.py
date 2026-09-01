@@ -15,6 +15,8 @@ class _Result:
 
 
 class _Db:
+    source_query = ""
+
     def execute(self, query):
         sql = str(query)
         if "FROM scan_runs GROUP BY status" in sql:
@@ -26,6 +28,7 @@ class _Db:
         if "MIN(created_at)" in sql and "FROM run_comparisons" in sql:
             return _Result(scalar_value=7)
         if "FROM collection_sources" in sql:
+            self.source_query = sql
             return _Result(rows=[("healthy", 6), ("stale", 2), ("degraded", 1)])
         if "GROUP BY status, severity" in sql:
             return _Result(rows=[("open", "high", 3), ("accepted_risk", "low", 2)])
@@ -55,7 +58,8 @@ def test_render_operational_metrics_covers_jobs_queue_and_storage(monkeypatch) -
         },
     )
 
-    payload = operational_metrics.render_operational_metrics(_Db(), _Redis())
+    db = _Db()
+    payload = operational_metrics.render_operational_metrics(db, _Redis())
 
     assert 'share_sentinel_runs{state="complete"} 4' in payload
     assert 'share_sentinel_runs{state="uploaded"} 2' in payload
@@ -69,6 +73,9 @@ def test_render_operational_metrics_covers_jobs_queue_and_storage(monkeypatch) -
     assert 'share_sentinel_findings{status="open",severity="high"} 3' in payload
     assert "share_sentinel_expired_accepted_risk_findings{} 1" in payload
     assert 'share_sentinel_operational_metrics_collection_success{component="database"} 1' in payload
+    assert "monitoring_findings" in db.source_query
+    assert "findings_evaluation_state" in db.source_query
+    assert "comparison_algorithm_version" in db.source_query
 
 
 def test_render_operational_metrics_degrades_without_failing_scrape(monkeypatch) -> None:

@@ -7,6 +7,7 @@ import redis
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.comparison_contract import COMPARISON_ALGORITHM_VERSION
 from app.services import storage
 
 
@@ -68,13 +69,23 @@ def _database_metrics(db: Session) -> list[str]:
                         THEN 'degraded'
                     WHEN LOWER(COALESCE(coverage ->> 'state', 'unknown')) <> 'complete'
                         THEN 'degraded'
+                    WHEN LOWER(COALESCE(coverage -> 'monitoring_findings' ->> 'state', 'unknown')) <> 'complete'
+                        THEN 'degraded'
+                    WHEN LOWER(COALESCE(coverage -> 'automatic_baseline' ->> 'state', 'unknown')) <> 'established'
+                        THEN 'degraded'
+                    WHEN LOWER(COALESCE(
+                        coverage -> 'automatic_baseline' ->> 'findings_evaluation_state',
+                        'unknown'
+                    )) <> 'complete' THEN 'degraded'
+                    WHEN COALESCE(coverage -> 'automatic_baseline' ->> 'algorithm_version', '')
+                         <> :comparison_algorithm_version THEN 'degraded'
                     ELSE 'healthy'
                 END AS health,
                 COUNT(*)
             FROM collection_sources
             GROUP BY health
             """
-        )
+        ).bindparams(comparison_algorithm_version=COMPARISON_ALGORITHM_VERSION)
     ).all()
     finding_rows = db.execute(
         text(

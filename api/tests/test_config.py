@@ -7,6 +7,18 @@ def test_log_level_normalized() -> None:
     assert settings.log_level == "DEBUG"
 
 
+def test_metrics_bearer_token_is_optional_and_normalized() -> None:
+    assert Settings(metrics_bearer_token="").metrics_bearer_token is None
+    token = "m" * 48
+    assert Settings(metrics_bearer_token=f"  {token}  ").metrics_bearer_token == token
+
+
+@pytest.mark.parametrize("token", ["too-short", "change-me-metrics-token-value-0123456789"])
+def test_metrics_bearer_token_rejects_weak_or_placeholder_values(token: str) -> None:
+    with pytest.raises(ValueError, match="metrics_bearer_token"):
+        Settings(metrics_bearer_token=token)
+
+
 def test_api_database_capacity_defaults_are_bounded() -> None:
     settings = Settings()
 

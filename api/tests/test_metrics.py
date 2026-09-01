@@ -1,6 +1,6 @@
 import pytest
 from app import metrics
-from app.deps import require_sysadmin
+from app.deps import require_observability_access
 from app.main import app
 from fastapi.testclient import TestClient
 
@@ -22,7 +22,7 @@ def _reset_metrics():
 
 
 def test_metrics_endpoint_exposes_request_and_error_counters() -> None:
-    app.dependency_overrides[require_sysadmin] = lambda: object()
+    app.dependency_overrides[require_observability_access] = lambda: object()
     with TestClient(app) as client:
         ok_response = client.get("/healthz")
         missing_response = client.get("/does-not-exist")
@@ -56,7 +56,7 @@ def test_metrics_expose_bounded_database_error_classes() -> None:
 
 def test_metrics_capture_uncaught_exceptions() -> None:
     _ensure_error_route()
-    app.dependency_overrides[require_sysadmin] = lambda: object()
+    app.dependency_overrides[require_observability_access] = lambda: object()
     with TestClient(app, raise_server_exceptions=False) as client:
         error_response = client.get("/_test/metrics-error")
         metrics_response = client.get("/metrics")

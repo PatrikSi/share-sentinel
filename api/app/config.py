@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     artifact_storage_min_free_percent: float = 5.0
 
     jwt_secret: str = DEFAULT_JWT_SECRET
+    metrics_bearer_token: str | None = None
     jwt_issuer: str = "share-sentinel"
     access_token_minutes: int = 15
     refresh_token_days: int = 14
@@ -155,6 +156,18 @@ class Settings(BaseSettings):
         normalized = str(value).strip()
         if len(normalized) < 32:
             raise ValueError(f"{info.field_name} must be at least 32 characters")
+        return normalized
+
+    @field_validator("metrics_bearer_token", mode="before")
+    @classmethod
+    def _validate_metrics_bearer_token(cls, value: str | None) -> str | None:
+        normalized = str(value or "").strip()
+        if not normalized:
+            return None
+        if len(normalized) < 32:
+            raise ValueError("metrics_bearer_token must be at least 32 characters")
+        if looks_like_placeholder(normalized):
+            raise ValueError("metrics_bearer_token must be replaced before startup")
         return normalized
 
     @field_validator("default_api_token_expiry_days")

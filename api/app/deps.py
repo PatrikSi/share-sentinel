@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timezone
@@ -159,6 +160,34 @@ def require_sysadmin(
     if not user.is_sysadmin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="sysadmin required")
     return user
+
+
+def require_observability_access(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Allow a dedicated scrape token or an authenticated sysadmin session.
+
+    A separate high-entropy token lets Prometheus scrape the private metrics
+    endpoint without granting it an interactive user session or project API
+    token. Deployments that do not configure the token retain the existing
+    sysadmin-only behavior.
+    """
+
+    configured_token = get_settings().metrics_bearer_token
+    supplied_token = (
+        credentials.credentials
+        if credentials is not None and credentials.scheme.lower() == "bearer"
+        else None
+    )
+    if configured_token and supplied_token and secrets.compare_digest(supplied_token, configured_token):
+        request.state.token_scopes = None
+        return None
+
+    auth = get_auth_context(request, credentials, db)
+    user = get_current_user(auth, db)
+    return require_sysadmin(auth, user)
 
 
 def get_project_role(db: Session, auth: AuthContext, project_id: uuid.UUID) -> ProjectRole | None:
