@@ -109,9 +109,164 @@ def test_run_healthcheck_reports_stale_heartbeat(tmp_path: Path, monkeypatch) ->
 
     assert ok is False
     assert checks["heartbeat"] == "error"
+    assert "heartbeat is stale" in checks["heartbeat_detail"]
     assert checks["database"] == "ok"
     assert checks["redis"] == "ok"
     assert checks["artifact_storage"] == "ok"
+
+
+def test_check_heartbeat_prefers_independent_process_liveness_timestamp(tmp_path: Path) -> None:
+    heartbeat_path = tmp_path / "worker-heartbeat.json"
+    current_time = datetime.now(tz=UTC)
+    heartbeat_path.write_text(
+        json.dumps(
+            {
+                "heartbeat_schema_version": 2,
+                "ts": (current_time - timedelta(minutes=5)).isoformat(),
+                "process_heartbeat_at": current_time.isoformat(),
+                "process_status": "alive",
+                "main_checkpoint_at": current_time.isoformat(),
+                "main_checkpoint_phase": "processing",
+                "instance_id": healthcheck.WORKER_INSTANCE_ID,
+                "job_progress_at": (current_time - timedelta(minutes=5)).isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    healthcheck.check_heartbeat(heartbeat_path, timeout_seconds=45, now=current_time)
+
+
+def test_check_heartbeat_rejects_stalled_main_loop_despite_fresh_process_liveness(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    heartbeat_path = tmp_path / "worker-heartbeat.json"
+    current_time = datetime.now(tz=UTC)
+    monkeypatch.setattr(healthcheck, "WORKER_MAIN_LOOP_STALL_TIMEOUT_SECONDS", 120.0)
+    heartbeat_path.write_text(
+        json.dumps(
+            {
+                "heartbeat_schema_version": 2,
+                "process_heartbeat_at": current_time.isoformat(),
+                "process_status": "alive",
+                "main_checkpoint_at": (current_time - timedelta(seconds=121)).isoformat(),
+                "main_checkpoint_phase": "processing",
+                "instance_id": healthcheck.WORKER_INSTANCE_ID,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    try:
+        healthcheck.check_heartbeat(heartbeat_path, timeout_seconds=45, now=current_time)
+    except RuntimeError as exc:
+        assert "main loop is stalled" in str(exc)
+        assert "phase=processing" in str(exc)
+    else:
+        raise AssertionError("fresh daemon liveness masked a stalled main worker")
+
+
+def test_check_heartbeat_rejects_another_worker_instance(tmp_path: Path, monkeypatch) -> None:
+    heartbeat_path = tmp_path / "worker-heartbeat.json"
+    current_time = datetime.now(tz=UTC)
+    monkeypatch.setattr(healthcheck, "WORKER_INSTANCE_ID", "worker-a")
+    heartbeat_path.write_text(
+        json.dumps(
+            {
+                "heartbeat_schema_version": 2,
+                "process_heartbeat_at": current_time.isoformat(),
+                "process_status": "alive",
+                "main_checkpoint_at": current_time.isoformat(),
+                "instance_id": "worker-b",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    try:
+        healthcheck.check_heartbeat(heartbeat_path, timeout_seconds=45, now=current_time)
+    except RuntimeError as exc:
+        assert "belongs to another instance" in str(exc)
+    else:
+        raise AssertionError("shared heartbeat from another worker instance was accepted")
+
+
+def test_check_heartbeat_requires_instance_binding_for_schema_v2(tmp_path: Path) -> None:
+    heartbeat_path = tmp_path / "worker-heartbeat.json"
+    current_time = datetime.now(tz=UTC)
+    heartbeat_path.write_text(
+        json.dumps(
+            {
+                "heartbeat_schema_version": 2,
+                "process_heartbeat_at": current_time.isoformat(),
+                "process_status": "alive",
+                "main_checkpoint_at": current_time.isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    try:
+        healthcheck.check_heartbeat(heartbeat_path, timeout_seconds=45, now=current_time)
+    except RuntimeError as exc:
+        assert "instance id is missing" in str(exc)
+    else:
+        raise AssertionError("schema-v2 heartbeat without instance binding was accepted")
+
+
+def test_check_heartbeat_keeps_legacy_payload_compatible(tmp_path: Path) -> None:
+    heartbeat_path = tmp_path / "worker-heartbeat.json"
+    current_time = datetime.now(tz=UTC)
+    heartbeat_path.write_text(
+        json.dumps({"ts": current_time.isoformat()}),
+        encoding="utf-8",
+    )
+
+    healthcheck.check_heartbeat(heartbeat_path, timeout_seconds=45, now=current_time)
+
+
+def test_check_heartbeat_rejects_invalid_explicit_schema_version(tmp_path: Path) -> None:
+    heartbeat_path = tmp_path / "worker-heartbeat.json"
+    current_time = datetime.now(tz=UTC)
+    for schema_version in (0, -1, "invalid", True, 2.5, [], {}):
+        heartbeat_path.write_text(
+            json.dumps(
+                {
+                    "heartbeat_schema_version": schema_version,
+                    "process_heartbeat_at": current_time.isoformat(),
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        try:
+            healthcheck.check_heartbeat(heartbeat_path, timeout_seconds=45, now=current_time)
+        except RuntimeError as exc:
+            assert "schema version is invalid" in str(exc)
+        else:
+            raise AssertionError(f"invalid heartbeat schema version was accepted: {schema_version!r}")
+
+
+def test_check_heartbeat_rejects_explicitly_stopped_process(tmp_path: Path) -> None:
+    heartbeat_path = tmp_path / "worker-heartbeat.json"
+    heartbeat_path.write_text(
+        json.dumps(
+            {
+                "ts": datetime.now(tz=UTC).isoformat(),
+                "process_heartbeat_at": datetime.now(tz=UTC).isoformat(),
+                "process_status": "stopped",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    try:
+        healthcheck.check_heartbeat(heartbeat_path, timeout_seconds=45)
+    except RuntimeError as exc:
+        assert "reported stopped" in str(exc)
+    else:
+        raise AssertionError("stopped worker heartbeat was accepted")
 
 
 def test_run_healthcheck_reports_dependency_failures(tmp_path: Path, monkeypatch) -> None:

@@ -460,6 +460,28 @@ def test_comparison_recovery_keeps_phase_and_worker_has_durable_yield_contract()
     assert delete_position > operator_position
 
 
+def test_comparison_long_startup_operations_advance_main_watchdog():
+    source = inspect.getsource(main.process_comparison_job)
+    for phase in (
+        "comparison_loaded",
+        "comparison_source_lock_acquired",
+        "comparison_source_policy_passed",
+        "comparison_runs_validated",
+        "comparison_smb_identity_checked",
+        "comparison_identity_batch_prepared",
+    ):
+        assert f'phase="{phase}"' in source
+
+    identity_source = inspect.getsource(main.prepare_run_identity_keys_batch)
+    resource_checkpoint = identity_source.index('phase="identity_resources_scanned"')
+    assert identity_source.index("resource_ids =") < resource_checkpoint < identity_source.index("item_ids =")
+
+    minimum_timeout = (
+        2 * main.WORKER_DATABASE_STATEMENT_TIMEOUT_MS + main.WORKER_DATABASE_LOCK_TIMEOUT_MS + 999
+    ) // 1000 + 2 * main.WORKER_HEARTBEAT_INTERVAL_SECONDS
+    assert main.WORKER_MAIN_LOOP_STALL_TIMEOUT_SECONDS >= minimum_timeout
+
+
 @pytest.mark.parametrize(
     "progress",
     [
@@ -806,6 +828,7 @@ def test_findings_evaluators_use_durable_bounded_batches():
 
 def test_run_finding_evaluation_leaves_terminal_transition_atomic_for_caller(monkeypatch):
     committed_progress = []
+    shutdown_checkpoints = []
 
     class Conn:
         def __init__(self):
@@ -828,17 +851,22 @@ def test_run_finding_evaluation_leaves_terminal_transition_atomic_for_caller(mon
 
     monkeypatch.setattr(main, "_resolve_absent_state_findings", lambda *_args, **_kwargs: (0, False))
     assert main.evaluate_run_findings(
-        Conn(), project_id="project", source_id="source", run_id="run"
+        Conn(),
+        project_id="project",
+        source_id="source",
+        run_id="run",
+        shutdown_checkpoint=lambda: shutdown_checkpoints.append("checked"),
     ) == {"observed": 0, "resolved": 0}
     assert committed_progress
     assert committed_progress[-1]["state"] == "evaluating"
+    assert len(shutdown_checkpoints) >= 2
 
     processor = inspect.getsource(main.process_monitoring_evaluation_job)
     terminal_start = processor.index("complete_progress = {")
     terminal = processor[terminal_start : processor.index('return "complete"', terminal_start)]
     assert terminal.index("_persist_finding_evaluation_progress") < terminal.index(
         "update_collection_source_monitoring_coverage"
-    ) < terminal.index("write_audit") < terminal.index("conn.commit()")
+    ) < terminal.index("write_audit") < terminal.index("_commit_worker_checkpoint")
 
 
 def test_source_coverage_publisher_rejects_non_current_runs():

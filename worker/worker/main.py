@@ -103,6 +103,7 @@ DATABASE_URL = os.getenv(
     "DATABASE_URL", "postgresql+psycopg://share_sentinel:share_sentinel@db:5432/share_sentinel"
 ).replace("postgresql+psycopg://", "postgresql://")
 ARTIFACT_STORAGE_PATH = os.getenv("ARTIFACT_STORAGE_PATH", "/artifacts")
+WORKER_INSTANCE_ID = os.getenv("WORKER_INSTANCE_ID", socket.gethostname()).strip() or socket.gethostname()
 
 STREAM_NAME = "ingest_jobs"
 GROUP_NAME = "ingest_workers"
@@ -213,6 +214,19 @@ WORKER_DATABASE_LOCK_TIMEOUT_MS = _read_int_env(
     "WORKER_DATABASE_LOCK_TIMEOUT_MS",
     15000,
     min_value=100,
+)
+WORKER_MAIN_LOOP_STALL_TIMEOUT_SECONDS = _read_int_env(
+    "WORKER_MAIN_LOOP_STALL_TIMEOUT_SECONDS",
+    max(
+        300,
+        math.ceil((2 * WORKER_DATABASE_STATEMENT_TIMEOUT_MS + WORKER_DATABASE_LOCK_TIMEOUT_MS) / 1000)
+        + 2 * WORKER_HEARTBEAT_INTERVAL_SECONDS,
+    ),
+    min_value=max(
+        60,
+        math.ceil((2 * WORKER_DATABASE_STATEMENT_TIMEOUT_MS + WORKER_DATABASE_LOCK_TIMEOUT_MS) / 1000)
+        + 2 * WORKER_HEARTBEAT_INTERVAL_SECONDS,
+    ),
 )
 
 redis_client = redis.Redis.from_url(
@@ -626,6 +640,16 @@ class _GracefulWorkerShutdown(Exception):
 
 
 _shutdown_event = threading.Event()
+_heartbeat_state_lock = threading.Lock()
+_heartbeat_state: dict[str, Any] = {}
+_heartbeat_flush_event = threading.Event()
+_heartbeat_last_error_log_at = float("-inf")
+HEARTBEAT_ERROR_LOG_INTERVAL_SECONDS = 60.0
+RECOVERY_FAILURE_LOG_INTERVAL_SECONDS = 60.0
+RECOVERY_FAILURE_LOG_KEY_LIMIT = 1024
+RECOVERY_DISPATCH_MAX_ATTEMPTS = 3
+_recovery_failure_log_lock = threading.Lock()
+_recovery_failure_log_at: OrderedDict[str, float] = OrderedDict()
 
 
 def _safe_run_id(fields: dict[str, str] | None) -> str | None:
@@ -2720,6 +2744,7 @@ def prepare_run_identity_keys_batch(
             (run_id, resource_after_id, bounded_limit),
         ).fetchall()
     ]
+    _checkpoint_worker_activity(phase="identity_resources_scanned", progress=False)
     if resource_ids:
         conn.execute(
             """
@@ -2841,6 +2866,7 @@ def prepare_run_identity_keys(
     run_id: str,
     *,
     commit_batches: bool = False,
+    shutdown_checkpoint: Callable[[], None] | None = None,
 ) -> None:
     """Populate stable keys in bounded idempotent batches."""
 
@@ -2853,6 +2879,7 @@ def prepare_run_identity_keys(
             resource_after_id=resource_after_id,
             item_after_id=item_after_id,
         )
+        _checkpoint_worker_activity(phase="identity_batch_prepared", progress=True)
         resource_after_id = int(result["resource_after_id"])
         item_after_id = int(result["item_after_id"])
         if commit_batches:
@@ -2865,7 +2892,9 @@ def prepare_run_identity_keys(
                 """,
                 (CONSUMER_NAME, run_id),
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="identity_batch_committed")
+        if shutdown_checkpoint is not None:
+            shutdown_checkpoint()
         if result["item_complete"] is True:
             return
 
@@ -3204,6 +3233,7 @@ def register_collection_source(
         """,
         (run_id, project_id),
     ).fetchone()
+    _checkpoint_worker_activity(phase="collection_source_run_context_loaded", progress=False)
     if row is None or len(row) != 4:
         return None
     run_name, fallback_target_scope, raw_context, run_created_at = row
@@ -3291,12 +3321,14 @@ def register_collection_source(
             succeeded,
         ),
     ).fetchone()
+    _checkpoint_worker_activity(phase="collection_source_upserted", progress=False)
     latest_state_updated = persisted is not None
     if persisted is None:
         persisted = conn.execute(
             "SELECT id::text FROM collection_sources WHERE project_id = %s AND source_key = %s",
             (project_id, source_key),
         ).fetchone()
+        _checkpoint_worker_activity(phase="collection_source_existing_loaded", progress=False)
         if persisted is None:
             return None
     source_id = str(persisted[0])
@@ -3313,7 +3345,9 @@ def register_collection_source(
         """,
         (run_created_at, run_created_at, source_id),
     )
+    _checkpoint_worker_activity(phase="collection_source_terminal_time_updated", progress=False)
     conn.execute("UPDATE scan_runs SET source_id = %s WHERE id = %s", (source_id, run_id))
+    _checkpoint_worker_activity(phase="collection_source_run_linked", progress=False)
     write_audit(
         conn,
         project_id,
@@ -3329,6 +3363,7 @@ def register_collection_source(
             "latest_state_updated": latest_state_updated,
         },
     )
+    _checkpoint_worker_activity(phase="collection_source_audited", progress=False)
     return source_id
 
 
@@ -3497,6 +3532,7 @@ def create_automatic_comparison(
         "WHERE id = %s AND project_id = %s AND status = 'COMPLETE' FOR UPDATE",
         (current_run_id, project_id),
     ).fetchone()
+    _checkpoint_worker_activity(phase="automatic_comparison_current_loaded", progress=False)
     if current_row is None:
         return None
     current_context = dict(current_row[0]) if isinstance(current_row[0], dict) else {}
@@ -3515,6 +3551,7 @@ def create_automatic_comparison(
         """,
         (project_id, source_id, current_run_id, current_created_at, current_run_id),
     ).fetchall()
+    _checkpoint_worker_activity(phase="automatic_comparison_candidates_loaded", progress=False)
     baseline_run_id: str | None = None
     compatibility: dict[str, Any] | None = None
     for candidate_id, raw_context in candidates:
@@ -3539,6 +3576,7 @@ def create_automatic_comparison(
             run_id=current_run_id,
             baseline=baseline_coverage,
         )
+        _checkpoint_worker_activity(phase="automatic_comparison_unavailable_coverage", progress=False)
         already_audited = conn.execute(
             """
             SELECT EXISTS (
@@ -3552,6 +3590,7 @@ def create_automatic_comparison(
             """,
             (project_id, current_run_id),
         ).fetchone()
+        _checkpoint_worker_activity(phase="automatic_comparison_unavailable_audit_checked", progress=False)
         if not already_audited or already_audited[0] is not True:
             write_audit(
                 conn,
@@ -3566,6 +3605,7 @@ def create_automatic_comparison(
                     **baseline_coverage,
                 },
             )
+            _checkpoint_worker_activity(phase="automatic_comparison_unavailable_audited", progress=False)
         return None
 
     existing = conn.execute(
@@ -3583,6 +3623,7 @@ def create_automatic_comparison(
             COMPARISON_DEFAULT_OPTIONS_HASH,
         ),
     ).fetchone()
+    _checkpoint_worker_activity(phase="automatic_comparison_existing_checked", progress=False)
     if existing is not None:
         comparison_id = str(existing[0])
         update_collection_source_monitoring_coverage(
@@ -3594,6 +3635,7 @@ def create_automatic_comparison(
                 baseline_run_id=baseline_run_id,
             ),
         )
+        _checkpoint_worker_activity(phase="automatic_comparison_existing_coverage", progress=False)
         return comparison_id
 
     # Share the API's per-project admission lane so concurrent source workers
@@ -3607,6 +3649,7 @@ def create_automatic_comparison(
             (project_id,),
         ).fetchone()[0]
     )
+    _checkpoint_worker_activity(phase="automatic_comparison_capacity_checked", progress=False)
     if active_count >= AUTOMATIC_COMPARISON_MAX_ACTIVE_PER_PROJECT:
         deferred = {
             "state": "deferred",
@@ -3621,6 +3664,7 @@ def create_automatic_comparison(
             run_id=current_run_id,
             baseline=deferred,
         )
+        _checkpoint_worker_activity(phase="automatic_comparison_deferred_coverage", progress=False)
         write_audit(
             conn,
             project_id,
@@ -3629,6 +3673,7 @@ def create_automatic_comparison(
             current_run_id,
             {"worker": CONSUMER_NAME, "source_id": source_id, **deferred},
         )
+        _checkpoint_worker_activity(phase="automatic_comparison_deferred_audited", progress=False)
         return None
 
     comparison_id = str(uuid.uuid4())
@@ -3677,6 +3722,7 @@ def create_automatic_comparison(
             ),
         ).fetchone()
         comparison_id = str(existing[0]) if existing else comparison_id
+    _checkpoint_worker_activity(phase="automatic_comparison_materialized", progress=False)
     baseline_coverage = (
         _existing_comparison_baseline_coverage(existing, baseline_run_id=baseline_run_id)
         if inserted is None and existing is not None
@@ -3694,6 +3740,7 @@ def create_automatic_comparison(
         run_id=current_run_id,
         baseline=baseline_coverage,
     )
+    _checkpoint_worker_activity(phase="automatic_comparison_coverage_updated", progress=False)
     if inserted is None:
         return comparison_id if existing else None
     write_audit(
@@ -3710,6 +3757,7 @@ def create_automatic_comparison(
             "algorithm_version": COMPARISON_ALGORITHM_VERSION,
         },
     )
+    _checkpoint_worker_activity(phase="automatic_comparison_audited", progress=False)
     return comparison_id
 
 
@@ -4152,15 +4200,19 @@ def clear_persisted_ingest_inventory(conn: psycopg.Connection, run_id: str) -> N
 
     conn.execute("DELETE FROM permission_entries WHERE run_id = %s", (run_id,))
     conn.execute("DELETE FROM permission_assessments WHERE run_id = %s", (run_id,))
+    _checkpoint_worker_activity(phase="ingest_cleanup_permission_assessments", progress=False)
     conn.execute("DELETE FROM permission_principals WHERE run_id = %s", (run_id,))
     conn.execute("DELETE FROM items WHERE run_id = %s", (run_id,))
+    _checkpoint_worker_activity(phase="ingest_cleanup_items", progress=False)
     conn.execute("DELETE FROM resources WHERE run_id = %s", (run_id,))
     conn.execute("DELETE FROM endpoints WHERE run_id = %s", (run_id,))
+    _checkpoint_worker_activity(phase="ingest_cleanup_resources", progress=False)
     conn.execute("DELETE FROM ingest_errors WHERE run_id = %s", (run_id,))
     conn.execute(
         "UPDATE scan_runs SET collection_context = '{}'::jsonb WHERE id = %s",
         (run_id,),
     )
+    _checkpoint_worker_activity(phase="ingest_cleanup_complete", progress=False)
 
 
 def parse_summary(raw: Any) -> dict[str, int]:
@@ -6652,27 +6704,207 @@ def _retry_backoff_seconds(attempt_count: int, *, jitter_key: str | None = None)
     return max(1, int(round(jittered)))
 
 
-def _write_worker_heartbeat(status: str, run_id: str | None = None, line_offset: int | None = None) -> None:
-    heartbeat_path = Path(WORKER_HEARTBEAT_PATH)
-    payload = {
-        "ts": now_iso(),
-        "consumer": CONSUMER_NAME,
-        "pid": os.getpid(),
-        "hostname": socket.gethostname(),
-        "status": status,
-    }
-    if run_id:
-        payload["run_id"] = run_id
-    if line_offset is not None:
-        payload["line_offset"] = line_offset
+def _persist_worker_heartbeat(payload: dict[str, Any]) -> None:
+    """Atomically publish one snapshot from the dedicated daemon writer.
 
+    Main-thread activity updates never perform filesystem I/O. This keeps a
+    slow or wedged heartbeat filesystem from turning cooperative shutdown into
+    an unbounded wait while retaining atomic replace semantics for readers.
+    """
+
+    global _heartbeat_last_error_log_at
+
+    heartbeat_path = Path(WORKER_HEARTBEAT_PATH)
     try:
         heartbeat_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = heartbeat_path.with_suffix(heartbeat_path.suffix + ".tmp")
         tmp_path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
         tmp_path.replace(heartbeat_path)
     except OSError:
-        logger.exception("failed writing worker heartbeat path=%s", heartbeat_path)
+        now = time.monotonic()
+        if now - _heartbeat_last_error_log_at >= HEARTBEAT_ERROR_LOG_INTERVAL_SECONDS:
+            _heartbeat_last_error_log_at = now
+            logger.exception("failed writing worker heartbeat path=%s", heartbeat_path)
+
+
+def _base_worker_heartbeat(timestamp: str) -> dict[str, Any]:
+    return {
+        "heartbeat_schema_version": 2,
+        "ts": timestamp,
+        "process_heartbeat_at": timestamp,
+        "process_started_at": timestamp,
+        "process_status": "alive",
+        "main_checkpoint_at": timestamp,
+        "main_checkpoint_phase": "starting",
+        "instance_id": WORKER_INSTANCE_ID,
+        "consumer": CONSUMER_NAME,
+        "pid": os.getpid(),
+        "hostname": socket.gethostname(),
+        "status": "starting",
+        "activity": "starting",
+        "activity_updated_at": timestamp,
+    }
+
+
+def _write_worker_heartbeat(
+    status: str,
+    run_id: str | None = None,
+    line_offset: int | None = None,
+    *,
+    job_type: str | None = None,
+    job_id: str | None = None,
+) -> None:
+    """Publish main-thread activity without performing filesystem I/O.
+
+    ``process_heartbeat_at`` is refreshed independently by the heartbeat thread.
+    ``main_checkpoint_at`` changes only when the main worker reaches an explicit
+    control-flow or durable-work checkpoint. ``job_progress_at`` changes when
+    concrete progress is reported. The daemon writer publishes the newest state
+    asynchronously so main work and shutdown never wait on heartbeat storage.
+    """
+
+    timestamp = now_iso()
+    normalized_status = str(status or "unknown")[:64]
+    with _heartbeat_state_lock:
+        if not _heartbeat_state:
+            _heartbeat_state.update(_base_worker_heartbeat(timestamp))
+        _heartbeat_state.update(
+            {
+                "ts": timestamp,
+                "process_heartbeat_at": timestamp,
+                "process_status": "stopped" if normalized_status == "stopped" else "alive",
+                "main_checkpoint_at": timestamp,
+                "main_checkpoint_phase": normalized_status,
+                "instance_id": WORKER_INSTANCE_ID,
+                "consumer": CONSUMER_NAME,
+                "pid": os.getpid(),
+                "hostname": socket.gethostname(),
+                "status": normalized_status,
+                "activity": normalized_status,
+                "activity_updated_at": timestamp,
+            }
+        )
+
+        active_job = normalized_status in {"processing", "shutting_down"} or bool(job_type or job_id or run_id)
+        if active_job:
+            effective_job_type = str(job_type or ("ingest" if run_id else "unknown"))[:64]
+            effective_job_id = str(job_id or run_id or "")[:128]
+            previous_job = (_heartbeat_state.get("job_type"), _heartbeat_state.get("job_id"))
+            current_job = (effective_job_type, effective_job_id)
+            if previous_job != current_job or "job_started_at" not in _heartbeat_state:
+                _heartbeat_state["job_started_at"] = timestamp
+                _heartbeat_state.pop("job_progress_at", None)
+            _heartbeat_state["job_type"] = effective_job_type
+            if effective_job_id:
+                _heartbeat_state["job_id"] = effective_job_id
+            else:
+                _heartbeat_state.pop("job_id", None)
+            if run_id:
+                _heartbeat_state["run_id"] = str(run_id)[:128]
+            else:
+                _heartbeat_state.pop("run_id", None)
+            if line_offset is not None:
+                _heartbeat_state["line_offset"] = max(0, int(line_offset))
+                _heartbeat_state["job_progress_at"] = timestamp
+            else:
+                _heartbeat_state.pop("line_offset", None)
+        else:
+            for key in ("job_type", "job_id", "job_started_at", "job_progress_at", "run_id", "line_offset"):
+                _heartbeat_state.pop(key, None)
+
+    _heartbeat_flush_event.set()
+
+
+def _checkpoint_worker_activity(*, phase: str, progress: bool = False) -> None:
+    """Advance the main-thread watchdog at an intentional bounded checkpoint."""
+
+    timestamp = now_iso()
+    normalized_phase = str(phase or "checkpoint")[:96]
+    with _heartbeat_state_lock:
+        if not _heartbeat_state:
+            _heartbeat_state.update(_base_worker_heartbeat(timestamp))
+        _heartbeat_state["main_checkpoint_at"] = timestamp
+        _heartbeat_state["main_checkpoint_phase"] = normalized_phase
+        if progress and _heartbeat_state.get("job_type"):
+            _heartbeat_state["job_progress_at"] = timestamp
+    _heartbeat_flush_event.set()
+
+
+def _commit_worker_checkpoint(
+    conn: psycopg.Connection,
+    *,
+    phase: str,
+    progress: bool = True,
+) -> None:
+    """Commit durable work and advance the watchdog only after commit succeeds."""
+
+    conn.commit()
+    _checkpoint_worker_activity(phase=phase, progress=progress)
+
+
+def _refresh_worker_liveness(*, notify_writer: bool = True) -> None:
+    """Refresh only process liveness, preserving main and job checkpoints."""
+
+    timestamp = now_iso()
+    with _heartbeat_state_lock:
+        if not _heartbeat_state:
+            _heartbeat_state.update(_base_worker_heartbeat(timestamp))
+        if _heartbeat_state.get("process_status") == "stopped":
+            return
+        _heartbeat_state["ts"] = timestamp
+        _heartbeat_state["process_heartbeat_at"] = timestamp
+        _heartbeat_state["process_status"] = "alive"
+    if notify_writer:
+        _heartbeat_flush_event.set()
+
+
+def _worker_heartbeat_loop(stop_event: threading.Event) -> None:
+    interval = max(0.1, float(WORKER_HEARTBEAT_INTERVAL_SECONDS))
+    while True:
+        _heartbeat_flush_event.wait(interval)
+        _heartbeat_flush_event.clear()
+        if not stop_event.is_set():
+            _refresh_worker_liveness(notify_writer=False)
+        with _heartbeat_state_lock:
+            timestamp = now_iso()
+            if not _heartbeat_state:
+                _heartbeat_state.update(_base_worker_heartbeat(timestamp))
+            payload = dict(_heartbeat_state)
+        _persist_worker_heartbeat(payload)
+        if stop_event.is_set():
+            # Shutdown can race a slow filesystem write after its snapshot was
+            # taken. Publish the newer stopped state before exiting so the last
+            # durable file cannot incorrectly claim that this process is alive.
+            with _heartbeat_state_lock:
+                final_payload = dict(_heartbeat_state)
+            if final_payload != payload:
+                _persist_worker_heartbeat(final_payload)
+            return
+
+
+def _start_worker_heartbeat() -> tuple[threading.Event, threading.Thread]:
+    with _heartbeat_state_lock:
+        _heartbeat_state.clear()
+    _heartbeat_flush_event.clear()
+    _write_worker_heartbeat("idle")
+    stop_event = threading.Event()
+    thread = threading.Thread(
+        target=_worker_heartbeat_loop,
+        args=(stop_event,),
+        name="worker-process-heartbeat",
+        daemon=True,
+    )
+    thread.start()
+    return stop_event, thread
+
+
+def _stop_worker_heartbeat(stop_event: threading.Event, thread: threading.Thread) -> None:
+    _write_worker_heartbeat("stopped")
+    stop_event.set()
+    _heartbeat_flush_event.set()
+    thread.join(timeout=max(1.0, min(10.0, float(WORKER_HEARTBEAT_INTERVAL_SECONDS) + 1.0)))
+    if thread.is_alive():
+        logger.error("worker heartbeat thread did not stop within its bounded join timeout")
 
 
 def connect_database():
@@ -6903,7 +7135,9 @@ def discover_recoverable_comparisons(limit: int = 8) -> list[dict[str, str]]:
                 heartbeat_at = NOW(),
                 progress = COALESCE(comparison.progress, '{}'::jsonb) || jsonb_build_object(
                     'recovery_claimed_at', NOW(),
-                    'recovery_claimed_by', %s::text
+                    'recovery_claimed_by', %s::text,
+                    'recovery_claimed_from_state', comparison.state,
+                    'recovery_claim_attempt_count', comparison.attempt_count
                 )
             FROM candidates
             WHERE comparison.id = candidates.id
@@ -8640,6 +8874,7 @@ def evaluate_run_findings(
     project_id: str,
     source_id: str,
     run_id: str,
+    shutdown_checkpoint: Callable[[], None] | None = None,
 ) -> dict[str, int]:
     run_row = conn.execute(
         "SELECT collection_context, ingest_progress FROM scan_runs WHERE id = %s AND project_id = %s",
@@ -8660,6 +8895,8 @@ def evaluate_run_findings(
     observed_count = int(persisted_progress.get("observed") or 0)
     resolved_count = int(persisted_progress.get("resolved") or 0)
     write_capabilities = {"create_file", "create_directory", "modify_file", "delete", "write_acl", "write_owner"}
+    if shutdown_checkpoint is not None:
+        shutdown_checkpoint()
     while True:
         rows = conn.execute(
             """
@@ -8765,7 +9002,12 @@ def evaluate_run_findings(
             },
         )
         conn.commit()
+        _checkpoint_worker_activity(phase="monitoring_candidates_committed", progress=True)
+        if shutdown_checkpoint is not None:
+            shutdown_checkpoint()
 
+    if shutdown_checkpoint is not None:
+        shutdown_checkpoint()
     smb_scope_row = conn.execute(
         """
         SELECT COUNT(*), COALESCE(
@@ -8821,6 +9063,9 @@ def evaluate_run_findings(
                 },
             )
             conn.commit()
+            _checkpoint_worker_activity(phase="monitoring_resolution_committed", progress=True)
+            if shutdown_checkpoint is not None:
+                shutdown_checkpoint()
             if not has_more:
                 break
     # The caller owns the terminal transition. Keeping the last checkpoint in
@@ -9095,6 +9340,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                 """,
                 (comparison_id,),
             ).fetchone()
+            _checkpoint_worker_activity(phase="comparison_loaded", progress=False)
             if row is None:
                 return "ignored"
             (
@@ -9121,8 +9367,10 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                 return "deferred"
             if source_id:
                 source_lock_key = monitoring_source_advisory_lock_key_from_id(conn, source_id)
+                _checkpoint_worker_activity(phase="comparison_source_lock_resolved", progress=False)
                 if source_lock_key is not None:
                     conn.execute("SELECT pg_advisory_lock(%s)", (source_lock_key,))
+                    _checkpoint_worker_activity(phase="comparison_source_lock_acquired", progress=False)
             if str(comparison_algorithm_version or "") != COMPARISON_ALGORITHM_VERSION:
                 conn.execute(
                     """
@@ -9142,12 +9390,14 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     """,
                     (COMPARISON_ALGORITHM_VERSION, comparison_id),
                 )
+                _checkpoint_worker_activity(phase="comparison_obsolete_persisting", progress=False)
                 if source_id and str(comparison_trigger) == "automatic":
                     baseline_row = conn.execute(
                         "SELECT coverage #>> '{automatic_baseline,comparison_id}' "
                         "FROM collection_sources WHERE id = %s FOR UPDATE",
                         (source_id,),
                     ).fetchone()
+                    _checkpoint_worker_activity(phase="comparison_obsolete_coverage_loaded", progress=False)
                     if baseline_row and str(baseline_row[0] or "") == comparison_id:
                         update_collection_source_monitoring_coverage(
                             conn,
@@ -9163,6 +9413,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                                 "current_algorithm_version": COMPARISON_ALGORITHM_VERSION,
                             },
                         )
+                        _checkpoint_worker_activity(phase="comparison_obsolete_coverage_updated", progress=False)
                 write_audit(
                     conn,
                     project_id,
@@ -9177,13 +9428,14 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                         "current_algorithm_version": COMPARISON_ALGORITHM_VERSION,
                     },
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_obsolete")
                 return "failed"
             if (
                 str(comparison_trigger) == "automatic"
                 and source_id
                 and not collection_source_automation_enabled(conn, source_id)
             ):
+                _checkpoint_worker_activity(phase="comparison_source_policy_checked", progress=False)
                 conn.execute(
                     """
                     UPDATE run_comparisons
@@ -9195,11 +9447,13 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     """,
                     (comparison_id,),
                 )
+                _checkpoint_worker_activity(phase="comparison_source_disabled_persisting", progress=False)
                 baseline_row = conn.execute(
                     "SELECT coverage #>> '{automatic_baseline,comparison_id}' "
                     "FROM collection_sources WHERE id = %s FOR UPDATE",
                     (source_id,),
                 ).fetchone()
+                _checkpoint_worker_activity(phase="comparison_source_disabled_coverage_loaded", progress=False)
                 if baseline_row and str(baseline_row[0] or "") == comparison_id:
                     update_collection_source_monitoring_coverage(
                         conn,
@@ -9213,6 +9467,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                             "reason": "source_disabled",
                         },
                     )
+                    _checkpoint_worker_activity(phase="comparison_source_disabled_coverage_updated", progress=False)
                 write_audit(
                     conn,
                     project_id,
@@ -9221,8 +9476,9 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     comparison_id,
                     {"worker": CONSUMER_NAME, "reason": "source_disabled", "source_id": source_id},
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_source_disabled")
                 return "failed"
+            _checkpoint_worker_activity(phase="comparison_source_policy_passed", progress=False)
             progress = dict(raw_progress) if isinstance(raw_progress, dict) else {}
             operator_retry = progress.get("operator_retry") is True
             resume_phase = str(progress.get("phase") or "")
@@ -9252,6 +9508,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                 """,
                 (baseline_run_id, current_run_id),
             ).fetchall()
+            _checkpoint_worker_activity(phase="comparison_runs_validated", progress=False)
             if len(run_states) != 2 or any(run[1] != project_id or run[2] != "COMPLETE" for run in run_states):
                 raise ValueError("comparison runs must both exist, belong to the project, and be COMPLETE")
             conn.execute(
@@ -9269,7 +9526,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     comparison_id,
                 ),
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="comparison_started")
 
             compatibility = dict(compatibility) if isinstance(compatibility, dict) else {}
             smb_declared = compatibility.get("smb_identity_required") is True
@@ -9285,6 +9542,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
             else:
                 smb_identity_stable = True
                 smb_identity_scope_exact = True
+            _checkpoint_worker_activity(phase="comparison_smb_identity_checked", progress=False)
             compatibility["identity_applicable"] = smb_identity_applicable
             compatibility["identity_scope_exact"] = bool(smb_identity_scope_exact and not smb_context_conflict)
             if smb_context_conflict or not smb_identity_stable:
@@ -9347,12 +9605,31 @@ def process_comparison_job(fields: dict[str, str]) -> str:
             identity_started = time.monotonic()
             identity_batches = 0
             while identity_run_index < len(identity_runs):
+                if _shutdown_event.is_set():
+                    progress = {
+                        **progress,
+                        "phase": "preparing_identities",
+                        "identity_run_index": identity_run_index,
+                        "identity_resource_after_id": identity_resource_after,
+                        "identity_item_after_id": identity_item_after,
+                        "identity_processed": identity_processed,
+                        "paused_at": now_iso(),
+                        "pause_reason": "worker_shutdown",
+                    }
+                    conn.execute(
+                        "UPDATE run_comparisons SET state = 'queued', heartbeat_at = NOW(), progress = %s::jsonb "
+                        "WHERE id = %s",
+                        (json.dumps(progress), comparison_id),
+                    )
+                    _commit_worker_checkpoint(conn, phase="comparison_shutdown_checkpoint")
+                    return "shutdown"
                 identity_result = prepare_run_identity_keys_batch(
                     conn,
                     identity_runs[identity_run_index],
                     resource_after_id=identity_resource_after,
                     item_after_id=identity_item_after,
                 )
+                _checkpoint_worker_activity(phase="comparison_identity_batch_prepared", progress=True)
                 identity_resource_after = int(identity_result["resource_after_id"])
                 identity_item_after = int(identity_result["item_after_id"])
                 identity_processed += int(identity_result["processed"])
@@ -9372,7 +9649,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     "UPDATE run_comparisons SET heartbeat_at = NOW(), progress = %s::jsonb WHERE id = %s",
                     (json.dumps(progress), comparison_id),
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_identity_batch")
                 identity_batches += 1
                 if identity_run_index < len(identity_runs) and (
                     identity_batches >= COMPARISON_WORK_QUANTUM_BATCHES
@@ -9388,8 +9665,26 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                         "WHERE id = %s",
                         (json.dumps(progress), comparison_id),
                     )
-                    conn.commit()
+                    _commit_worker_checkpoint(conn, phase="comparison_identity_yield")
                     return "yielded"
+            if _shutdown_event.is_set():
+                progress = {
+                    **progress,
+                    "phase": "preparing_identities",
+                    "identity_run_index": identity_run_index,
+                    "identity_resource_after_id": identity_resource_after,
+                    "identity_item_after_id": identity_item_after,
+                    "identity_processed": identity_processed,
+                    "paused_at": now_iso(),
+                    "pause_reason": "worker_shutdown",
+                }
+                conn.execute(
+                    "UPDATE run_comparisons SET state = 'queued', heartbeat_at = NOW(), progress = %s::jsonb "
+                    "WHERE id = %s",
+                    (json.dumps(progress), comparison_id),
+                )
+                _commit_worker_checkpoint(conn, phase="comparison_shutdown_checkpoint")
+                return "shutdown"
             progress = {
                 **progress,
                 "phase": "materializing_resources",
@@ -9408,7 +9703,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
             ).fetchone()
             if ambiguous is not None:
                 raise ValueError("comparison identity is ambiguous; a run contains duplicate or unkeyed resources")
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="comparison_identity_validation", progress=False)
 
             direct_scope_exact = bool(
                 compatibility.get("direct_permissions_interpretable") is True
@@ -9435,7 +9730,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     comparison_id,
                 ),
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="comparison_compatibility", progress=False)
             batch_size = 5000
             quantum_started = time.monotonic()
             quantum_batches = 0
@@ -9460,7 +9755,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     """,
                     (json.dumps(progress_payload), comparison_id),
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_yield")
                 return "yielded"
 
             resume_phase = str(progress.get("phase") or "")
@@ -9515,7 +9810,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                         "UPDATE run_comparisons SET heartbeat_at = NOW(), progress = %s::jsonb WHERE id = %s",
                         (json.dumps(progress), comparison_id),
                     )
-                    conn.commit()
+                    _commit_worker_checkpoint(conn, phase="comparison_resource_batch")
                     quantum_batches += 1
                     if quantum_exhausted():
                         return yield_comparison(progress, "work_quantum_exhausted")
@@ -9534,7 +9829,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     "UPDATE run_comparisons SET heartbeat_at = NOW(), progress = %s::jsonb WHERE id = %s",
                     (json.dumps(progress), comparison_id),
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_item_phase_started")
 
             if _shutdown_event.is_set():
                 conn.execute(
@@ -9548,7 +9843,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     """,
                     (comparison_id,),
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_shutdown_checkpoint")
                 return "shutdown"
 
             item_limitations: list[str] = []
@@ -9590,7 +9885,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                             "UPDATE run_comparisons SET heartbeat_at = NOW(), progress = %s::jsonb WHERE id = %s",
                             (json.dumps(progress), comparison_id),
                         )
-                        conn.commit()
+                        _commit_worker_checkpoint(conn, phase="comparison_ambiguous_item_checkpoint")
                         quantum_batches += 1
                         if quantum_exhausted():
                             return yield_comparison(progress, "work_quantum_exhausted")
@@ -9644,7 +9939,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                                 comparison_id,
                             ),
                         )
-                        conn.commit()
+                        _commit_worker_checkpoint(conn, phase="comparison_item_batch")
                         progress = {
                             **progress,
                             "phase": "materializing_items",
@@ -9676,7 +9971,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                         "UPDATE run_comparisons SET heartbeat_at = NOW(), progress = %s::jsonb WHERE id = %s",
                         (json.dumps(progress), comparison_id),
                     )
-                    conn.commit()
+                    _commit_worker_checkpoint(conn, phase="comparison_item_resource_complete")
                     quantum_batches += 1
                     if quantum_exhausted():
                         return yield_comparison(progress, "work_quantum_exhausted")
@@ -9717,7 +10012,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     """,
                     (comparison_id,),
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_items_finalized")
             else:
                 item_limitations.append(
                     "Item history was not materialized because content scope or completeness was not comparable."
@@ -9735,7 +10030,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                     """,
                     (comparison_id,),
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_shutdown_checkpoint")
                 return "shutdown"
 
             summary_rows = conn.execute(
@@ -9782,7 +10077,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                 "UPDATE run_comparisons SET heartbeat_at = NOW(), progress = %s::jsonb WHERE id = %s",
                 (json.dumps(progress), comparison_id),
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="comparison_findings_started")
             findings_evaluation_state = "complete"
             try:
                 while not _shutdown_event.is_set():
@@ -9809,7 +10104,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                         "UPDATE run_comparisons SET heartbeat_at = NOW(), progress = %s::jsonb WHERE id = %s",
                         (json.dumps(progress), comparison_id),
                     )
-                    conn.commit()
+                    _commit_worker_checkpoint(conn, phase="comparison_findings_batch")
                     quantum_batches += 1
                     if has_more and quantum_exhausted():
                         return yield_comparison(progress, "work_quantum_exhausted")
@@ -9902,7 +10197,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                             "next_retry_at": next_retry_at.isoformat(),
                         },
                     )
-                    conn.commit()
+                    _commit_worker_checkpoint(conn, phase="comparison_findings_retry_scheduled")
                     return "complete"
                 findings_evaluation_state = "degraded"
                 progress = {
@@ -10002,7 +10297,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                 comparison_id,
                 {"worker": CONSUMER_NAME, "summary": summary},
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="comparison_complete")
             return "complete"
         except Exception as exc:
             logger.exception("comparison failed comparison_id=%s", comparison_id)
@@ -10094,7 +10389,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                         "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
                     },
                 )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="comparison_failure_persisted")
             return "retry_scheduled" if should_retry else "failed"
         finally:
             try:
@@ -10164,7 +10459,7 @@ def process_monitoring_evaluation_job(fields: dict[str, str]) -> str:
                     run_id,
                     {"worker": CONSUMER_NAME, "source_id": source_id, "reason": "superseded"},
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="monitoring_superseded")
                 return "complete"
             if not collection_source_automation_enabled(conn, source_id):
                 skipped = {**findings_progress, "state": "skipped", "phase": "skipped", "reason": "source_disabled"}
@@ -10183,7 +10478,7 @@ def process_monitoring_evaluation_job(fields: dict[str, str]) -> str:
                     run_id,
                     {"worker": CONSUMER_NAME, "source_id": source_id, "reason": "source_disabled"},
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="monitoring_disabled")
                 return "complete"
             evaluating = {**findings_progress, "state": "evaluating"}
             evaluating.pop("next_retry_at", None)
@@ -10194,14 +10489,57 @@ def process_monitoring_evaluation_job(fields: dict[str, str]) -> str:
                 run_id=run_id,
                 findings=evaluating,
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="monitoring_started")
+
+            def checkpoint_monitoring_shutdown() -> None:
+                if _shutdown_event.is_set():
+                    raise _GracefulWorkerShutdown
+
             try:
                 summary = evaluate_run_findings(
                     conn,
                     project_id=project_id,
                     source_id=source_id,
                     run_id=run_id,
+                    shutdown_checkpoint=checkpoint_monitoring_shutdown,
                 )
+            except _GracefulWorkerShutdown:
+                conn.rollback()
+                checkpoint = conn.execute(
+                    "SELECT ingest_progress->'monitoring_findings' FROM scan_runs WHERE id = %s",
+                    (run_id,),
+                ).fetchone()
+                checkpoint_payload = dict(checkpoint[0]) if checkpoint and isinstance(checkpoint[0], dict) else {}
+                paused_progress = {
+                    **findings_progress,
+                    **checkpoint_payload,
+                    "state": "queued",
+                    "phase": str(checkpoint_payload.get("phase") or "candidates"),
+                    "next_retry_at": now_iso(),
+                    "paused_at": now_iso(),
+                    "pause_reason": "worker_shutdown",
+                }
+                _persist_finding_evaluation_progress(conn, run_id, paused_progress)
+                update_collection_source_monitoring_coverage(
+                    conn,
+                    source_id=source_id,
+                    run_id=run_id,
+                    findings=paused_progress,
+                )
+                write_audit(
+                    conn,
+                    project_id,
+                    "MONITORING_EVALUATION_PAUSED",
+                    "scan_run",
+                    run_id,
+                    {
+                        "worker": CONSUMER_NAME,
+                        "source_id": source_id,
+                        "reason": "worker_shutdown",
+                    },
+                )
+                _commit_worker_checkpoint(conn, phase="monitoring_shutdown_checkpoint")
+                return "shutdown"
             except Exception as exc:
                 logger.exception("monitoring-only evaluation failed run_id=%s", run_id)
                 conn.rollback()
@@ -10257,7 +10595,7 @@ def process_monitoring_evaluation_job(fields: dict[str, str]) -> str:
                         "error_type": type(exc).__name__[:120],
                     },
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="monitoring_failure_persisted")
                 return "retry_scheduled" if retry_scheduled else "degraded"
             complete_progress = {
                 "state": "complete",
@@ -10281,7 +10619,7 @@ def process_monitoring_evaluation_job(fields: dict[str, str]) -> str:
                 run_id,
                 {"worker": CONSUMER_NAME, "source_id": source_id, **summary},
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="monitoring_complete")
             return "complete"
         finally:
             try:
@@ -10400,7 +10738,7 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                         "current_algorithm_version": COMPARISON_ALGORITHM_VERSION,
                     },
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_findings_obsolete")
                 return "degraded"
             authoritative = bool(
                 not source_id
@@ -10462,7 +10800,7 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                                 "findings_evaluation_state": "evaluating",
                             },
                         )
-                    conn.commit()
+                    _commit_worker_checkpoint(conn, phase="comparison_findings_recovery_batch")
                     batches += 1
                     if not has_more:
                         evaluation_complete = True
@@ -10490,7 +10828,7 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                                     "findings_next_retry_at": evaluation["next_retry_at"],
                                 },
                             )
-                        conn.commit()
+                        _commit_worker_checkpoint(conn, phase="comparison_findings_recovery_yield")
                         return "yielded"
                 if not evaluation_complete:
                     evaluation = {
@@ -10538,7 +10876,7 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                             "findings_cursor": cursor,
                         },
                     )
-                    conn.commit()
+                    _commit_worker_checkpoint(conn, phase="comparison_findings_shutdown_checkpoint")
                     return "shutdown"
             except Exception as exc:
                 logger.exception("comparison finding-only recovery failed comparison_id=%s", comparison_id)
@@ -10605,7 +10943,7 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                         "error_type": type(exc).__name__[:120],
                     },
                 )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="comparison_findings_failure_persisted")
                 return "retry_scheduled" if retry_scheduled else "degraded"
             evaluation = {
                 **evaluation,
@@ -10650,7 +10988,7 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                 comparison_id,
                 {"worker": CONSUMER_NAME, "findings_observed": observed, "authoritative_state": authoritative},
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="comparison_findings_complete")
             return "complete"
         finally:
             try:
@@ -10836,8 +11174,12 @@ def process_job(fields: dict[str, str]) -> str:
                 if len(error_batch) >= BATCH_SIZE:
                     flush_error_batch(conn, error_batch)
 
-            def checkpoint_shutdown_if_requested() -> None:
+            def checkpoint_shutdown_if_requested(*, preserve_current_progress: bool = False) -> None:
                 nonlocal last_line_offset, last_counts
+                # This callback also brackets long but bounded reconciliation and
+                # artifact operations. Advance the main watchdog on its normal
+                # throttled cadence even when no shutdown is pending.
+                emit_processing_heartbeat()
                 if not _shutdown_event.is_set():
                     return
                 if permission_record_batch:
@@ -10846,17 +11188,30 @@ def process_job(fields: dict[str, str]) -> str:
                     flush_item_batch(conn, item_batch)
                 flush_permission_entries()
                 flush_error_batch(conn, error_batch)
+                shutdown_progress = ingest_progress_extra(
+                    paused_at=now_iso(),
+                    paused_by=CONSUMER_NAME,
+                    pause_reason="worker_shutdown",
+                )
+                if preserve_current_progress:
+                    current_progress_row = conn.execute(
+                        "SELECT ingest_progress FROM scan_runs WHERE id = %s",
+                        (run_id,),
+                    ).fetchone()
+                    current_progress = (
+                        dict(current_progress_row[0])
+                        if current_progress_row and isinstance(current_progress_row[0], dict)
+                        else {}
+                    )
+                    if isinstance(current_progress.get("monitoring_findings"), dict):
+                        shutdown_progress["monitoring_findings"] = current_progress["monitoring_findings"]
                 update_run_status(
                     conn,
                     run_id,
                     "UPLOADED",
                     line_offset,
                     counts,
-                    extra_progress=ingest_progress_extra(
-                        paused_at=now_iso(),
-                        paused_by=CONSUMER_NAME,
-                        pause_reason="worker_shutdown",
-                    ),
+                    extra_progress=shutdown_progress,
                 )
                 write_audit(
                     conn,
@@ -11406,8 +11761,11 @@ def process_job(fields: dict[str, str]) -> str:
             flush_error_batch(conn, error_batch)
             if artifact_schema_version == 2 and "direct_permissions_v1" in artifact_features:
                 reconcile_permission_evidence_integrity(conn, run_id)
+                checkpoint_shutdown_if_requested()
                 reconcile_permission_summaries(conn, run_id)
+                checkpoint_shutdown_if_requested()
                 permission_integrity = reconcile_permission_collection_context(conn, run_id)
+                checkpoint_shutdown_if_requested()
                 if permission_integrity.get("status") != "verified_complete":
                     logger.warning(
                         "permission evidence coverage is incomplete run_id=%s diagnostics=%s",
@@ -11449,11 +11807,13 @@ def process_job(fields: dict[str, str]) -> str:
                 progress_callback=report_preflight_progress,
             )
             source_lock_key = monitoring_source_advisory_lock_key(conn, run_id, project_id)
+            _checkpoint_worker_activity(phase="ingest_source_lock_resolved", progress=False)
             if source_lock_key is not None:
                 # Session-scoped by design: findings checkpoints commit each
                 # batch, but another worker for the same source must not
                 # interleave a newer authoritative snapshot.
                 conn.execute("SELECT pg_advisory_lock(%s)", (source_lock_key,))
+                _checkpoint_worker_activity(phase="ingest_source_lock_acquired", progress=False)
             source_id = register_collection_source(conn, run_id, project_id)
             finding_summary = {"observed": 0, "resolved": 0}
             automatic_comparison_id = None
@@ -11462,12 +11822,18 @@ def process_job(fields: dict[str, str]) -> str:
                 source_id
                 and collection_source_run_is_latest_complete_candidate(conn, source_id, run_id)
             )
+            _checkpoint_worker_activity(phase="ingest_source_policy_checked", progress=False)
             if source_id and automation_enabled and source_run_is_latest:
                 # Legacy artifacts without normalized source context do not
                 # participate in monitoring. Avoid an unnecessary full-table
                 # identity rewrite for those imports; comparisons prepare
                 # identities independently when explicitly requested.
-                prepare_run_identity_keys(conn, run_id, commit_batches=True)
+                prepare_run_identity_keys(
+                    conn,
+                    run_id,
+                    commit_batches=True,
+                    shutdown_checkpoint=checkpoint_shutdown_if_requested,
+                )
                 existing_monitoring_progress = (
                     progress_raw.get("monitoring_findings")
                     if isinstance(progress_raw, dict) and isinstance(progress_raw.get("monitoring_findings"), dict)
@@ -11489,13 +11855,16 @@ def process_job(fields: dict[str, str]) -> str:
                 # artifact and normalized inventory have passed integrity
                 # reconciliation. A recovered ingest resumes this cursor
                 # rather than accumulating an unbounded findings transaction.
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="ingest_monitoring_started")
                 try:
                     finding_summary = evaluate_run_findings(
                         conn,
                         project_id=project_id,
                         source_id=source_id,
                         run_id=run_id,
+                        shutdown_checkpoint=lambda: checkpoint_shutdown_if_requested(
+                            preserve_current_progress=True
+                        ),
                     )
                     monitoring_progress = {
                         "state": "complete",
@@ -11503,6 +11872,12 @@ def process_job(fields: dict[str, str]) -> str:
                         "observed": finding_summary["observed"],
                         "resolved": finding_summary["resolved"],
                     }
+                except _GracefulWorkerShutdown:
+                    # The checkpoint callback has already persisted UPLOADED and
+                    # INGEST_PAUSED. Preserve that control-flow signal so the
+                    # generic degraded-monitoring path cannot overwrite it with
+                    # COMPLETE and contradictory completion audit records.
+                    raise
                 except Exception as monitoring_exc:
                     # Inventory integrity is already verified. Monitoring is a
                     # derived workflow and must not turn a valid collection
@@ -11515,6 +11890,7 @@ def process_job(fields: dict[str, str]) -> str:
                         "SELECT ingest_progress->'monitoring_findings' FROM scan_runs WHERE id = %s",
                         (run_id,),
                     ).fetchone()
+                    _checkpoint_worker_activity(phase="ingest_monitoring_failure_loaded", progress=False)
                     checkpoint_payload = (
                         dict(checkpoint[0]) if checkpoint and isinstance(checkpoint[0], dict) else {}
                     )
@@ -11571,20 +11947,25 @@ def process_job(fields: dict[str, str]) -> str:
                     counts,
                     extra_progress=ingest_progress_extra(monitoring_findings=monitoring_progress),
                 )
+                _checkpoint_worker_activity(phase="ingest_monitoring_status_updated", progress=False)
                 update_collection_source_monitoring_coverage(
                     conn,
                     source_id=source_id,
                     run_id=run_id,
                     findings=monitoring_progress,
                 )
+                _checkpoint_worker_activity(phase="ingest_monitoring_coverage_updated", progress=False)
                 if collection_source_run_is_latest_complete_candidate(conn, source_id, run_id):
+                    _checkpoint_worker_activity(phase="ingest_comparison_candidate_checked", progress=False)
                     automatic_comparison_id = create_automatic_comparison(
                         conn,
                         project_id=project_id,
                         source_id=source_id,
                         current_run_id=run_id,
                     )
+                    _checkpoint_worker_activity(phase="ingest_automatic_comparison_checked", progress=False)
                 else:
+                    _checkpoint_worker_activity(phase="ingest_comparison_candidate_checked", progress=False)
                     write_audit(
                         conn,
                         project_id,
@@ -11597,6 +11978,7 @@ def process_job(fields: dict[str, str]) -> str:
                             "reason": "source_superseded_before_comparison",
                         },
                     )
+                    _checkpoint_worker_activity(phase="ingest_comparison_skip_audited", progress=False)
             elif source_id:
                 skip_reason = "source_superseded" if not source_run_is_latest else "source_disabled"
                 monitoring_progress = {
@@ -11614,6 +11996,7 @@ def process_job(fields: dict[str, str]) -> str:
                     counts,
                     extra_progress=ingest_progress_extra(monitoring_findings=monitoring_progress),
                 )
+                _checkpoint_worker_activity(phase="ingest_monitoring_skip_status_updated", progress=False)
                 if skip_reason == "source_disabled":
                     update_collection_source_monitoring_coverage(
                         conn,
@@ -11621,6 +12004,7 @@ def process_job(fields: dict[str, str]) -> str:
                         run_id=run_id,
                         findings=monitoring_progress,
                     )
+                    _checkpoint_worker_activity(phase="ingest_monitoring_skip_coverage_updated", progress=False)
                 write_audit(
                     conn,
                     project_id,
@@ -11635,6 +12019,7 @@ def process_job(fields: dict[str, str]) -> str:
                         "source_run_is_latest": source_run_is_latest,
                     },
                 )
+                _checkpoint_worker_activity(phase="ingest_monitoring_skip_audited", progress=False)
             else:
                 update_run_status(conn, run_id, "COMPLETE", line_offset, counts)
             write_audit(
@@ -11654,7 +12039,7 @@ def process_job(fields: dict[str, str]) -> str:
                     "source_run_is_latest_complete": source_run_is_latest,
                 },
             )
-            conn.commit()
+            _commit_worker_checkpoint(conn, phase="ingest_complete")
             last_line_offset = line_offset
             last_counts = counts.copy()
             _write_worker_heartbeat("idle")
@@ -11683,6 +12068,7 @@ def process_job(fields: dict[str, str]) -> str:
                     "SELECT ingest_progress, summary FROM scan_runs WHERE id = %s",
                     (run_id,),
                 ).fetchone()
+                _checkpoint_worker_activity(phase="ingest_failure_progress_loaded", progress=False)
                 durable_progress = (
                     dict(durable_progress_row[0])
                     if durable_progress_row and isinstance(durable_progress_row[0], dict)
@@ -11739,7 +12125,7 @@ def process_job(fields: dict[str, str]) -> str:
                                 "retry_delay_seconds": retry_delay_seconds,
                             },
                         )
-                    conn.commit()
+                    _commit_worker_checkpoint(conn, phase="ingest_retry_scheduled")
                     _write_worker_heartbeat("idle")
                     return "retry_scheduled"
 
@@ -11788,7 +12174,7 @@ def process_job(fields: dict[str, str]) -> str:
                             "source_id": failed_source_id,
                         },
                     )
-                conn.commit()
+                _commit_worker_checkpoint(conn, phase="ingest_failure_persisted")
                 _write_worker_heartbeat("idle")
                 return "failed"
             except psycopg.Error:
@@ -11811,6 +12197,502 @@ def process_job(fields: dict[str, str]) -> str:
                     conn.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
                 except psycopg.Error:
                     logger.exception("failed to release ingest advisory locks run_id=%s", run_id)
+
+
+def _worker_job_identity(fields: dict[str, str]) -> tuple[str, str | None, str | None]:
+    requested_type = str(fields.get("job_type") or "").strip().lower()
+    run_id = _normalize_uuid_str(fields.get("run_id"))
+    comparison_id = _normalize_uuid_str(fields.get("comparison_id"))
+    if requested_type == "comparison_findings_evaluation":
+        return requested_type, comparison_id, run_id
+    if requested_type == "monitoring_evaluation":
+        return requested_type, run_id, run_id
+    if requested_type == "comparison" or comparison_id:
+        return "comparison", comparison_id, run_id
+    return "ingest", run_id, run_id
+
+
+def _process_job_with_activity(fields: dict[str, str]) -> str:
+    job_type, job_id, run_id = _worker_job_identity(fields)
+    _write_worker_heartbeat("processing", run_id=run_id, job_type=job_type, job_id=job_id)
+    try:
+        return process_job(fields)
+    finally:
+        _write_worker_heartbeat("shutting_down" if _shutdown_event.is_set() else "idle")
+
+
+def _recovery_failure_key(fields: dict[str, str]) -> str:
+    job_type, job_id, _run_id = _worker_job_identity(fields)
+    return f"{job_type}:{job_id or 'unknown'}"[:256]
+
+
+def _should_log_recovery_failure(fields: dict[str, str], *, now: float | None = None) -> bool:
+    observed_at = time.monotonic() if now is None else now
+    key = _recovery_failure_key(fields)
+    with _recovery_failure_log_lock:
+        last_logged_at = _recovery_failure_log_at.get(key)
+        if last_logged_at is not None and 0 <= observed_at - last_logged_at < RECOVERY_FAILURE_LOG_INTERVAL_SECONDS:
+            return False
+        _recovery_failure_log_at[key] = observed_at
+        _recovery_failure_log_at.move_to_end(key)
+        while len(_recovery_failure_log_at) > RECOVERY_FAILURE_LOG_KEY_LIMIT:
+            _recovery_failure_log_at.popitem(last=False)
+    return True
+
+
+def _persist_ingest_recovery_dispatch_failure(
+    conn: psycopg.Connection,
+    fields: dict[str, str],
+    exc: BaseException,
+) -> bool:
+    """Classify a recovered ingest failure that escaped before normal handling."""
+
+    run_id = _normalize_uuid_str(fields.get("run_id"))
+    if not run_id:
+        return False
+    row = conn.execute(
+        "SELECT project_id::text, status::text, ingest_progress, summary "
+        "FROM scan_runs WHERE id = %s FOR UPDATE",
+        (run_id,),
+    ).fetchone()
+    _checkpoint_worker_activity(phase="ingest_recovery_claim_loaded", progress=False)
+    if row is None or str(row[1]) != "INGESTING":
+        return False
+    project_id, _status, raw_progress, raw_summary = row
+    progress = dict(raw_progress) if isinstance(raw_progress, dict) else {}
+    if str(progress.get("recovery_claimed_by") or "") != CONSUMER_NAME:
+        return False
+
+    attempt_count = parse_attempt_count(progress) + 1
+    retryable = _is_retryable_ingest_error(exc)
+    retry_scheduled = retryable and attempt_count <= INGEST_MAX_RETRIES
+    retry_delay = (
+        _retry_backoff_seconds(attempt_count, jitter_key=f"ingest-recovery:{run_id}")
+        if retry_scheduled
+        else None
+    )
+    next_retry_at = datetime.now(tz=UTC) + timedelta(seconds=retry_delay) if retry_delay else None
+    for key in ("heartbeat_at", "recovery_claimed_at", "recovery_claimed_by"):
+        progress.pop(key, None)
+    progress.update(
+        {
+            "attempt_count": attempt_count,
+            "last_attempt_at": now_iso(),
+            "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+            "retry_delay_seconds": retry_delay,
+            "retryable": retryable,
+            "retry_scheduled": retry_scheduled,
+            "retry_exhausted": retryable and not retry_scheduled,
+            "failure_code": "INGEST_RECOVERY_DISPATCH_FAILED",
+            "recovery_error_type": type(exc).__name__[:120],
+        }
+    )
+    update_run_status(
+        conn,
+        run_id,
+        "UPLOADED" if retry_scheduled else "FAILED",
+        parse_offset(progress),
+        parse_summary(raw_summary),
+        last_error=_public_ingest_error(exc),
+        extra_progress=progress,
+    )
+    failed_source_id = None
+    if not retry_scheduled:
+        failed_source_id = register_collection_source(
+            conn,
+            run_id,
+            str(project_id),
+            succeeded=False,
+        )
+    write_audit(
+        conn,
+        str(project_id),
+        "INGEST_RETRY_SCHEDULED" if retry_scheduled else "INGEST_FAILED",
+        "scan_run",
+        run_id,
+        {
+            "worker": CONSUMER_NAME,
+            "error_code": "INGEST_RECOVERY_DISPATCH_FAILED",
+            "error_type": type(exc).__name__[:120],
+            "attempt_count": attempt_count,
+            "retryable": retryable,
+            "retry_exhausted": retryable and not retry_scheduled,
+            "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+            "source_id": failed_source_id,
+        },
+    )
+    _commit_worker_checkpoint(conn, phase="ingest_recovery_failure_persisted")
+    return True
+
+
+def _comparison_recovery_attempt_count(raw_attempt_count: Any, progress: dict[str, Any]) -> int:
+    """Return the logical attempt without double-counting one recovered execution."""
+
+    current_attempt = parse_attempt_count({"attempt_count": raw_attempt_count})
+    try:
+        claim_attempt = max(0, int(progress.get("recovery_claim_attempt_count")))
+    except (TypeError, ValueError):
+        claim_attempt = current_attempt
+    claimed_from_state = str(progress.get("recovery_claimed_from_state") or "").casefold()
+    durable_resume = str(progress.get("phase") or "") in {
+        "preparing_identities",
+        "materializing",
+        "materializing_resources",
+        "materializing_items",
+        "finalizing",
+        "evaluating_findings",
+        "yielded",
+    }
+    retry_resume = progress.get("resume_after_error") is True
+    if claimed_from_state == "queued" and (not durable_resume or retry_resume):
+        return max(current_attempt, claim_attempt + 1)
+    if claimed_from_state in {"queued", "running"}:
+        return max(current_attempt, claim_attempt)
+    # Rolling-upgrade compatibility: an attempt already persisted by the old
+    # worker is not charged again; a pre-start failure still becomes attempt 1.
+    return max(1, current_attempt)
+
+
+def _update_recovered_comparison_coverage(
+    conn: psycopg.Connection,
+    *,
+    comparison_id: str,
+    source_id: str | None,
+    current_run_id: str | None,
+    trigger: str | None,
+    baseline: dict[str, Any],
+) -> None:
+    if not source_id or not current_run_id or str(trigger or "") != "automatic":
+        return
+    pointer_row = conn.execute(
+        "SELECT coverage #>> '{automatic_baseline,comparison_id}' "
+        "FROM collection_sources WHERE id = %s AND last_run_id = %s FOR UPDATE",
+        (source_id, current_run_id),
+    ).fetchone()
+    if pointer_row is None or str(pointer_row[0] or "") != comparison_id:
+        return
+    update_collection_source_monitoring_coverage(
+        conn,
+        source_id=source_id,
+        run_id=current_run_id,
+        baseline=baseline,
+    )
+
+
+def _persist_monitoring_recovery_dispatch_failure(
+    conn: psycopg.Connection,
+    fields: dict[str, str],
+    exc: BaseException,
+) -> bool:
+    run_id = _normalize_uuid_str(fields.get("run_id"))
+    if not run_id:
+        return False
+    row = conn.execute(
+        "SELECT project_id::text, source_id::text, status::text, ingest_progress "
+        "FROM scan_runs WHERE id = %s FOR UPDATE",
+        (run_id,),
+    ).fetchone()
+    if row is None or str(row[2]) != "COMPLETE":
+        return False
+    project_id, source_id, _status, raw_progress = row
+    progress = dict(raw_progress) if isinstance(raw_progress, dict) else {}
+    findings = dict(progress.get("monitoring_findings")) if isinstance(progress.get("monitoring_findings"), dict) else {}
+    if (
+        str(findings.get("state") or "") != "evaluating"
+        or str(findings.get("recovery_claimed_by") or "") != CONSUMER_NAME
+    ):
+        return False
+    attempt_count = parse_attempt_count(findings) + 1
+    retry_scheduled = attempt_count < RECOVERY_DISPATCH_MAX_ATTEMPTS
+    retry_delay = (
+        _retry_backoff_seconds(attempt_count, jitter_key=f"monitoring-recovery:{run_id}")
+        if retry_scheduled
+        else None
+    )
+    next_retry_at = datetime.now(tz=UTC) + timedelta(seconds=retry_delay) if retry_delay else None
+    failed_progress = {
+        **findings,
+        "state": "retrying" if retry_scheduled else "degraded",
+        "phase": "queued" if retry_scheduled else "failed",
+        "attempt_count": attempt_count,
+        "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+        "error_code": "MONITORING_RECOVERY_DISPATCH_FAILED",
+        "error_type": type(exc).__name__[:120],
+    }
+    _persist_finding_evaluation_progress(conn, run_id, failed_progress)
+    if source_id:
+        update_collection_source_monitoring_coverage(
+            conn,
+            source_id=str(source_id),
+            run_id=run_id,
+            findings=failed_progress,
+        )
+    write_audit(
+        conn,
+        str(project_id),
+        "MONITORING_EVALUATION_RETRY_SCHEDULED" if retry_scheduled else "MONITORING_EVALUATION_FAILED",
+        "scan_run",
+        run_id,
+        {
+            "worker": CONSUMER_NAME,
+            "error_code": "MONITORING_RECOVERY_DISPATCH_FAILED",
+            "error_type": type(exc).__name__[:120],
+            "attempt_count": attempt_count,
+            "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+        },
+    )
+    conn.commit()
+    return True
+
+
+def _persist_comparison_recovery_dispatch_failure(
+    conn: psycopg.Connection,
+    fields: dict[str, str],
+    exc: BaseException,
+) -> bool:
+    comparison_id = _normalize_uuid_str(fields.get("comparison_id"))
+    if not comparison_id:
+        return False
+    row = conn.execute(
+        "SELECT project_id::text, state::text, attempt_count, progress, "
+        "source_id::text, current_run_id::text, baseline_run_id::text, trigger "
+        "FROM run_comparisons WHERE id = %s FOR UPDATE",
+        (comparison_id,),
+    ).fetchone()
+    if row is None or str(row[1]) != "running":
+        return False
+    (
+        project_id,
+        _state,
+        raw_attempt_count,
+        raw_progress,
+        source_id,
+        current_run_id,
+        baseline_run_id,
+        trigger,
+    ) = row
+    progress = dict(raw_progress) if isinstance(raw_progress, dict) else {}
+    if str(progress.get("recovery_claimed_by") or "") != CONSUMER_NAME:
+        return False
+    attempt_count = _comparison_recovery_attempt_count(raw_attempt_count, progress)
+    retryable = _is_retryable_ingest_error(exc)
+    retry_scheduled = retryable and attempt_count < RECOVERY_DISPATCH_MAX_ATTEMPTS
+    retry_delay = (
+        _retry_backoff_seconds(attempt_count, jitter_key=f"comparison-recovery:{comparison_id}")
+        if retry_scheduled
+        else None
+    )
+    next_retry_at = datetime.now(tz=UTC) + timedelta(seconds=retry_delay) if retry_delay else None
+    error_code = "COMPARISON_RECOVERY_RETRY_SCHEDULED" if retry_scheduled else "COMPARISON_RECOVERY_FAILED"
+    progress = {
+        **progress,
+        "last_error_phase": "recovery_dispatch",
+        "attempt_count": attempt_count,
+        "retryable": retryable,
+        "retry_scheduled": retry_scheduled,
+        "retry_exhausted": retryable and not retry_scheduled,
+        "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+        "resume_after_error": retry_scheduled,
+        "recovery_error_type": type(exc).__name__[:120],
+    }
+    conn.execute(
+        """
+        UPDATE run_comparisons
+        SET state = %s, attempt_count = %s, heartbeat_at = NOW(),
+            completed_at = CASE WHEN %s = 'failed' THEN NOW() ELSE NULL END,
+            next_retry_at = %s, error_code = %s,
+            error_message = 'Comparison recovery failed before normal processing could resume.',
+            progress = %s::jsonb
+        WHERE id = %s
+        """,
+        (
+            "queued" if retry_scheduled else "failed",
+            attempt_count,
+            "queued" if retry_scheduled else "failed",
+            next_retry_at,
+            error_code,
+            json.dumps(progress, ensure_ascii=True, separators=(",", ":")),
+            comparison_id,
+        ),
+    )
+    _update_recovered_comparison_coverage(
+        conn,
+        comparison_id=comparison_id,
+        source_id=str(source_id) if source_id else None,
+        current_run_id=str(current_run_id) if current_run_id else None,
+        trigger=str(trigger) if trigger else None,
+        baseline={
+            "state": "retrying" if retry_scheduled else "failed",
+            "comparison_id": comparison_id,
+            "baseline_run_id": str(baseline_run_id) if baseline_run_id else None,
+            "error_code": error_code,
+            "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+        },
+    )
+    write_audit(
+        conn,
+        str(project_id),
+        "COMPARISON_RETRY_SCHEDULED" if retry_scheduled else "COMPARISON_FAILED",
+        "run_comparison",
+        comparison_id,
+        {
+            "worker": CONSUMER_NAME,
+            "error_code": error_code,
+            "error_type": type(exc).__name__[:120],
+            "attempt_count": attempt_count,
+            "retryable": retryable,
+            "retry_exhausted": retryable and not retry_scheduled,
+            "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+        },
+    )
+    conn.commit()
+    return True
+
+
+def _persist_comparison_findings_recovery_dispatch_failure(
+    conn: psycopg.Connection,
+    fields: dict[str, str],
+    exc: BaseException,
+) -> bool:
+    comparison_id = _normalize_uuid_str(fields.get("comparison_id"))
+    if not comparison_id:
+        return False
+    row = conn.execute(
+        "SELECT project_id::text, state::text, progress, summary, source_id::text, "
+        "current_run_id::text, baseline_run_id::text, trigger "
+        "FROM run_comparisons WHERE id = %s FOR UPDATE",
+        (comparison_id,),
+    ).fetchone()
+    if row is None or str(row[1]) != "complete":
+        return False
+    (
+        project_id,
+        _state,
+        raw_progress,
+        raw_summary,
+        source_id,
+        current_run_id,
+        baseline_run_id,
+        trigger,
+    ) = row
+    progress = dict(raw_progress) if isinstance(raw_progress, dict) else {}
+    summary = dict(raw_summary) if isinstance(raw_summary, dict) else {}
+    evaluation = dict(summary.get("findings_evaluation")) if isinstance(summary.get("findings_evaluation"), dict) else {}
+    if (
+        str(evaluation.get("state") or "") != "evaluating"
+        or str(evaluation.get("recovery_claimed_by") or "") != CONSUMER_NAME
+    ):
+        return False
+    attempt_count = max(
+        parse_attempt_count(evaluation),
+        parse_attempt_count({"attempt_count": progress.get("findings_attempt_count")}),
+    ) + 1
+    retry_scheduled = attempt_count < RECOVERY_DISPATCH_MAX_ATTEMPTS
+    retry_delay = (
+        _retry_backoff_seconds(attempt_count, jitter_key=f"comparison-findings-recovery:{comparison_id}")
+        if retry_scheduled
+        else None
+    )
+    next_retry_at = datetime.now(tz=UTC) + timedelta(seconds=retry_delay) if retry_delay else None
+    evaluation = {
+        **evaluation,
+        "state": "retrying" if retry_scheduled else "degraded",
+        "attempt_count": attempt_count,
+        "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+        "error_code": "COMPARISON_FINDINGS_RECOVERY_FAILED",
+        "error_type": type(exc).__name__[:120],
+    }
+    summary["findings_evaluation"] = evaluation
+    progress = {
+        **progress,
+        "findings_attempt_count": attempt_count,
+        "findings_evaluation_state": evaluation["state"],
+    }
+    conn.execute(
+        "UPDATE run_comparisons SET heartbeat_at = NOW(), progress = %s::jsonb, summary = %s::jsonb WHERE id = %s",
+        (
+            json.dumps(progress, ensure_ascii=True, separators=(",", ":")),
+            json.dumps(summary, ensure_ascii=True, separators=(",", ":")),
+            comparison_id,
+        ),
+    )
+    _update_recovered_comparison_coverage(
+        conn,
+        comparison_id=comparison_id,
+        source_id=str(source_id) if source_id else None,
+        current_run_id=str(current_run_id) if current_run_id else None,
+        trigger=str(trigger) if trigger else None,
+        baseline={
+            "state": "established",
+            "comparison_id": comparison_id,
+            "baseline_run_id": str(baseline_run_id) if baseline_run_id else None,
+            "findings_evaluation_state": evaluation["state"],
+            "findings_next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+            "error_code": evaluation["error_code"],
+        },
+    )
+    write_audit(
+        conn,
+        str(project_id),
+        (
+            "COMPARISON_FINDINGS_EVALUATION_RETRY_SCHEDULED"
+            if retry_scheduled
+            else "COMPARISON_FINDINGS_EVALUATION_FAILED"
+        ),
+        "run_comparison",
+        comparison_id,
+        {
+            "worker": CONSUMER_NAME,
+            "error_code": "COMPARISON_FINDINGS_RECOVERY_FAILED",
+            "error_type": type(exc).__name__[:120],
+            "attempt_count": attempt_count,
+            "next_retry_at": next_retry_at.isoformat() if next_retry_at else None,
+        },
+    )
+    conn.commit()
+    return True
+
+
+def _persist_recovery_dispatch_failure(fields: dict[str, str], exc: BaseException) -> bool:
+    job_type, _job_id, _run_id = _worker_job_identity(fields)
+    with connect_database() as conn:
+        if job_type == "ingest":
+            return _persist_ingest_recovery_dispatch_failure(conn, fields, exc)
+        if job_type == "monitoring_evaluation":
+            return _persist_monitoring_recovery_dispatch_failure(conn, fields, exc)
+        if job_type == "comparison_findings_evaluation":
+            return _persist_comparison_findings_recovery_dispatch_failure(conn, fields, exc)
+        if job_type == "comparison":
+            return _persist_comparison_recovery_dispatch_failure(conn, fields, exc)
+    return False
+
+
+def _process_recovered_job_safely(fields: dict[str, str]) -> str:
+    try:
+        return _process_job_with_activity(fields)
+    except _GracefulWorkerShutdown:
+        return "shutdown"
+    except Exception as exc:
+        should_log = _should_log_recovery_failure(fields)
+        if should_log:
+            logger.exception(
+                "recovered durable job raised outside its failure boundary job=%s error_type=%s",
+                _recovery_failure_key(fields),
+                type(exc).__name__,
+            )
+        try:
+            persisted = _persist_recovery_dispatch_failure(fields, exc)
+        except Exception as persist_exc:
+            persisted = False
+            if should_log:
+                logger.exception(
+                    "failed to persist recovered durable job failure job=%s error_type=%s",
+                    _recovery_failure_key(fields),
+                    type(persist_exc).__name__,
+                )
+        _write_worker_heartbeat("recovery_error")
+        _shutdown_event.wait(1)
+        return "recovery_error_persisted" if persisted else "recovery_error"
 
 
 def ensure_group() -> None:
@@ -11866,6 +12748,7 @@ def _run_worker_loop() -> None:
     group_ready = False
 
     while not _shutdown_event.is_set():
+        _checkpoint_worker_activity(phase="worker_loop")
         messages = []
         if not group_ready:
             group_ready, last_group_error_log = try_ensure_group(last_group_error_log)
@@ -11893,7 +12776,7 @@ def _run_worker_loop() -> None:
                     if _shutdown_event.is_set():
                         break
                     try:
-                        result = process_job(fields)
+                        result = _process_job_with_activity(fields)
                         if should_ack_stream_result(result):
                             redis_client.xack(STREAM_NAME, GROUP_NAME, message_id)
                     except Exception:
@@ -11912,7 +12795,7 @@ def _run_worker_loop() -> None:
                 if _shutdown_event.is_set():
                     break
                 try:
-                    result = process_job(fields)
+                    result = _process_job_with_activity(fields)
                     if should_ack_stream_result(result):
                         redis_client.xack(STREAM_NAME, GROUP_NAME, message_id)
                 except Exception:
@@ -11952,11 +12835,7 @@ def _run_worker_loop() -> None:
                     break
                 recovered = recovered_runs[0]
                 recovered_count += 1
-                try:
-                    process_job(recovered)
-                except Exception:
-                    logger.exception("failed processing recovered uploaded run run_id=%s", _safe_run_id(recovered))
-                    _shutdown_event.wait(1)
+                _process_recovered_job_safely(recovered)
                 if _shutdown_event.is_set():
                     break
             if recovered_count:
@@ -11971,7 +12850,7 @@ def _run_worker_loop() -> None:
                         last_database_recovery_error_log = now
                 else:
                     if recoverable_monitoring:
-                        process_job(recoverable_monitoring[0])
+                        _process_recovered_job_safely(recoverable_monitoring[0])
             if not _shutdown_event.is_set():
                 try:
                     recoverable_comparison_findings = discover_recoverable_comparison_finding_evaluations(limit=1)
@@ -11982,7 +12861,7 @@ def _run_worker_loop() -> None:
                         last_database_recovery_error_log = now
                 else:
                     if recoverable_comparison_findings:
-                        process_job(recoverable_comparison_findings[0])
+                        _process_recovered_job_safely(recoverable_comparison_findings[0])
             if not _shutdown_event.is_set():
                 try:
                     recoverable_comparisons = discover_recoverable_comparisons(limit=1)
@@ -11993,7 +12872,7 @@ def _run_worker_loop() -> None:
                         last_database_recovery_error_log = now
                 else:
                     if recoverable_comparisons:
-                        process_job(recoverable_comparisons[0])
+                        _process_recovered_job_safely(recoverable_comparisons[0])
             last_recovery_scan = time.time()
 
         now = time.time()
@@ -12008,11 +12887,11 @@ def main() -> int:
     _shutdown_event.clear()
     previous_handlers = _install_shutdown_signal_handlers()
     logger.info("worker started consumer=%s", CONSUMER_NAME)
-    _write_worker_heartbeat("idle")
+    heartbeat_stop, heartbeat_thread = _start_worker_heartbeat()
     try:
         _run_worker_loop()
     finally:
-        _write_worker_heartbeat("stopped")
+        _stop_worker_heartbeat(heartbeat_stop, heartbeat_thread)
         _restore_shutdown_signal_handlers(previous_handlers)
     logger.info("worker stopped consumer=%s", CONSUMER_NAME)
     return 0

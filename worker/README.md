@@ -52,6 +52,8 @@ That is not just a convenience setting. The API writes uploads to local filesyst
 - Disabled sources still record successful/failed observations but skip automatic comparison and policy evaluation; incomplete scans never auto-resolve state findings.
 - Accepted-risk findings are reopened by a bounded expiry sweep and every automatic lifecycle transition is audited.
 - `SIGTERM` and `SIGINT` stop new claims and cooperatively checkpoint active work. A paused run returns to `UPLOADED`, records `INGEST_PAUSED`, and can be resumed by another worker.
+- Heartbeat schema v2 separates daemon-process liveness from main-loop checkpoints. A live heartbeat writer cannot hide a main worker that has stopped reaching bounded control-flow or durable batch checkpoints.
+- Heartbeat files must remain private to one worker instance. Schema-v2 health checks bind the file to `WORKER_INSTANCE_ID` (the container hostname by default), so a shared heartbeat path fails visibly instead of allowing one replica to mask another.
 
 ## Important caveats
 
@@ -73,6 +75,7 @@ One worker process handles jobs serially. Comparison time slicing improves fairn
 
 - retryable ingest failures back off and return runs to `UPLOADED` until the retry budget is exhausted
 - the default Docker stack uses a heartbeat-file healthcheck rather than a dedicated worker HTTP endpoint
+- Docker Compose reports a stalled worker as unhealthy but does not restart containers solely because health status changed; automatic restart-on-stall requires an orchestrator liveness policy or an external watchdog
 - the default stack exposes only API HTTP metrics, not worker-specific queue or backlog metrics
 
 ## Local configuration
@@ -84,6 +87,8 @@ At minimum, the worker needs:
 - `ARTIFACT_STORAGE_PATH`
 - `WORKER_HEARTBEAT_PATH`
 - `WORKER_HEALTH_TIMEOUT_SECONDS`
+- `WORKER_INSTANCE_ID` (defaults to the local hostname and must be unique when a heartbeat directory is shared accidentally)
+- `WORKER_MAIN_LOOP_STALL_TIMEOUT_SECONDS` (default at least `300`; clamped above two configured database statement timeouts plus lock timeout and two heartbeat intervals)
 - `REDIS_CONNECT_TIMEOUT_SECONDS` (default `3`)
 - `REDIS_SOCKET_TIMEOUT_SECONDS` (default `5`; keep this above the worker's 3-second blocking stream read)
 - `WORKER_DATABASE_CONNECT_TIMEOUT_SECONDS` (default `5`)

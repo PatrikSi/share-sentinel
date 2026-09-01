@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -188,13 +190,19 @@ def test_update_run_status_persists_heartbeat_timestamp() -> None:
     assert "heartbeat_at" in ingest_progress
 
 
-def test_clear_persisted_ingest_inventory_removes_all_resumable_rows() -> None:
+def test_clear_persisted_ingest_inventory_removes_all_resumable_rows(monkeypatch) -> None:
     statements: list[tuple[str, tuple[str, ...]]] = []
+    checkpoint_statement_counts: list[int] = []
 
     class _Conn:
         def execute(self, query, params):
             statements.append((" ".join(query.split()), params))
 
+    monkeypatch.setattr(
+        main,
+        "_checkpoint_worker_activity",
+        lambda **_kwargs: checkpoint_statement_counts.append(len(statements)),
+    )
     main.clear_persisted_ingest_inventory(_Conn(), "run-1")
 
     assert [statement for statement, _params in statements] == [
@@ -208,6 +216,7 @@ def test_clear_persisted_ingest_inventory_removes_all_resumable_rows() -> None:
         "UPDATE scan_runs SET collection_context = '{}'::jsonb WHERE id = %s",
     ]
     assert all(params == ("run-1",) for _statement, params in statements)
+    assert checkpoint_statement_counts == [2, 4, 6, 8]
 
 
 def test_read_json_compat_bytes_rejects_gzip_payloads_over_limit() -> None:
@@ -353,17 +362,158 @@ def test_runtime_error_is_terminal_but_dependency_errors_are_retryable() -> None
     assert main._is_retryable_ingest_error(OSError("artifact unavailable")) is True
 
 
+def _wait_for_heartbeat_payload(
+    heartbeat_path: Path,
+    predicate,
+    *,
+    timeout_seconds: float = 1.5,
+) -> dict[str, object]:
+    deadline = time.monotonic() + timeout_seconds
+    payload: dict[str, object] = {}
+    while time.monotonic() < deadline:
+        try:
+            payload = json.loads(heartbeat_path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            time.sleep(0.01)
+            continue
+        if predicate(payload):
+            return payload
+        time.sleep(0.01)
+    raise AssertionError(f"heartbeat predicate was not satisfied; last_payload={payload}")
+
+
 def test_write_worker_heartbeat_persists_status_payload(tmp_path: Path, monkeypatch) -> None:
     heartbeat_path = tmp_path / "worker-heartbeat.json"
     monkeypatch.setattr(main, "WORKER_HEARTBEAT_PATH", str(heartbeat_path))
 
-    main._write_worker_heartbeat("processing", run_id="run-1", line_offset=42)
+    stop_event, thread = main._start_worker_heartbeat()
+    try:
+        main._write_worker_heartbeat("processing", run_id="run-1", line_offset=42)
+        payload = _wait_for_heartbeat_payload(
+            heartbeat_path,
+            lambda candidate: candidate.get("status") == "processing",
+        )
+    finally:
+        main._stop_worker_heartbeat(stop_event, thread)
 
-    payload = json.loads(heartbeat_path.read_text(encoding="utf-8"))
     assert payload["status"] == "processing"
     assert payload["run_id"] == "run-1"
     assert payload["line_offset"] == 42
     assert "ts" in payload
+    assert payload["process_status"] == "alive"
+    assert payload["process_heartbeat_at"] == payload["ts"]
+    assert payload["job_type"] == "ingest"
+    assert payload["job_progress_at"] == payload["main_checkpoint_at"]
+    assert payload["heartbeat_schema_version"] == 2
+    assert payload["main_checkpoint_at"] == payload["activity_updated_at"]
+    assert payload["instance_id"] == main.WORKER_INSTANCE_ID
+
+
+def test_independent_heartbeat_refreshes_liveness_without_claiming_job_progress(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    heartbeat_path = tmp_path / "worker-heartbeat.json"
+    monkeypatch.setattr(main, "WORKER_HEARTBEAT_PATH", str(heartbeat_path))
+    monkeypatch.setattr(main, "WORKER_HEARTBEAT_INTERVAL_SECONDS", 0.02)
+
+    stop_event, thread = main._start_worker_heartbeat()
+    try:
+        main._write_worker_heartbeat(
+            "processing",
+            run_id="run-1",
+            line_offset=42,
+            job_type="ingest",
+            job_id="run-1",
+        )
+        initial = _wait_for_heartbeat_payload(
+            heartbeat_path,
+            lambda candidate: candidate.get("status") == "processing",
+        )
+        deadline = time.monotonic() + 1.0
+        refreshed = initial
+        while refreshed["process_heartbeat_at"] == initial["process_heartbeat_at"] and time.monotonic() < deadline:
+            time.sleep(0.01)
+            refreshed = json.loads(heartbeat_path.read_text(encoding="utf-8"))
+
+        assert refreshed["process_heartbeat_at"] != initial["process_heartbeat_at"]
+        assert refreshed["job_progress_at"] == initial["job_progress_at"]
+        assert refreshed["line_offset"] == 42
+        assert refreshed["activity"] == "processing"
+        assert refreshed["process_status"] == "alive"
+    finally:
+        main._stop_worker_heartbeat(stop_event, thread)
+
+
+def test_heartbeat_writer_cannot_block_shutdown_and_flushes_stopped_state(tmp_path: Path, monkeypatch) -> None:
+    entered_write = threading.Event()
+    release_write = threading.Event()
+    persisted_payloads: list[dict[str, object]] = []
+
+    def _blocked_persist(payload):
+        persisted_payloads.append(dict(payload))
+        entered_write.set()
+        if len(persisted_payloads) == 1:
+            release_write.wait(5)
+
+    monkeypatch.setattr(main, "WORKER_HEARTBEAT_PATH", str(tmp_path / "heartbeat.json"))
+    monkeypatch.setattr(main, "WORKER_HEARTBEAT_INTERVAL_SECONDS", 0.01)
+    monkeypatch.setattr(main, "_persist_worker_heartbeat", _blocked_persist)
+    stop_event, thread = main._start_worker_heartbeat()
+    assert entered_write.wait(1)
+
+    started_at = time.monotonic()
+    main._stop_worker_heartbeat(stop_event, thread)
+    elapsed = time.monotonic() - started_at
+    try:
+        assert elapsed < 1.5
+        assert thread.is_alive()
+    finally:
+        release_write.set()
+        thread.join(timeout=1)
+
+    assert not thread.is_alive()
+    assert len(persisted_payloads) == 2
+    assert persisted_payloads[-1]["process_status"] == "stopped"
+    assert persisted_payloads[-1]["status"] == "stopped"
+
+
+def test_identity_preparation_observes_shutdown_between_committed_batches(monkeypatch) -> None:
+    batches = 0
+
+    class Conn:
+        def execute(self, query, params=None):
+            assert "UPDATE scan_runs" in query
+            assert params == (main.CONSUMER_NAME, "run-1")
+
+        def commit(self):
+            return None
+
+    def _batch(*_args, **_kwargs):
+        nonlocal batches
+        batches += 1
+        return {
+            "resource_after_id": batches,
+            "item_after_id": 0,
+            "resource_complete": False,
+            "item_complete": False,
+            "processed": 1,
+        }
+
+    def _shutdown_checkpoint():
+        raise main._GracefulWorkerShutdown
+
+    monkeypatch.setattr(main, "prepare_run_identity_keys_batch", _batch)
+
+    with pytest.raises(main._GracefulWorkerShutdown):
+        main.prepare_run_identity_keys(
+            Conn(),
+            "run-1",
+            commit_batches=True,
+            shutdown_checkpoint=_shutdown_checkpoint,
+        )
+
+    assert batches == 1
 
 
 def test_ingest_error_fingerprint_is_stable_for_same_payload() -> None:
@@ -2133,6 +2283,632 @@ def test_main_survives_transient_database_recovery_failure(monkeypatch) -> None:
 
     assert recovery_attempts == 2
     assert "database_recovery_retry" in heartbeat_statuses
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {
+            "job_type": "ingest",
+            "run_id": "00000000-0000-0000-0000-000000000001",
+        },
+        {
+            "job_type": "monitoring_evaluation",
+            "run_id": "11111111-1111-1111-1111-111111111111",
+        },
+        {
+            "job_type": "comparison_findings_evaluation",
+            "comparison_id": "22222222-2222-2222-2222-222222222222",
+        },
+        {
+            "job_type": "comparison",
+            "comparison_id": "33333333-3333-3333-3333-333333333333",
+        },
+    ],
+)
+def test_recovered_job_exception_is_persisted_and_contained(fields, monkeypatch) -> None:
+    persisted: list[tuple[dict[str, str], str]] = []
+    heartbeats: list[str] = []
+
+    def _raise_poison(_fields):
+        raise ValueError("poisoned durable state")
+
+    def _persist(failed_fields, exc):
+        persisted.append((failed_fields, type(exc).__name__))
+        return True
+
+    monkeypatch.setattr(main, "_process_job_with_activity", _raise_poison)
+    monkeypatch.setattr(main, "_persist_recovery_dispatch_failure", _persist)
+    monkeypatch.setattr(main, "_should_log_recovery_failure", lambda _fields: False)
+    monkeypatch.setattr(main, "_write_worker_heartbeat", lambda status, **_kwargs: heartbeats.append(status))
+    monkeypatch.setattr(main._shutdown_event, "wait", lambda _timeout=None: False)
+
+    assert main._process_recovered_job_safely(fields) == "recovery_error_persisted"
+    assert persisted == [(fields, "ValueError")]
+    assert heartbeats == ["recovery_error"]
+
+
+def test_recovered_job_graceful_shutdown_is_not_persisted_as_failure(monkeypatch) -> None:
+    monkeypatch.setattr(
+        main,
+        "_process_job_with_activity",
+        lambda _fields: (_ for _ in ()).throw(main._GracefulWorkerShutdown()),
+    )
+    monkeypatch.setattr(
+        main,
+        "_persist_recovery_dispatch_failure",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("graceful shutdown must not consume a failure attempt")
+        ),
+    )
+
+    assert main._process_recovered_job_safely(
+        {"job_type": "ingest", "run_id": "11111111-1111-1111-1111-111111111111"}
+    ) == "shutdown"
+
+
+def test_recovery_failure_logging_is_rate_limited_per_bounded_job_key(monkeypatch) -> None:
+    fields = {
+        "job_type": "comparison",
+        "comparison_id": "22222222-2222-2222-2222-222222222222",
+    }
+    monkeypatch.setattr(main, "RECOVERY_FAILURE_LOG_INTERVAL_SECONDS", 60.0)
+    with main._recovery_failure_log_lock:
+        main._recovery_failure_log_at.clear()
+
+    assert main._should_log_recovery_failure(fields, now=100.0) is True
+    assert main._should_log_recovery_failure(fields, now=159.9) is False
+    assert main._should_log_recovery_failure(fields, now=160.0) is True
+
+
+def test_monitoring_recovery_dispatch_failure_schedules_bounded_durable_retry(monkeypatch) -> None:
+    run_id = "11111111-1111-1111-1111-111111111111"
+    persisted_progress = []
+    audits = []
+
+    class Result:
+        def fetchone(self):
+            return (
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "COMPLETE",
+                {
+                    "monitoring_findings": {
+                        "state": "evaluating",
+                        "attempt_count": 0,
+                        "recovery_claimed_by": main.CONSUMER_NAME,
+                    }
+                },
+            )
+
+    class Conn:
+        def __init__(self):
+            self.commits = 0
+
+        def execute(self, query, params=None):
+            assert "FROM scan_runs" in query
+            assert params == (run_id,)
+            return Result()
+
+        def commit(self):
+            self.commits += 1
+
+    conn = Conn()
+    monkeypatch.setattr(
+        main,
+        "_persist_finding_evaluation_progress",
+        lambda _conn, _run_id, progress: persisted_progress.append(progress),
+    )
+    monkeypatch.setattr(main, "update_collection_source_monitoring_coverage", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        main,
+        "write_audit",
+        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append(
+            (action, metadata)
+        ),
+    )
+
+    assert main._persist_monitoring_recovery_dispatch_failure(
+        conn,
+        {"job_type": "monitoring_evaluation", "run_id": run_id},
+        ValueError("poison"),
+    )
+    assert persisted_progress[0]["state"] == "retrying"
+    assert persisted_progress[0]["attempt_count"] == 1
+    assert persisted_progress[0]["error_code"] == "MONITORING_RECOVERY_DISPATCH_FAILED"
+    assert audits[0][0] == "MONITORING_EVALUATION_RETRY_SCHEDULED"
+    assert conn.commits == 1
+
+
+@pytest.mark.parametrize(
+    (
+        "exc",
+        "max_retries",
+        "expected_status",
+        "expected_retryable",
+        "expected_audit_action",
+        "expected_source_registered",
+    ),
+    [
+        (ValueError("poisoned durable state"), 4, "FAILED", False, "INGEST_FAILED", True),
+        (OSError("temporary artifact outage"), 4, "UPLOADED", True, "INGEST_RETRY_SCHEDULED", False),
+        (OSError("persistent artifact outage"), 0, "FAILED", True, "INGEST_FAILED", True),
+    ],
+)
+def test_ingest_recovery_dispatch_failure_is_classified_and_persisted(
+    exc,
+    max_retries,
+    expected_status,
+    expected_retryable,
+    expected_audit_action,
+    expected_source_registered,
+    monkeypatch,
+) -> None:
+    run_id = "11111111-1111-1111-1111-111111111111"
+    updates = []
+    audits = []
+    source_registrations = []
+    checkpoint_phases: list[str] = []
+
+    class Result:
+        def fetchone(self):
+            return (
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "INGESTING",
+                {
+                    "line_offset": 12,
+                    "heartbeat_at": "2000-01-01T00:00:00+00:00",
+                    "attempt_count": 0,
+                    "monitoring_findings": {"state": "evaluating", "after_resource_id": 9},
+                    "recovery_claimed_by": main.CONSUMER_NAME,
+                    "recovery_claimed_at": "2000-01-01T00:00:00+00:00",
+                },
+                {"endpoints": 1, "resources": 2, "items": 3, "errors": 4},
+            )
+
+    class Conn:
+        def __init__(self):
+            self.commits = 0
+
+        def execute(self, query, params=None):
+            assert "FROM scan_runs" in query
+            assert params == (run_id,)
+            return Result()
+
+        def commit(self):
+            self.commits += 1
+
+    def _update(_conn, _run_id, status, line_offset, summary, **kwargs):
+        updates.append((status, line_offset, summary, kwargs))
+
+    monkeypatch.setattr(main, "update_run_status", _update)
+    monkeypatch.setattr(
+        main,
+        "_checkpoint_worker_activity",
+        lambda *, phase, progress=False: checkpoint_phases.append(phase),
+    )
+    monkeypatch.setattr(main, "INGEST_MAX_RETRIES", max_retries)
+    monkeypatch.setattr(
+        main,
+        "register_collection_source",
+        lambda _conn, registered_run_id, registered_project_id, *, succeeded: (
+            source_registrations.append((registered_run_id, registered_project_id, succeeded))
+            or "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        ),
+    )
+    monkeypatch.setattr(
+        main,
+        "write_audit",
+        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append(
+            (action, metadata)
+        ),
+    )
+    conn = Conn()
+
+    assert main._persist_ingest_recovery_dispatch_failure(
+        conn,
+        {"job_type": "ingest", "run_id": run_id},
+        exc,
+    )
+
+    status, line_offset, summary, kwargs = updates[0]
+    progress = kwargs["extra_progress"]
+    assert status == expected_status
+    assert line_offset == 12
+    assert summary == {"endpoints": 1, "resources": 2, "items": 3, "errors": 4}
+    assert progress["attempt_count"] == 1
+    assert progress["retryable"] is expected_retryable
+    assert progress["monitoring_findings"] == {"state": "evaluating", "after_resource_id": 9}
+    assert "heartbeat_at" not in progress
+    assert "recovery_claimed_by" not in progress
+    assert audits[0][0] == expected_audit_action
+    assert bool(source_registrations) is expected_source_registered
+    assert audits[0][1]["source_id"] == (
+        "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" if expected_source_registered else None
+    )
+    assert checkpoint_phases[0] == "ingest_recovery_claim_loaded"
+    assert checkpoint_phases[-1] == "ingest_recovery_failure_persisted"
+    assert conn.commits == 1
+
+
+def test_ingest_recovery_dispatch_failure_rejects_stale_owner(monkeypatch) -> None:
+    run_id = "11111111-1111-1111-1111-111111111111"
+
+    class Result:
+        def fetchone(self):
+            return (
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "INGESTING",
+                {"recovery_claimed_by": "another-worker"},
+                {},
+            )
+
+    class Conn:
+        def execute(self, _query, _params=None):
+            return Result()
+
+    monkeypatch.setattr(
+        main,
+        "update_run_status",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("stale owner must not update")),
+    )
+
+    assert not main._persist_ingest_recovery_dispatch_failure(
+        Conn(),
+        {"job_type": "ingest", "run_id": run_id},
+        ValueError("poison"),
+    )
+
+
+def test_comparison_recovery_dispatch_failure_preserves_retryable_job(monkeypatch) -> None:
+    comparison_id = "22222222-2222-2222-2222-222222222222"
+    updates = []
+    audits = []
+    coverage_updates = []
+
+    class Result:
+        def __init__(self, row=None):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Conn:
+        def __init__(self):
+            self.commits = 0
+
+        def execute(self, query, params=None):
+            if "SELECT project_id::text" in query:
+                return Result(
+                    (
+                        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                        "running",
+                        0,
+                        {"recovery_claimed_by": main.CONSUMER_NAME},
+                        "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                        "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                        "dddddddd-dddd-dddd-dddd-dddddddddddd",
+                        "automatic",
+                    )
+                )
+            updates.append((query, params))
+            return Result()
+
+        def commit(self):
+            self.commits += 1
+
+    conn = Conn()
+    monkeypatch.setattr(
+        main,
+        "write_audit",
+        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append(
+            (action, metadata)
+        ),
+    )
+    monkeypatch.setattr(
+        main,
+        "_update_recovered_comparison_coverage",
+        lambda _conn, **kwargs: coverage_updates.append(kwargs),
+    )
+
+    assert main._persist_comparison_recovery_dispatch_failure(
+        conn,
+        {"job_type": "comparison", "comparison_id": comparison_id},
+        OSError("temporary dependency failure"),
+    )
+    update_params = updates[0][1]
+    assert update_params[0] == "queued"
+    assert update_params[1] == 1
+    assert update_params[4] == "COMPARISON_RECOVERY_RETRY_SCHEDULED"
+    persisted_progress = json.loads(update_params[5])
+    assert persisted_progress["retryable"] is True
+    assert persisted_progress["retry_scheduled"] is True
+    assert persisted_progress["retry_exhausted"] is False
+    assert coverage_updates[0]["baseline"]["state"] == "retrying"
+    assert coverage_updates[0]["baseline"]["comparison_id"] == comparison_id
+    assert audits[0][0] == "COMPARISON_RETRY_SCHEDULED"
+    assert conn.commits == 1
+
+
+def test_comparison_recovery_exhaustion_preserves_retryable_truth(monkeypatch) -> None:
+    comparison_id = "22222222-2222-2222-2222-222222222222"
+    updates = []
+
+    class Result:
+        def __init__(self, row=None):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Conn:
+        def __init__(self):
+            self.commits = 0
+
+        def execute(self, query, params=None):
+            if "SELECT project_id::text" in query:
+                return Result(
+                    (
+                        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                        "running",
+                        3,
+                        {
+                            "phase": "materializing_resources",
+                            "recovery_claimed_by": main.CONSUMER_NAME,
+                            "recovery_claimed_from_state": "running",
+                            "recovery_claim_attempt_count": 3,
+                        },
+                        None,
+                        None,
+                        None,
+                        "manual",
+                    )
+                )
+            updates.append((query, params))
+            return Result()
+
+        def commit(self):
+            self.commits += 1
+
+    conn = Conn()
+    monkeypatch.setattr(main, "write_audit", lambda *_args, **_kwargs: None)
+
+    assert main._persist_comparison_recovery_dispatch_failure(
+        conn,
+        {"job_type": "comparison", "comparison_id": comparison_id},
+        OSError("temporary dependency failure"),
+    )
+    update_params = updates[0][1]
+    progress = json.loads(update_params[5])
+    assert update_params[0] == "failed"
+    assert update_params[1] == 3
+    assert progress["retryable"] is True
+    assert progress["retry_scheduled"] is False
+    assert progress["retry_exhausted"] is True
+
+
+def test_comparison_findings_recovery_dispatch_failure_degrades_after_budget(monkeypatch) -> None:
+    comparison_id = "33333333-3333-3333-3333-333333333333"
+    updates = []
+    coverage_updates = []
+
+    class Result:
+        def __init__(self, row=None):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Conn:
+        def __init__(self):
+            self.commits = 0
+
+        def execute(self, query, params=None):
+            if "SELECT project_id::text" in query:
+                return Result(
+                    (
+                        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                        "complete",
+                        {"findings_attempt_count": 2},
+                        {
+                            "findings_evaluation": {
+                                "state": "evaluating",
+                                "attempt_count": 2,
+                                "recovery_claimed_by": main.CONSUMER_NAME,
+                            }
+                        },
+                        "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                        "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                        "dddddddd-dddd-dddd-dddd-dddddddddddd",
+                        "automatic",
+                    )
+                )
+            updates.append((query, params))
+            return Result()
+
+        def commit(self):
+            self.commits += 1
+
+    conn = Conn()
+    monkeypatch.setattr(main, "write_audit", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        main,
+        "_update_recovered_comparison_coverage",
+        lambda _conn, **kwargs: coverage_updates.append(kwargs),
+    )
+
+    assert main._persist_comparison_findings_recovery_dispatch_failure(
+        conn,
+        {"job_type": "comparison_findings_evaluation", "comparison_id": comparison_id},
+        ValueError("poison"),
+    )
+    progress = json.loads(updates[0][1][0])
+    summary = json.loads(updates[0][1][1])
+    assert progress["findings_evaluation_state"] == "degraded"
+    assert summary["findings_evaluation"]["state"] == "degraded"
+    assert summary["findings_evaluation"]["attempt_count"] == 3
+    assert coverage_updates[0]["baseline"]["state"] == "established"
+    assert coverage_updates[0]["baseline"]["findings_evaluation_state"] == "degraded"
+    assert conn.commits == 1
+
+
+@pytest.mark.parametrize(
+    ("raw_attempt_count", "progress", "expected"),
+    [
+        (0, {"recovery_claimed_from_state": "queued", "recovery_claim_attempt_count": 0}, 1),
+        (
+            1,
+            {
+                "phase": "materializing_items",
+                "recovery_claimed_from_state": "queued",
+                "recovery_claim_attempt_count": 1,
+            },
+            1,
+        ),
+        (
+            1,
+            {
+                "phase": "materializing_items",
+                "resume_after_error": True,
+                "recovery_claimed_from_state": "queued",
+                "recovery_claim_attempt_count": 1,
+            },
+            2,
+        ),
+        (
+            2,
+            {
+                "phase": "materializing_resources",
+                "recovery_claimed_from_state": "running",
+                "recovery_claim_attempt_count": 2,
+            },
+            2,
+        ),
+    ],
+)
+def test_comparison_recovery_attempt_count_matches_logical_resume_semantics(
+    raw_attempt_count,
+    progress,
+    expected,
+) -> None:
+    assert main._comparison_recovery_attempt_count(raw_attempt_count, progress) == expected
+
+
+def test_recovered_comparison_coverage_requires_current_automatic_pointer(monkeypatch) -> None:
+    comparison_id = "11111111-1111-1111-1111-111111111111"
+    source_id = "22222222-2222-2222-2222-222222222222"
+    current_run_id = "33333333-3333-3333-3333-333333333333"
+    published = []
+
+    class Result:
+        def __init__(self, row):
+            self.row = row
+
+        def fetchone(self):
+            return self.row
+
+    class Conn:
+        def __init__(self, pointer):
+            self.pointer = pointer
+
+        def execute(self, query, params=None):
+            assert "automatic_baseline,comparison_id" in query
+            assert params == (source_id, current_run_id)
+            return Result((self.pointer,))
+
+    monkeypatch.setattr(
+        main,
+        "update_collection_source_monitoring_coverage",
+        lambda _conn, **kwargs: published.append(kwargs),
+    )
+    baseline = {"state": "failed", "comparison_id": comparison_id}
+
+    main._update_recovered_comparison_coverage(
+        Conn(comparison_id),
+        comparison_id=comparison_id,
+        source_id=source_id,
+        current_run_id=current_run_id,
+        trigger="automatic",
+        baseline=baseline,
+    )
+    main._update_recovered_comparison_coverage(
+        Conn("44444444-4444-4444-4444-444444444444"),
+        comparison_id=comparison_id,
+        source_id=source_id,
+        current_run_id=current_run_id,
+        trigger="automatic",
+        baseline=baseline,
+    )
+    main._update_recovered_comparison_coverage(
+        Conn(comparison_id),
+        comparison_id=comparison_id,
+        source_id=source_id,
+        current_run_id=current_run_id,
+        trigger="manual",
+        baseline=baseline,
+    )
+
+    assert published == [
+        {
+            "source_id": source_id,
+            "run_id": current_run_id,
+            "baseline": baseline,
+        }
+    ]
+
+
+def test_recovery_loop_routes_every_durable_job_through_safe_boundary(monkeypatch) -> None:
+    jobs = [
+        {
+            "job_type": "ingest",
+            "run_id": "00000000-0000-0000-0000-000000000001",
+        },
+        {
+            "job_type": "monitoring_evaluation",
+            "run_id": "11111111-1111-1111-1111-111111111111",
+        },
+        {
+            "job_type": "comparison_findings_evaluation",
+            "comparison_id": "22222222-2222-2222-2222-222222222222",
+        },
+        {
+            "job_type": "comparison",
+            "comparison_id": "33333333-3333-3333-3333-333333333333",
+        },
+    ]
+    processed: list[dict[str, str]] = []
+    maintenance_calls = 0
+    recovered_ingests = [jobs[0]]
+
+    def _maintenance(*, limit):
+        nonlocal maintenance_calls
+        assert limit == 100
+        maintenance_calls += 1
+        if maintenance_calls > 1:
+            raise KeyboardInterrupt
+        return 0
+
+    monkeypatch.setattr(main, "RECOVERY_SCAN_SECONDS", 0)
+    monkeypatch.setattr(main, "try_ensure_group", lambda last_logged_at: (False, last_logged_at))
+    monkeypatch.setattr(main, "reopen_expired_accepted_risk_findings", _maintenance)
+    monkeypatch.setattr(
+        main,
+        "discover_recoverable_runs",
+        lambda limit: [recovered_ingests.pop(0)] if recovered_ingests else [],
+    )
+    monkeypatch.setattr(main, "discover_recoverable_monitoring_evaluations", lambda limit: [jobs[1]])
+    monkeypatch.setattr(main, "discover_recoverable_comparison_finding_evaluations", lambda limit: [jobs[2]])
+    monkeypatch.setattr(main, "discover_recoverable_comparisons", lambda limit: [jobs[3]])
+    monkeypatch.setattr(main, "_process_recovered_job_safely", lambda fields: processed.append(fields) or "complete")
+    monkeypatch.setattr(main._shutdown_event, "wait", lambda _timeout=None: False)
+    main._shutdown_event.clear()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            main._run_worker_loop()
+    finally:
+        main._shutdown_event.clear()
+
+    assert processed == jobs
 
 
 def test_shutdown_signal_sets_cooperative_stop_event() -> None:

@@ -361,6 +361,7 @@ def test_process_job_schedules_retry_for_retryable_ingest_error(monkeypatch) -> 
     status_updates: list[str] = []
     retry_metadata: dict[str, Any] = {}
     audit_actions: list[str] = []
+    checkpoint_phases: list[str] = []
 
     def _fake_update_run_status(conn, _run_id, status, *_args, **kwargs):
         status_updates.append(status)
@@ -376,6 +377,11 @@ def test_process_job_schedules_retry_for_retryable_ingest_error(monkeypatch) -> 
     monkeypatch.setattr(main, "update_run_status", _fake_update_run_status)
     monkeypatch.setattr(main, "write_audit", _fake_write_audit)
     monkeypatch.setattr(main, "_write_worker_heartbeat", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        main,
+        "_checkpoint_worker_activity",
+        lambda *, phase, progress=False: checkpoint_phases.append(phase),
+    )
     monkeypatch.setattr(main, "upsert_endpoint", lambda *_args, **_kwargs: 7)
     monkeypatch.setattr(
         main, "upsert_resource", lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("artifact read failed"))
@@ -402,6 +408,8 @@ def test_process_job_schedules_retry_for_retryable_ingest_error(monkeypatch) -> 
     assert retry_metadata["extra_progress"]["attempt_count"] == 1
     assert "next_retry_at" in retry_metadata["extra_progress"]
     assert "INGEST_RETRY_SCHEDULED" in audit_actions
+    assert "ingest_failure_progress_loaded" in checkpoint_phases
+    assert "ingest_retry_scheduled" in checkpoint_phases
 
 
 def test_process_job_uses_database_artifact_over_stale_queue_payload(monkeypatch) -> None:
@@ -777,15 +785,10 @@ def test_process_job_checkpoints_and_heartbeats_for_every_consumed_ndjson_line(m
     # The framing preflight now emits additional offset-zero heartbeats. The
     # processing pass must still report every durable physical-line offset.
     assert len(heartbeats) > 7
-    assert heartbeats[-7:] == [
-        ("processing", 0),
-        ("processing", 1),
-        ("processing", 2),
-        ("processing", 3),
-        ("processing", 4),
-        ("processing", 5),
-        ("idle", None),
-    ]
+    processing_offsets = [offset for status, offset in heartbeats if status == "processing"]
+    assert set(range(6)).issubset(processing_offsets)
+    assert processing_offsets[-1] == 5
+    assert heartbeats[-1] == ("idle", None)
 
 
 def test_process_job_records_non_object_ndjson_and_continues(monkeypatch) -> None:
@@ -956,3 +959,157 @@ def test_process_job_checkpoints_without_failure_on_worker_shutdown(monkeypatch)
     assert fake_conn.commit_calls == 2
     assert fake_conn.rollback_calls == 0
     assert fake_conn._unlocked is True
+
+
+def test_process_job_preserves_shutdown_control_flow_from_monitoring_evaluation(monkeypatch) -> None:
+    run_id = "11111111-1111-1111-1111-111111111111"
+    project_id = "22222222-2222-2222-2222-222222222222"
+    source_id = "33333333-3333-3333-3333-333333333333"
+    run_row = (
+        project_id,
+        "artifact.ndjson",
+        "UPLOADED",
+        {},
+        {"line_offset": 0},
+        "application/x-ndjson",
+        64,
+    )
+    fake_conn = _FakeConn(run_row)
+    status_updates: list[str] = []
+    audit_actions: list[str] = []
+
+    def _update(_conn, _run_id, status, *_args, **_kwargs):
+        status_updates.append(status)
+
+    def _audit(_conn, _project_id, action, *_args, **_kwargs):
+        audit_actions.append(action)
+
+    def _evaluate(*_args, shutdown_checkpoint, **_kwargs):
+        main._shutdown_event.set()
+        shutdown_checkpoint()
+        raise AssertionError("shutdown checkpoint must raise")
+
+    monkeypatch.setattr(main.psycopg, "connect", lambda *_args, **_kwargs: fake_conn)
+    monkeypatch.setattr(
+        main,
+        "open_artifact_stream",
+        lambda *_args: _FakeBody(_framed_lines(run_id)),
+    )
+    monkeypatch.setattr(
+        main,
+        "load_persisted_summary",
+        lambda *_args: {"endpoints": 0, "resources": 0, "items": 0, "errors": 0},
+    )
+    monkeypatch.setattr(
+        main,
+        "reconcile_inventory_collection_context",
+        lambda *_args, **_kwargs: {"status": "verified"},
+    )
+    monkeypatch.setattr(main, "monitoring_source_advisory_lock_key", lambda *_args: None)
+    monkeypatch.setattr(main, "register_collection_source", lambda *_args, **_kwargs: source_id)
+    monkeypatch.setattr(main, "collection_source_automation_enabled", lambda *_args: True)
+    monkeypatch.setattr(main, "collection_source_run_is_latest_complete_candidate", lambda *_args: True)
+    monkeypatch.setattr(main, "prepare_run_identity_keys", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(main, "_persist_finding_evaluation_progress", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(main, "evaluate_run_findings", _evaluate)
+    monkeypatch.setattr(
+        main,
+        "create_automatic_comparison",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("shutdown must not create an automatic comparison")
+        ),
+    )
+    monkeypatch.setattr(main, "update_run_status", _update)
+    monkeypatch.setattr(main, "write_audit", _audit)
+    monkeypatch.setattr(main, "_write_worker_heartbeat", lambda *_args, **_kwargs: None)
+
+    main._shutdown_event.clear()
+    try:
+        result = main.process_job(
+            {"run_id": run_id, "project_id": project_id, "artifact_key": "artifact.ndjson"}
+        )
+    finally:
+        main._shutdown_event.clear()
+
+    assert result == "shutdown"
+    assert status_updates == ["INGESTING", "UPLOADED"]
+    assert audit_actions == ["INGEST_STARTED", "INGEST_PAUSED"]
+
+
+@pytest.mark.parametrize(
+    ("automation_enabled", "source_run_is_latest", "expected_reason"),
+    [
+        (False, True, "source_disabled"),
+        (True, False, "source_superseded"),
+    ],
+)
+def test_process_job_skipped_monitoring_completion_never_persists_summary_as_last_error(
+    automation_enabled,
+    source_run_is_latest,
+    expected_reason,
+    monkeypatch,
+) -> None:
+    run_id = "11111111-1111-1111-1111-111111111111"
+    project_id = "22222222-2222-2222-2222-222222222222"
+    source_id = "33333333-3333-3333-3333-333333333333"
+    run_row = (
+        project_id,
+        "artifact.ndjson",
+        "UPLOADED",
+        {},
+        {"line_offset": 0},
+        "application/x-ndjson",
+        64,
+    )
+    fake_conn = _FakeConn(run_row)
+    status_updates: list[tuple[str, object, dict[str, Any]]] = []
+
+    def _update(
+        _conn,
+        _run_id,
+        status,
+        _line_offset,
+        _summary,
+        last_error=None,
+        **kwargs,
+    ):
+        status_updates.append((status, last_error, kwargs.get("extra_progress", {})))
+
+    monkeypatch.setattr(main.psycopg, "connect", lambda *_args, **_kwargs: fake_conn)
+    monkeypatch.setattr(
+        main,
+        "open_artifact_stream",
+        lambda *_args: _FakeBody(_framed_lines(run_id)),
+    )
+    monkeypatch.setattr(
+        main,
+        "load_persisted_summary",
+        lambda *_args: {"endpoints": 0, "resources": 0, "items": 0, "errors": 0},
+    )
+    monkeypatch.setattr(
+        main,
+        "reconcile_inventory_collection_context",
+        lambda *_args, **_kwargs: {"status": "verified"},
+    )
+    monkeypatch.setattr(main, "monitoring_source_advisory_lock_key", lambda *_args: None)
+    monkeypatch.setattr(main, "register_collection_source", lambda *_args, **_kwargs: source_id)
+    monkeypatch.setattr(main, "collection_source_automation_enabled", lambda *_args: automation_enabled)
+    monkeypatch.setattr(
+        main,
+        "collection_source_run_is_latest_complete_candidate",
+        lambda *_args: source_run_is_latest,
+    )
+    monkeypatch.setattr(main, "update_collection_source_monitoring_coverage", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(main, "update_run_status", _update)
+    monkeypatch.setattr(main, "write_audit", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(main, "_write_worker_heartbeat", lambda *_args, **_kwargs: None)
+
+    result = main.process_job(
+        {"run_id": run_id, "project_id": project_id, "artifact_key": "artifact.ndjson"}
+    )
+
+    assert result == "complete"
+    assert [status for status, _last_error, _progress in status_updates] == ["INGESTING", "COMPLETE"]
+    _status, last_error, progress = status_updates[-1]
+    assert last_error is None
+    assert progress["monitoring_findings"]["reason"] == expected_reason

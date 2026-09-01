@@ -2,6 +2,7 @@ import json
 import math
 import os
 import shutil
+import socket
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -40,6 +41,24 @@ WORKER_DATABASE_STATEMENT_TIMEOUT_MS = max(
     1000,
     int(_read_timeout("WORKER_DATABASE_STATEMENT_TIMEOUT_MS", 120000.0)),
 )
+WORKER_DATABASE_LOCK_TIMEOUT_MS = max(
+    100,
+    int(_read_timeout("WORKER_DATABASE_LOCK_TIMEOUT_MS", 15000.0)),
+)
+WORKER_HEARTBEAT_INTERVAL_SECONDS = _read_timeout("WORKER_HEARTBEAT_INTERVAL_SECONDS", 15.0)
+_MIN_MAIN_LOOP_STALL_TIMEOUT_SECONDS = max(
+    60.0,
+    (2 * WORKER_DATABASE_STATEMENT_TIMEOUT_MS + WORKER_DATABASE_LOCK_TIMEOUT_MS) / 1000.0
+    + 2 * WORKER_HEARTBEAT_INTERVAL_SECONDS,
+)
+WORKER_MAIN_LOOP_STALL_TIMEOUT_SECONDS = max(
+    _MIN_MAIN_LOOP_STALL_TIMEOUT_SECONDS,
+    _read_timeout(
+        "WORKER_MAIN_LOOP_STALL_TIMEOUT_SECONDS",
+        max(300.0, _MIN_MAIN_LOOP_STALL_TIMEOUT_SECONDS),
+    ),
+)
+WORKER_INSTANCE_ID = os.getenv("WORKER_INSTANCE_ID", socket.gethostname()).strip() or socket.gethostname()
 ARTIFACT_STORAGE_MIN_FREE_BYTES = max(
     0,
     int(_read_non_negative("ARTIFACT_STORAGE_MIN_FREE_BYTES", 1024 * 1024 * 1024)),
@@ -56,11 +75,48 @@ def _parse_heartbeat(path: Path) -> dict[str, object]:
 
 def check_heartbeat(path: Path, timeout_seconds: int, now: datetime | None = None) -> None:
     payload = _parse_heartbeat(path)
-    heartbeat_at = datetime.fromisoformat(str(payload["ts"]))
+    if payload.get("process_status") == "stopped":
+        raise RuntimeError("worker process reported stopped")
+    heartbeat_value = payload.get("process_heartbeat_at", payload.get("ts"))
+    if heartbeat_value is None:
+        raise RuntimeError("worker process heartbeat timestamp is missing")
+    heartbeat_at = datetime.fromisoformat(str(heartbeat_value))
     current_time = now or datetime.now(tz=UTC)
     age_seconds = (current_time - heartbeat_at).total_seconds()
     if age_seconds > timeout_seconds:
-        raise RuntimeError(f"worker heartbeat is stale age_seconds={age_seconds:.1f}")
+        raise RuntimeError(f"worker process heartbeat is stale age_seconds={age_seconds:.1f}")
+    raw_schema_version = payload.get("heartbeat_schema_version")
+    if raw_schema_version is None:
+        schema_version = 1
+    else:
+        if isinstance(raw_schema_version, bool) or not isinstance(raw_schema_version, (int, str)):
+            raise RuntimeError("worker heartbeat schema version is invalid")
+        try:
+            schema_version = int(raw_schema_version)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("worker heartbeat schema version is invalid") from exc
+        if schema_version < 1:
+            raise RuntimeError("worker heartbeat schema version is invalid")
+    if schema_version >= 2:
+        instance_id = payload.get("instance_id")
+        if instance_id is None:
+            raise RuntimeError("worker heartbeat instance id is missing")
+        if str(instance_id) != WORKER_INSTANCE_ID:
+            raise RuntimeError(
+                "worker heartbeat belongs to another instance "
+                f"expected={WORKER_INSTANCE_ID!r} observed={str(instance_id)!r}"
+            )
+        checkpoint_value = payload.get("main_checkpoint_at")
+        if checkpoint_value is None:
+            raise RuntimeError("worker main-loop checkpoint timestamp is missing")
+        checkpoint_at = datetime.fromisoformat(str(checkpoint_value))
+        checkpoint_age_seconds = (current_time - checkpoint_at).total_seconds()
+        if checkpoint_age_seconds > WORKER_MAIN_LOOP_STALL_TIMEOUT_SECONDS:
+            raise RuntimeError(
+                "worker main loop is stalled "
+                f"age_seconds={checkpoint_age_seconds:.1f} "
+                f"phase={str(payload.get('main_checkpoint_phase') or 'unknown')[:96]}"
+            )
 
 
 def check_database(database_url: str) -> None:
@@ -110,8 +166,9 @@ def run_healthcheck(
     try:
         check_heartbeat(Path(heartbeat_path), timeout_seconds)
         checks["heartbeat"] = "ok"
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         checks["heartbeat"] = "error"
+        checks["heartbeat_detail"] = " ".join(str(exc).split())[:256] or type(exc).__name__
 
     try:
         check_database(database_url)
