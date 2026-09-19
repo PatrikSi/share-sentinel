@@ -277,6 +277,59 @@ def test_empty_retained_history_and_project_permissions_are_explicit(db, api):
     assert api.client.get(url).status_code == 200
 
 
+def test_source_run_reference_projects_only_scalars_and_preserves_status(db, api, monkeypatch):
+    source = _source(db)
+    api.allow(source.project_id)
+    run = _run(db, source, status=RunStatus.INGESTING, summary={
+        "_inventory_aggregate": {"excluded": "x" * 300_000},
+    }, context={"excluded_context": "x" * 300_000})
+    statements = []
+    execute = db.execute
+
+    def record(statement, *args, **kwargs):
+        if "scan_runs" in str(statement):
+            statements.append(statement)
+        return execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", record)
+    url = f"/projects/{source.project_id}/sources/{source.id}/runs/{run.id}"
+    response = api.client.get(url)
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert set(payload) == {"id", "source_id", "name", "status", "created_at"}
+    assert payload["id"] == str(run.id) and payload["source_id"] == str(source.id)
+    assert payload["status"] == "INGESTING"
+    assert payload["created_at"] == run.created_at.isoformat()
+    assert len(statements) == 1
+    assert list(statements[0].selected_columns.keys()) == ["id", "source_id", "name", "status", "created_at"]
+    assert api.audits[-1]["action"] == "SOURCE_RUN_REFERENCE_VIEWED"
+
+
+def test_source_run_reference_enforces_membership_source_project_retention_and_scopes(db, api):
+    source = _source(db)
+    run = _run(db, source)
+    url = f"/projects/{source.project_id}/sources/{source.id}/runs/{run.id}"
+    assert api.client.get(url).status_code == 403
+    api.allow(source.project_id)
+    assert api.client.get(url).status_code == 200
+    other_source = _source(db, project_id=source.project_id)
+    assert api.client.get(f"/projects/{source.project_id}/sources/{other_source.id}/runs/{run.id}").status_code == 404
+    outside = _run(db, _source(db))
+    assert api.client.get(f"/projects/{source.project_id}/sources/{source.id}/runs/{outside.id}").status_code == 404
+    unlinked = _run(db, source, linked=False)
+    assert api.client.get(f"/projects/{source.project_id}/sources/{source.id}/runs/{unlinked.id}").status_code == 404
+    api.auth.token_id = uuid.uuid4()
+    api.auth.token_project_id = source.project_id
+    api.auth.token_role = ProjectRole.VIEWER
+    api.auth.token_scopes = ["read:sources", "read:runs"]
+    assert api.client.get(url).status_code == 403
+    api.auth.token_scopes.append("read:inventory")
+    assert api.client.get(url).status_code == 200
+    db.delete(run)
+    db.commit()
+    assert api.client.get(url).status_code == 404
+
+
 def test_reduced_collection_deltas_do_not_override_stored_comparison_authority(db, api):
     source = _source(db)
     api.allow(source.project_id)

@@ -47,6 +47,37 @@ def _audit_read(db, request, auth, project_id, *, action, object_type, object_id
     db.commit()
 
 
+@router.get("/sources/{source_id}/runs/{run_id}", response_model=dict)
+def source_run_reference(
+    project_id: uuid.UUID,
+    source_id: uuid.UUID,
+    run_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    _: AuthContext = Depends(require_token_scopes(SCOPE_READ_SOURCES, SCOPE_READ_RUNS, SCOPE_READ_INVENTORY)),
+    auth: AuthContext = Depends(get_auth_context),
+):
+    """Validate a retained selection without loading run evidence JSON."""
+    require_project_role(project_id, ProjectRole.VIEWER, auth, db)
+    run = db.execute(select(
+        ScanRun.id, ScanRun.source_id, ScanRun.name, ScanRun.status, ScanRun.created_at,
+    ).where(
+        ScanRun.project_id == project_id, ScanRun.source_id == source_id, ScanRun.id == run_id,
+    )).one_or_none()
+    if run is None:
+        raise HTTPException(status_code=404, detail="run not retained in this source")
+    payload = {
+        "id": str(run.id), "source_id": str(run.source_id), "name": run.name,
+        "status": run.status.value if hasattr(run.status, "value") else str(run.status),
+        "created_at": utc_datetime(run.created_at).isoformat() if run.created_at else None,
+    }
+    _audit_read(
+        db, request, auth, project_id, action="SOURCE_RUN_REFERENCE_VIEWED", object_type="scan_run",
+        object_id=run_id, metadata={"source_id": str(source_id)},
+    )
+    return payload
+
+
 @router.get("/sources/{source_id}/history", response_model=dict)
 def source_history(
     project_id: uuid.UUID,
