@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
+import { SourcePicker } from "@/components/source-picker";
 import { apiFetch } from "@/lib/api";
 import {
   comparisonErrorText,
@@ -18,11 +19,6 @@ const PAGE_LIMIT = 50;
 const COMPARISON_STATES: ComparisonState[] = ["queued", "running", "complete", "failed"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function readParam(name: string): string {
-  if (typeof window === "undefined") return "";
-  return new URLSearchParams(window.location.search).get(name) || "";
-}
-
 function normalizeState(value: string): ComparisonState | "" {
   return COMPARISON_STATES.includes(value as ComparisonState) ? value as ComparisonState : "";
 }
@@ -35,6 +31,7 @@ function interpretationCopy(comparison: ProjectComparison): string {
   if (comparison.state === "queued") return "Waiting for comparison capacity";
   if (comparison.state === "running") return comparison.progress?.message || "Materializing resource and item changes";
   if (comparison.state === "failed") return comparisonErrorText(comparison.error) || "Comparison failed";
+  if (comparison.algorithm_current !== true) return comparison.algorithm_warning || "Algorithm authority is unavailable. Recreate a legacy comparison before relying on its conclusions.";
   const findingsState = monitoringEvaluationState(comparison.summary?.findings_evaluation);
   if (findingsState === "degraded") return "Changes published; finding evaluation is degraded";
   if (findingsState === "queued" || findingsState === "retrying" || findingsState === "evaluating") {
@@ -49,9 +46,9 @@ function interpretationCopy(comparison: ProjectComparison): string {
 export function ChangesPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [state, setState] = useState<ComparisonState | "">(() => normalizeState(readParam("state")));
-  const [sourceId, setSourceId] = useState(() => readParam("source"));
-  const [cursor, setCursor] = useState<string | null>(() => readParam("cursor") || null);
+  const state = normalizeState(searchParams.get("state") || "");
+  const sourceId = searchParams.get("source") || "";
+  const cursor = searchParams.get("cursor") || null;
   const [cursorHistory, setCursorHistory] = useState<Array<string | null>>(() => cursor ? [null] : []);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [comparisons, setComparisons] = useState<ProjectComparison[]>([]);
@@ -61,13 +58,25 @@ export function ChangesPage() {
   const [reloadNonce, setReloadNonce] = useState(0);
   const sourceIdInvalid = !!sourceId && !UUID_PATTERN.test(sourceId);
 
-  useEffect(() => {
-    const next = new URLSearchParams(searchParams);
-    state ? next.set("state", state) : next.delete("state");
-    sourceId ? next.set("source", sourceId) : next.delete("source");
-    cursor ? next.set("cursor", cursor) : next.delete("cursor");
-    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
-  }, [cursor, searchParams, setSearchParams, sourceId, state]);
+  function changeFilters(values: { state?: string; source?: string }) {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of Object.entries(values)) value ? next.set(key, value) : next.delete(key);
+      next.delete("cursor");
+      return next;
+    });
+    setCursorHistory([]);
+  }
+
+  function setCursor(value: string | null) {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      value ? next.set("cursor", value) : next.delete("cursor");
+      return next;
+    });
+  }
+
+  useEffect(() => { setCursorHistory(cursor ? [null] : []); }, [projectId, sourceId, state]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -76,6 +85,7 @@ export function ChangesPage() {
       setNextCursor(null);
       setLoading(false);
       setError(null);
+      setLastLoadedAt(null);
       return;
     }
     const controller = new AbortController();
@@ -85,10 +95,14 @@ export function ChangesPage() {
     if (cursor) params.set("cursor", cursor);
     setLoading(true);
     setError(null);
+    setComparisons([]);
+    setNextCursor(null);
+    setLastLoadedAt(null);
     apiFetch(`/projects/${encodeURIComponent(projectId)}/comparisons?${params.toString()}`, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return;
-        setComparisons(Array.isArray(data?.items) ? data.items as ProjectComparison[] : []);
+        if (!Array.isArray(data?.items)) throw new Error("Comparison history returned an invalid response.");
+        setComparisons(data.items as ProjectComparison[]);
         setNextCursor(typeof data?.next_cursor === "string" ? data.next_cursor : null);
         setLastLoadedAt(new Date());
       })
@@ -113,11 +127,6 @@ export function ChangesPage() {
     return () => window.clearTimeout(timer);
   }, [activeWorkflowVisible, error, loading, sourceIdInvalid]);
 
-  function resetPage() {
-    setCursor(null);
-    setCursorHistory([]);
-  }
-
   return (
     <section className="monitoring-workspace">
       <header className="monitoring-page-header">
@@ -126,13 +135,13 @@ export function ChangesPage() {
       </header>
 
       <section aria-label="Comparison filters" className="monitoring-filter-bar">
-        <label>State<select onChange={(event) => { setState(normalizeState(event.target.value)); resetPage(); }} value={state}><option value="">All states</option>{COMPARISON_STATES.map((value) => <option key={value} value={value}>{humanizeMonitoringValue(value)}</option>)}</select></label>
-        <label>Source ID<input onChange={(event) => { setSourceId(event.target.value.trim()); resetPage(); }} placeholder="Optional stable source ID" value={sourceId} /></label>
-        {(state || sourceId) ? <button className="inventory-button-secondary" onClick={() => { setState(""); setSourceId(""); resetPage(); }} type="button">Clear filters</button> : null}
+        <label>State<select onChange={(event) => changeFilters({ state: normalizeState(event.target.value) })} value={state}><option value="">All states</option>{COMPARISON_STATES.map((value) => <option key={value} value={value}>{humanizeMonitoringValue(value)}</option>)}</select></label>
+        {projectId ? <SourcePicker key={projectId} onChange={(source) => changeFilters({ source })} projectId={projectId} value={sourceId} /> : null}
+        {(state || sourceId) ? <button className="inventory-button-secondary" onClick={() => changeFilters({ state: "", source: "" })} type="button">Clear filters</button> : null}
         <button className="inventory-button-secondary" disabled={loading} onClick={() => setReloadNonce((value) => value + 1)} type="button">{loading ? "Refreshing…" : "Refresh"}</button>
       </section>
 
-      {sourceIdInvalid ? <StatusBanner tone="warning" title="Source filter is incomplete"><p>Enter a complete source UUID or clear the filter. No server request is sent for an invalid identifier.</p></StatusBanner> : sourceId ? <StatusBanner title="Source-scoped history"><p>Showing comparisons registered to source <code>{sourceId}</code>. Open Sources to inspect its coverage and freshness.</p></StatusBanner> : null}
+      {sourceIdInvalid ? <StatusBanner tone="warning" title="Source filter is invalid"><p>Choose a source or clear this saved filter. No comparison request is sent for an invalid identifier.</p></StatusBanner> : sourceId ? <StatusBanner title="Source-scoped history"><p>Showing comparisons registered to the selected source. <Link className="underline" to={`/projects/${projectId}/sources/${sourceId}/history`}>Review retained coverage history and choose comparison runs</Link>.</p></StatusBanner> : null}
 
       <section aria-busy={loading} aria-labelledby="comparison-history-title" className="monitoring-queue">
         <header className="monitoring-queue-header"><div><h2 id="comparison-history-title">Comparison history</h2><p>Each row is a durable comparison identity; completed evidence is immutable, while a failed identity can be explicitly retried and rebuilt.</p></div><span>Page {cursorHistory.length + 1}</span></header>
