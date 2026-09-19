@@ -12,6 +12,8 @@ The project follows a simple release-first workflow:
 
 ### Added
 
+- Source collection history now shows retained run coverage, observed counts, diagnostics, and explicit unknown dimensions, with baseline/current selection and source search in Changes. Comparisons add side-by-side collection context, field differences, resource-scoped item history, and exact retained-run evidence links.
+- Findings and completed comparisons can generate bounded JSON and printable HTML evidence reports from consistent database snapshots, with provenance, section omissions, escaped content, and generation auditing. API and UI updates are required together; no migration is needed.
 - Optional OpenID Connect login now uses authorization code with PKCE, browser-bound one-time state, strict signed ID-token validation, durable issuer/subject identity links, and fail-closed provisioning and domain controls. OIDC is disabled by default and one provider is configured statically per deployment.
 - Project monitoring sources now connect recurring runs into a durable timeline with source health, expected collection cadence, compatible automatic baselines, and an explicit enable/disable control.
 - A project findings queue turns comparison and permission evidence into deduplicated, severity-ranked work. Findings support assignment, status/revision safeguards, accepted-risk expiry, evidence snapshots, occurrence history, activity, and bounded bulk updates.

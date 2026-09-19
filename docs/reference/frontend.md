@@ -153,6 +153,8 @@ Selection controls are hidden for viewers who cannot mutate findings. Bulk selec
 
 Finding queue rows include only the evidence trust state. Selecting a finding performs the separately audited detail read before rendering its bounded summary, limitations, and references. Project-level activity timelines expose only workflow fields needed by viewers; request IP, user-agent, correlation data, and token identifiers remain restricted to the admin audit surface.
 
+Sources also links to a full-width **Collection history** page with retained run dimensions, diagnostic counts, provenance context, and baseline/current selection. Changes uses bounded source search, preserves saved filters through navigation, and links to that history. Comparison details show side-by-side coverage and observed count deltas, resource and item field differences, per-resource item history, and evidence pivots into the exact retained run/resource. Missing snapshots remain unavailable evidence. Findings and completed comparisons offer server-generated JSON and printable HTML reports with visible omission metadata and download errors. See [coverage history and evidence reports](../coverage-history-and-evidence-reports.md).
+
 ## Permission interpretation
 
 Resource evidence uses three separate planes:

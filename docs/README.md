@@ -14,6 +14,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [SharePoint Online collection](./sharepoint.md)
 - [Permission evidence and run comparisons](./permission-evidence-and-comparisons.md)
 - [Continuous monitoring and findings](./monitoring-and-findings.md)
+- [Coverage history and evidence reports](./coverage-history-and-evidence-reports.md)
 
 ## Reference
 
@@ -30,6 +31,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Artifact storage operating contract](./adr/0010-artifact-storage-operating-contract.md)
 - [Collector trust boundaries](./adr/0011-collector-trust-boundaries.md)
 - [Durable audit attribution](./adr/0012-durable-audit-attribution.md)
+- [Retained coverage history and evidence reports](./adr/0013-retained-coverage-history-and-evidence-reports.md)
 
 ## Subsystem notes
 

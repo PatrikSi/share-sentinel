@@ -294,6 +294,23 @@ Lists sources with `provider`, `health_status`, `q`, `limit`, and `cursor` filte
 
 Returns one source, including last observed/success/failure runs, freshness, coverage, and automation state.
 
+### `GET /projects/{project_id}/sources/{source_id}/history`
+
+Requires viewer access and `read:sources`, `read:runs`, and `read:inventory`. Returns retained source-linked runs in descending `(created_at, id)` order; `limit` defaults to 50 and is capped at 100, with keyset `cursor` pagination. Each item contains a bounded run snapshot with stored coverage dimensions/reasons, context, observed counts, provisional state, classified diagnostics, and a latest comparison reference for that current run (including its actual baseline). Missing or invalid declarations remain null/unknown. `history_scope`, `limitations`, and `generated_at` describe retention and source-association limits. An absent comparison is unavailable evidence, not evidence of no changes. Reads emit `SOURCE_HISTORY_VIEWED`.
+
+### `GET /projects/{project_id}/comparisons/{comparison_id}/coverage`
+
+Requires viewer access and `read:runs` plus `read:inventory`. Returns baseline/current retained coverage snapshots, the stored comparison compatibility, algorithm authority, comparison state, observed endpoint/resource/item count deltas, and limitations. `delta_semantics` is `observed_inventory_counts_only`; negative deltas do not prove deletion or access loss. `conclusions_available` requires a current completed comparison, retained complete-ingest runs, and at least one stored interpretable dimension; individual dimension flags still govern interpretation. Reads emit `COMPARISON_COVERAGE_VIEWED`.
+
+### Evidence reports
+
+- `GET /projects/{project_id}/comparisons/{comparison_id}/report?format=json|html`
+- `GET /projects/{project_id}/findings/{finding_id}/report?format=json|html`
+
+Format defaults to `html`. Both require viewer access, `read:runs`, and `read:inventory`; finding reports additionally require `read:findings`. A comparison must be complete (`409` otherwise). Generation uses a fresh read-only repeatable-read database snapshot with authorization checks, bounded admission, deterministic row ordering, and no artifact/provider fetches. Each request gets its own report ID and generation time. Reports include coverage, provenance, evidence limitations, and section manifests; report completeness is distinct from collection confidence. Limits are 200 resource changes, 1,000 item changes, 100 finding occurrences, 100 public lifecycle entries, and 100 runs; byte limits can reduce those excerpts. Oversized primary evidence returns `413`; supporting omissions are disclosed. Capacity/dependency failures return `503`, and rate limits return `429`.
+
+Responses are protected attachments with `Cache-Control: no-store`, `Content-Disposition`, `X-Share-Sentinel-Report-Id`, `X-Share-Sentinel-Report-Truncated`, and `X-Share-Sentinel-Report-Schema-Version`. Those report headers are exposed to allowed CORS clients. Printable HTML escapes evidence and has no scripts or external resources. An `EVIDENCE_REPORT_GENERATED` audit event must commit before bytes are returned; it does not attest client delivery. See [report scope and recovery](../coverage-history-and-evidence-reports.md).
+
 ### `PATCH /projects/{project_id}/sources/{source_id}`
 
 Project-admin operation for `display_name`, `enabled`, and nullable `expected_interval_seconds` (300 through 31,536,000). Every request supplies the configuration it was edited from as `expected_display_name`, `expected_enabled`, and `expected_current_interval_seconds`, then includes only mutable fields that changed. A concurrent configuration change returns structured `409 SOURCE_REVISION_CONFLICT`; clients must reload and let the operator reconcile the draft. Disabling a source does not reject later observations; it skips new automatic baseline comparison and finding-policy evaluation while leaving manual comparisons available. A work unit already claimed by a worker can finish, so use its audit/coverage state to verify the boundary after changing the switch. Credentials and Graph/SMB/NFS connection configuration are not accepted here.

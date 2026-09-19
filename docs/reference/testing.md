@@ -100,6 +100,18 @@ unset SHARE_SENTINEL_SMOKE_PASSWORD SHARE_SENTINEL_SMOKE_TIMEOUT_SECONDS
 
 See [Operations, scale, and recovery](../operations.md) for the workload model, acceptance signals, and failure-injection sequence. Run `./scripts/doctor.sh` for non-mutating route and local Compose diagnostics.
 
+## Coverage history and evidence reports
+
+Coverage/report tests exercise null and partial history, keyset pagination, scope checks, report bounds and escaping, admission/audit failures, and stale UI navigation. CI and release checks also run the real PostgreSQL suite, including repeatable-read consistency under concurrent lifecycle updates, compressed oversized JSON, retention, and exact item pivots:
+
+```bash
+cd api
+EVIDENCE_HISTORY_TEST_DATABASE_URL='postgresql+psycopg://test_user:test_password@localhost/test_database' \
+  pytest -q -p no:cacheprovider tests/test_evidence_history_postgres.py
+```
+
+Use a disposable test database whose role can create schemas and `pg_trgm`. The suite creates a unique schema and removes it after execution. With no URL configured, these integration tests skip; the ordinary unit/component suites remain available.
+
 ## Dependency audit
 
 ```bash

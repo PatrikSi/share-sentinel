@@ -114,6 +114,8 @@ Run-scoped saved searches remain browser-local. Project-wide shared investigatio
 
 The Diff tab can start a server-materialized comparison between any two recent complete runs. The comparison workspace reports resources that appeared, disappeared, or changed, separates structural, access, and content interpretations, and marks absence as indeterminate when tenant, identity, scope, or collection coverage is not comparable. Resource and item results are processed asynchronously and paginated. Stable provider item IDs distinguish additions, removals, moves, renames, metadata changes, and comparable permission-evidence changes; path-only identities remain explicitly bounded.
 
+Source collection history puts retained run coverage, inventory counts, and diagnostics in chronological context. Select comparison runs there, inspect resource and item field differences, and download finding or comparison evidence as JSON or printable HTML. Count declines remain observations until comparable evidence supports a conclusion. [Coverage history and evidence reports](./docs/coverage-history-and-evidence-reports.md) explains retention limits, report scope, and the workflow.
+
 ### Settings
 
 Sysadmins get five settings areas:
