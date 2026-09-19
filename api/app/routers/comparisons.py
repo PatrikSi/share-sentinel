@@ -1231,11 +1231,13 @@ def list_resource_changes(
         before = dict(row.before_snapshot or {}) if row.before_resource_id is not None else None
         after = dict(row.after_snapshot or {}) if row.after_resource_id is not None else None
         if before is not None:
-            before.setdefault("resource_id", row.before_resource_id)
+            before["run_id"] = str(comparison.baseline_run_id)
+            before["resource_id"] = row.before_resource_id
             before.setdefault("endpoint_key", row.endpoint_key_before)
             before.setdefault("name", row.resource_name_before)
         if after is not None:
-            after.setdefault("resource_id", row.after_resource_id)
+            after["run_id"] = str(comparison.current_run_id)
+            after["resource_id"] = row.after_resource_id
             after.setdefault("endpoint_key", row.endpoint_key_after)
             after.setdefault("name", row.resource_name_after)
         items.append(

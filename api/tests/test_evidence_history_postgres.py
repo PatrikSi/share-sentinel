@@ -210,6 +210,17 @@ def test_item_pivots_preserve_exact_comparison_side_and_resource(evidence):
     assert change["before"]["resource_id"] == resources[0].id
     assert change["after"]["resource_id"] == resources[1].id
     assert change["before"]["endpoint_key"] == "192.0.2.1:445"
+    # Actual worker resource snapshots also lack run_id. Both resource and
+    # item views must receive the authoritative side for inventory pivots.
+    resource_response = comparisons.list_resource_changes(e.project.id, e.comparison.id,
+        Request({"type": "http", "headers": [], "client": ("127.0.0.1", 123)}),
+        change_type=None, provider=None, category=None, q=None, search=None, limit=100, cursor=None,
+        db=e.db, auth=e.auth)
+    resource_change = resource_response["items"][0]
+    assert resource_change.before["run_id"] == str(e.runs[0].id)
+    assert resource_change.after["run_id"] == str(e.runs[1].id)
+    assert resource_change.before["resource_id"] == resources[0].id
+    assert resource_change.after["resource_id"] == resources[1].id
 
 
 def test_retention_keeps_occurrence_evidence_without_claiming_available_provenance(evidence):
