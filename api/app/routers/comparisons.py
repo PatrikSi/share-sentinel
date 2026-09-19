@@ -1311,6 +1311,19 @@ def list_resource_changes(
     }
 
 
+def _item_change_snapshot(row, side: str, parent, comparison: RunComparison) -> dict[str, Any] | None:
+    if getattr(row, f"{side}_item_id") is None:
+        return None
+    snapshot = dict(getattr(row, f"{side}_snapshot") or {})
+    # Inventory pivots must use the retained comparison's exact side and
+    # parent resource. Older item snapshots did not record that context.
+    snapshot["run_id"] = str(comparison.baseline_run_id if side == "before" else comparison.current_run_id)
+    snapshot["resource_id"] = getattr(parent, f"{side}_resource_id", None)
+    snapshot["resource_name"] = getattr(parent, f"resource_name_{side}", None)
+    snapshot["endpoint_key"] = getattr(parent, f"endpoint_key_{side}", None)
+    return snapshot
+
+
 @router.get("/{comparison_id}/item-changes", response_model=dict)
 def list_item_changes(
     project_id: uuid.UUID,
@@ -1349,6 +1362,18 @@ def list_item_changes(
         )
     stmt = apply_keyset_pagination(stmt, ITEM_CHANGE_CURSOR, cursor, limit)
     rows, next_cursor = paginate_rows(db.execute(stmt).scalars().all(), ITEM_CHANGE_CURSOR, limit)
+    parent_ids = {row.resource_change_id for row in rows if row.resource_change_id is not None}
+    parents = {
+        row.id: row for row in db.execute(select(
+            ComparisonResourceChange.id,
+            ComparisonResourceChange.before_resource_id, ComparisonResourceChange.after_resource_id,
+            ComparisonResourceChange.resource_name_before, ComparisonResourceChange.resource_name_after,
+            ComparisonResourceChange.endpoint_key_before, ComparisonResourceChange.endpoint_key_after,
+        ).where(
+            ComparisonResourceChange.comparison_id == comparison_id,
+            ComparisonResourceChange.id.in_(parent_ids),
+        )).all()
+    } if parent_ids else {}
     items = [
         ComparisonItemChangeOut(
             id=row.id,
@@ -1356,8 +1381,8 @@ def list_item_changes(
             identity_key=row.identity_key,
             change_type=row.change_type,
             provider=row.provider,
-            before=dict(row.before_snapshot or {}) if row.before_item_id is not None else None,
-            after=dict(row.after_snapshot or {}) if row.after_item_id is not None else None,
+            before=_item_change_snapshot(row, "before", parents.get(row.resource_change_id), comparison),
+            after=_item_change_snapshot(row, "after", parents.get(row.resource_change_id), comparison),
             change_categories=list(row.change_categories or []),
             evidence_state=row.evidence_state,
             limitations=[str(item) for item in (row.limitations or [])],
