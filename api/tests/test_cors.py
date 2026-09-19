@@ -15,3 +15,12 @@ def test_cors_preflight_allows_raw_artifact_filename_header() -> None:
     assert response.status_code == 200
     allowed_headers = response.headers["access-control-allow-headers"].lower()
     assert "x-artifact-filename" in allowed_headers
+
+
+def test_cors_exposes_evidence_report_metadata_for_download_validation() -> None:
+    response = TestClient(app).get("/health/live", headers={"Origin": "http://localhost"})
+    exposed = response.headers["access-control-expose-headers"].lower()
+    assert "content-disposition" in exposed
+    assert "x-share-sentinel-report-id" in exposed
+    assert "x-share-sentinel-report-truncated" in exposed
+    assert "x-share-sentinel-report-schema-version" in exposed

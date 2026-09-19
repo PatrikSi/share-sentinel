@@ -7,7 +7,20 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.config import get_settings
 from app.error_handlers import register_error_handlers
 from app.middleware import RequestContextMiddleware
-from app.routers import audit, auth, comparisons, health, inventory, monitoring, projects, runs, settings, users
+from app.routers import (
+    audit,
+    auth,
+    comparisons,
+    health,
+    inventory,
+    monitoring,
+    projects,
+    reports,
+    runs,
+    settings,
+    source_history,
+    users,
+)
 
 app_settings = get_settings()
 app_env = app_settings.app_env.lower()
@@ -41,7 +54,10 @@ app.add_middleware(
         app_settings.auth_csrf_header_name,
         runs.RAW_ARTIFACT_FILENAME_HEADER,
     ],
-    expose_headers=["Content-Disposition", "X-Request-ID"],
+    expose_headers=[
+        "Content-Disposition", "X-Request-ID", "X-Share-Sentinel-Report-Id",
+        "X-Share-Sentinel-Report-Truncated", "X-Share-Sentinel-Report-Schema-Version",
+    ],
 )
 trusted_hosts = [item.strip() for item in app_settings.trusted_hosts.split(",") if item.strip()]
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts)
@@ -51,6 +67,8 @@ app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(runs.router)
 app.include_router(comparisons.router)
+app.include_router(source_history.router)
+app.include_router(reports.router)
 app.include_router(monitoring.router)
 app.include_router(inventory.router)
 app.include_router(audit.router)
