@@ -57,6 +57,7 @@ export type ComparisonSummaryCounts = {
 
 export type ProjectComparison = {
   id: string;
+  source_id?: string | null;
   project_id?: string | null;
   state: ComparisonState;
   algorithm_version?: string | null;

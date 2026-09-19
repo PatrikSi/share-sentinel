@@ -6,6 +6,7 @@ import { ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
+import { EvidenceReportDownload } from "@/components/evidence-report-download";
 import {
   buildFindingUpdatePayload,
   canManageFindings,
@@ -279,6 +280,8 @@ function FindingDetail({ canManage, permissionsReady, permissionError, finding, 
       </dl>
 
       <EvidenceDetail finding={finding} />
+
+      <EvidenceReportDownload key={finding.id} kind="finding" path={`/projects/${encodeURIComponent(finding.project_id)}/findings/${encodeURIComponent(finding.id)}/report`} />
 
       <FindingHistory finding={finding} />
 

@@ -31,6 +31,9 @@ const ChangesPage = lazy(() =>
 const SourcesPage = lazy(() =>
   import("@/pages/sources-page").then((module) => ({ default: module.SourcesPage })),
 );
+const SourceHistoryPage = lazy(() =>
+  import("@/pages/source-history-page").then((module) => ({ default: module.SourceHistoryPage })),
+);
 const ProjectInventoryPage = lazy(() =>
   import("@/pages/project-inventory-page").then((module) => ({ default: module.ProjectInventoryPage })),
 );
@@ -105,6 +108,11 @@ function ProjectChangesRoute() {
 function ProjectSourcesRoute() {
   const { projectId } = useParams<{ projectId: string }>();
   return <Suspense fallback={<StatePanel description="Loading collection source health." title="Loading sources" />}><SourcesPage key={projectId || ""} /></Suspense>;
+}
+
+function SourceHistoryRoute() {
+  const { projectId, sourceId } = useParams<{ projectId: string; sourceId: string }>();
+  return <Suspense fallback={<StatePanel description="Loading retained source runs and coverage." title="Loading collection history" />}><SourceHistoryPage key={`${projectId || ""}:${sourceId || ""}`} /></Suspense>;
 }
 
 function ComparisonRoute() {
@@ -251,6 +259,10 @@ export function App() {
                   <ProjectSourcesRoute />
                 </RequireAuth>
               }
+            />
+            <Route
+              path="/projects/:projectId/sources/:sourceId/history"
+              element={<RequireAuth><SourceHistoryRoute /></RequireAuth>}
             />
             <Route
               path="/projects/:projectId/comparisons/:comparisonId"

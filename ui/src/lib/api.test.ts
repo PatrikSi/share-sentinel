@@ -7,6 +7,16 @@ afterEach(() => {
 });
 
 describe("apiFetchBlob export metadata", () => {
+  it.each([["true", true], ["false", false], ["unknown", null], [null, null]])("preserves report truncation evidence for %s", async (header, expected) => {
+    const headers = new Headers({ "content-type": "application/json", "x-share-sentinel-report-id": "report-id", "x-share-sentinel-report-schema-version": "1" });
+    if (typeof header === "string") headers.set("x-share-sentinel-report-truncated", header);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200, headers })));
+    const result = await apiFetchBlob("/projects/p/comparisons/c/report?format=json");
+    expect(result.reportTruncated).toBe(expected);
+    expect(result.reportId).toBe("report-id");
+    expect(result.reportSchemaVersion).toBe("1");
+  });
+
   it("exposes bounded-export response headers to callers", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("audit-data", {
       status: 200,

@@ -5,6 +5,7 @@ import { ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
+import { sourceHistoryPath } from "@/lib/coverage";
 import {
   automaticBaselineIsActive,
   buildSourceUpdatePayload,
@@ -191,6 +192,7 @@ function SourceDetail({ source, loading, error, canManage, canRetryFindings, per
       <section aria-labelledby="source-actions-title" className="monitoring-detail-section">
         <div className="monitoring-detail-heading"><div><h3 id="source-actions-title">Investigation paths</h3><p>Use source-scoped history before treating a missing resource as a confirmed disappearance.</p></div></div>
         <div className="monitoring-action-row">
+          <Link className="inventory-button-primary" to={sourceHistoryPath(source.project_id, source.id)}>Collection history</Link>
           {source.last_run_id ? <Link className="inventory-button-secondary" to={`/projects/${source.project_id}/runs/${source.last_run_id}`}>Open latest run</Link> : null}
           <Link className="inventory-button-secondary" to={`/projects/${source.project_id}/findings?${new URLSearchParams({ source: source.id }).toString()}`}>Open findings</Link>
           <Link className="inventory-button-secondary" to={`/projects/${source.project_id}/changes?${new URLSearchParams({ source: source.id }).toString()}`}>Open change history</Link>

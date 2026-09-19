@@ -69,6 +69,10 @@ const WORD_OPERATORS: Record<string, InventoryQueryOperator> = {
 
 const COMPACT_OPERATORS = ["!^", "!~", "!=", "=", ":", "~", "^"];
 
+export function quoteInventoryQueryLiteral(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
 export function parseInventoryQuery(raw: string): InventoryQueryGroup[] {
   const tokens = tokenizeInventoryQuery(raw);
   if (tokens.length === 0) return [];

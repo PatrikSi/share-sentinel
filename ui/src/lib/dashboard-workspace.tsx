@@ -47,7 +47,8 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
   const overviewMatch = matchPath("/projects/:projectId/overview", location.pathname);
   const findingsMatch = matchPath("/projects/:projectId/findings", location.pathname);
   const changesMatch = matchPath("/projects/:projectId/changes", location.pathname);
-  const sourcesMatch = matchPath("/projects/:projectId/sources", location.pathname);
+  const sourcesMatch = matchPath("/projects/:projectId/sources", location.pathname)
+    || matchPath("/projects/:projectId/sources/:sourceId/history", location.pathname);
   const comparisonMatch = matchPath("/projects/:projectId/comparisons/:comparisonId", location.pathname);
   const routeProjectId = inventoryMatch?.params.projectId
     || importMatch?.params.projectId

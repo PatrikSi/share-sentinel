@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { ComparisonItemChanges } from "@/components/comparison-item-changes";
+import { ComparisonCoverage } from "@/components/comparison-coverage";
+import { EvidenceReportDownload } from "@/components/evidence-report-download";
+import { SnapshotFieldDiff, RESOURCE_DIFF_FIELDS } from "@/components/snapshot-field-diff";
 import { ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
@@ -41,6 +44,7 @@ import {
   safeMonitoringDiagnostic,
 } from "@/lib/monitoring";
 import { useModalPanel } from "@/lib/use-modal-panel";
+import { sourceHistoryPath } from "@/lib/coverage";
 
 const PAGE_LIMIT = 100;
 const COMPARISON_CATEGORY_OPTIONS = [
@@ -54,11 +58,6 @@ const COMPARISON_CATEGORY_OPTIONS = [
   "exposure_not_comparable",
   "item_count_not_comparable",
 ] as const;
-
-function readSearchParam(name: string): string {
-  if (typeof window === "undefined") return "";
-  return new URLSearchParams(window.location.search).get(name) || "";
-}
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -115,7 +114,7 @@ function comparisonStateCopy(comparison: ProjectComparison): string {
 }
 
 function snapshotEvidenceLabel(snapshot: ResourceComparisonSnapshot | null | undefined): string {
-  if (!snapshot) return "Not present";
+  if (!snapshot) return "No snapshot recorded";
   if (snapshot.access_evidence_summary || snapshot.permission_summary) return presentAccessEvidence(snapshot.access_evidence_summary || snapshot.permission_summary).label;
   return snapshot.access_level ? humanizeEvidenceValue(snapshot.access_level) : "Not assessed";
 }
@@ -136,7 +135,7 @@ function SnapshotCard({ label, projectId, snapshot }: { label: string; projectId
     return (
       <section className="comparison-snapshot is-empty">
         <h4>{label}</h4>
-        <p>This resource was not present in this side of the comparison.</p>
+        <p>No resource snapshot was recorded on this side. Review comparison limitations before interpreting absence.</p>
       </section>
     );
   }
@@ -176,10 +175,12 @@ function ComparisonChangePanel({
   change,
   projectId,
   onClose,
+  onInspectItems,
 }: {
   change: ResourceComparisonChange;
   projectId: string;
   onClose: () => void;
+  onInspectItems: (id: string) => void;
 }) {
   const panelRef = useModalPanel<HTMLElement>(onClose, resourceChangeKey(change));
 
@@ -216,6 +217,8 @@ function ComparisonChangePanel({
             {change.access_interpretation ? <p className="access-evidence-empty-detail">{change.access_interpretation}</p> : null}
           </section>
 
+          <SnapshotFieldDiff before={change.before} after={change.after} fields={RESOURCE_DIFF_FIELDS} title="Resource recorded field differences" />
+
           <div className="comparison-snapshot-grid">
             <SnapshotCard label="Baseline" projectId={projectId} snapshot={change.before} />
             <SnapshotCard label="Current" projectId={projectId} snapshot={change.after} />
@@ -225,6 +228,7 @@ function ComparisonChangePanel({
             <p>{itemChangeCopy(change.item_changes)}</p>
             {change.item_changes?.state === "not_computed" ? <p className="mt-1">Null item counts mean not computed, never zero.</p> : null}
             {change.item_changes?.state === "computed" && !change.item_changes.exact ? <p className="mt-1">Counts describe materialized rows, but coverage or identity limitations prevent an exact absence/correlation conclusion.</p> : null}
+            {change.id != null && change.item_changes?.state === "computed" ? <button className="inventory-button-secondary mt-2" onClick={() => onInspectItems(String(change.id))} type="button">Inspect this resource’s item changes</button> : null}
           </StatusBanner>
 
           <section aria-labelledby="comparison-match-title" className="access-evidence-section">
@@ -261,39 +265,30 @@ export function ComparisonPage() {
   const [findingsRetryBusy, setFindingsRetryBusy] = useState(false);
   const [findingsRetryError, setFindingsRetryError] = useState<string | null>(null);
   const [findingsRetryInfo, setFindingsRetryInfo] = useState<string | null>(null);
-  const [resultLevel, setResultLevel] = useState<"resources" | "items">(() => readSearchParam("level") === "items" ? "items" : "resources");
-
-  const [changeType, setChangeTypeState] = useState<ResourceChangeType | "all">(() => normalizeChangeType(readSearchParam("changeType")));
-  const [provider, setProviderState] = useState(() => readSearchParam("provider").toLowerCase());
-  const [category, setCategoryState] = useState(() => readSearchParam("category").toLowerCase());
-  const [query, setQueryState] = useState(() => readSearchParam("q"));
-  const [selectedChangeKey, setSelectedChangeKey] = useState(() => readSearchParam("change"));
+  const resultLevel = searchParams.get("level") === "items" ? "items" : "resources";
+  const changeType = normalizeChangeType(searchParams.get("changeType") || "");
+  const provider = (searchParams.get("provider") || "").toLowerCase();
+  const category = (searchParams.get("category") || "").toLowerCase();
+  const query = searchParams.get("q") || "";
+  const selectedChangeKey = searchParams.get("change") || "";
   const debouncedQuery = useDebouncedValue(query, 300);
 
   const [changes, setChanges] = useState<ResourceComparisonChange[]>([]);
   const [changesLoading, setChangesLoading] = useState(false);
   const [changesError, setChangesError] = useState<string | null>(null);
   const [changesReloadNonce, setChangesReloadNonce] = useState(0);
-  const initialCursor = useMemo(() => readSearchParam("cursor") || null, []);
-  const [cursor, setCursor] = useState<string | null>(initialCursor);
-  const [cursorHistory, setCursorHistory] = useState<Array<string | null>>(
-    initialCursor ? [null] : [],
-  );
+  const cursor = searchParams.get("cursor");
+  const [cursorHistory, setCursorHistory] = useState<Array<string | null>>(() => cursor ? [null] : []);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const filtersInitialized = useRef(false);
 
-  useEffect(() => {
+  function updateView(updates: Record<string, string | null>) {
     const next = new URLSearchParams(searchParams);
-    for (const key of ["changeType", "provider", "category", "q", "cursor", "change", "level"]) next.delete(key);
-    if (resultLevel === "items") next.set("level", "items");
-    if (changeType !== "all") next.set("changeType", changeType);
-    if (provider) next.set("provider", provider);
-    if (category) next.set("category", category);
-    if (query.trim()) next.set("q", query.trim());
-    if (cursor) next.set("cursor", cursor);
-    if (selectedChangeKey) next.set("change", selectedChangeKey);
+    for (const [key, value] of Object.entries(updates)) value ? next.set(key, value) : next.delete(key);
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
-  }, [category, changeType, cursor, provider, query, resultLevel, searchParams, selectedChangeKey, setSearchParams]);
+  }
+
+  function setSelectedChangeKey(value: string) { updateView({ change: value }); }
+  function setResultLevel(value: "resources" | "items") { updateView({ level: value === "items" ? value : null, change: null }); }
 
   useEffect(() => {
     if (!projectId || !comparisonId) {
@@ -377,16 +372,6 @@ export function ComparisonPage() {
     );
     return () => window.clearTimeout(timer);
   }, [comparison?.state, comparison?.summary?.findings_evaluation?.state, comparisonRequestActive, pollNonce, pollWarning]);
-
-  useEffect(() => {
-    if (!filtersInitialized.current) {
-      filtersInitialized.current = true;
-      return;
-    }
-    setCursor(null);
-    setCursorHistory([]);
-    setNextCursor(null);
-  }, [category, changeType, debouncedQuery, provider]);
 
   useEffect(() => {
     if (!projectId || !comparisonId || comparison?.state !== "complete" || comparison.algorithm_current !== true || resultLevel !== "resources") {
@@ -528,40 +513,26 @@ export function ComparisonPage() {
     }
   }
 
-  function changeFilter(next: ResourceChangeType | "all") {
-    setChangeTypeState(next);
-    setSelectedChangeKey("");
+  function changeResourceFilter(key: string, value: string) {
+    setCursorHistory([]);
+    updateView({ [key]: value, cursor: null, change: null });
   }
 
-  function changeProvider(next: string) {
-    setProviderState(next);
-    setSelectedChangeKey("");
-  }
-
-  function changeCategory(next: string) {
-    setCategoryState(next);
-    setSelectedChangeKey("");
-  }
-
-  function changeQuery(next: string) {
-    setQueryState(next);
-    setSelectedChangeKey("");
-  }
+  function changeFilter(next: ResourceChangeType | "all") { changeResourceFilter("changeType", next === "all" ? "" : next); }
+  function changeProvider(next: string) { changeResourceFilter("provider", next); }
+  function changeCategory(next: string) { changeResourceFilter("category", next); }
+  function changeQuery(next: string) { changeResourceFilter("q", next); }
 
   function moveNext() {
     if (!nextCursor) return;
     setCursorHistory((history) => [...history, cursor]);
-    setCursor(nextCursor);
-    setSelectedChangeKey("");
+    updateView({ cursor: nextCursor, change: null });
   }
 
   function movePrevious() {
-    setCursorHistory((history) => {
-      if (history.length === 0) return history;
-      setCursor(history[history.length - 1]);
-      return history.slice(0, -1);
-    });
-    setSelectedChangeKey("");
+    if (cursorHistory.length === 0) return;
+    updateView({ cursor: cursorHistory[cursorHistory.length - 1], change: null });
+    setCursorHistory((history) => history.slice(0, -1));
   }
 
   if (!comparison && (comparisonLoading || comparisonError)) {
@@ -588,7 +559,7 @@ export function ComparisonPage() {
         <div>
           <nav aria-label="Breadcrumb">
             <Link to="/projects">Projects</Link><span aria-hidden="true">/</span>
-            <Link to={`/projects/${projectId}/changes`}>Changes</Link><span aria-hidden="true">/</span>
+            <Link to={`/projects/${projectId}/changes${comparison.source_id ? `?${new URLSearchParams({ source: comparison.source_id })}` : ""}`}>Changes</Link><span aria-hidden="true">/</span>
             <span>Comparison</span>
           </nav>
           <div className="comparison-title-row">
@@ -601,6 +572,7 @@ export function ComparisonPage() {
           <p className="comparison-page-subtitle">Server-materialized resource and item history with dimension-specific comparability. The bounded run preview remains available for legacy comparisons.</p>
         </div>
         <div className="comparison-header-actions">
+          {comparison.source_id ? <Link className="inventory-button-secondary" to={sourceHistoryPath(projectId || "", comparison.source_id)}>Source collection history</Link> : null}
           {boundedPreviewLink ? <Link className="inventory-button-primary" to={boundedPreviewLink}>Open bounded item preview</Link> : null}
           <Link className="inventory-button-secondary" to={`/projects/${projectId}/inventory`}>Open inventory</Link>
         </div>
@@ -659,6 +631,10 @@ export function ComparisonPage() {
         <div><span>Freshness</span><strong>{lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString() : "Not loaded"}</strong><small>{comparisonActive || findingsEvaluationActive ? "Polling every few seconds" : "Terminal state"}</small></div>
       </section>
 
+      {projectId && comparisonId ? <ComparisonCoverage comparisonId={comparisonId} projectId={projectId} revision={comparison.updated_at || comparison.state} /> : null}
+
+      {comparison.state === "complete" ? <details className="workspace-card"><summary className="cursor-pointer font-semibold">Evidence report (HTML or JSON)</summary><div className="mt-3"><EvidenceReportDownload key={comparisonId} kind="comparison" path={`/projects/${encodeURIComponent(projectId || "")}/comparisons/${encodeURIComponent(comparisonId || "")}/report`} /></div></details> : <p className="text-sm text-slate-500">Comparison evidence reports become available after materialization completes.</p>}
+
       {comparisonActive ? (
         <StatePanel description={comparisonStateCopy(comparison)} title={comparison.state === "queued" ? "Comparison queued" : "Comparison running"} />
       ) : null}
@@ -698,7 +674,7 @@ export function ComparisonPage() {
 
           <nav aria-label="Comparison result level" className="comparison-level-tabs">
             <button aria-current={resultLevel === "resources" ? "page" : undefined} className={resultLevel === "resources" ? "is-active" : ""} onClick={() => setResultLevel("resources")} type="button">Resource changes</button>
-            <button aria-current={resultLevel === "items" ? "page" : undefined} className={resultLevel === "items" ? "is-active" : ""} onClick={() => { setResultLevel("items"); setSelectedChangeKey(""); }} type="button">Item history</button>
+            <button aria-current={resultLevel === "items" ? "page" : undefined} className={resultLevel === "items" ? "is-active" : ""} onClick={() => setResultLevel("items")} type="button">Item history</button>
           </nav>
 
           {resultLevel === "resources" ? <>
@@ -760,11 +736,13 @@ export function ComparisonPage() {
             ) : null}
             <footer className="inventory-pagination"><span>Opaque cursor pagination preserves stable server order.</span><nav aria-label="Resource change pages" className="inventory-page-controls"><button disabled={cursorHistory.length === 0 || changesLoading} onClick={movePrevious} type="button">Previous</button><span aria-current="page" className="px-2 font-semibold">Page {cursorHistory.length + 1}</span><button disabled={!nextCursor || changesLoading} onClick={moveNext} type="button">Next</button></nav></footer>
             </section>
-          </> : projectId && comparisonId ? <ComparisonItemChanges comparisonId={comparisonId} projectId={projectId} /> : null}
+          </> : projectId && comparisonId ? <ComparisonItemChanges baselineRunId={baselineRunId} currentRunId={currentRunId} key={`${comparisonId}:${searchParams.get("resourceChange") || ""}`} comparisonId={comparisonId} projectId={projectId} /> : null}
         </>
       ) : null}
 
-      {resultLevel === "resources" && selectedChange && projectId ? <ComparisonChangePanel change={selectedChange} onClose={() => setSelectedChangeKey("")} projectId={projectId} /> : null}
+      {resultLevel === "resources" && selectedChange && projectId ? <ComparisonChangePanel change={selectedChange} onClose={() => setSelectedChangeKey("")} onInspectItems={(id) => {
+        updateView({ level: "items", resourceChange: id, itemCursor: null, itemChange: null, itemType: null, itemQ: null, change: null });
+      }} projectId={projectId} /> : null}
     </section>
   );
 }

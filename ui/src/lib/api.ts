@@ -104,6 +104,9 @@ export async function apiFetchBlob(
   exportTruncated: boolean;
   exportRowCount: number | null;
   exportRowLimit: number | null;
+  reportId: string | null;
+  reportTruncated: boolean | null;
+  reportSchemaVersion: string | null;
 }> {
   const headers = new Headers(init.headers || {});
   const method = (init.method || "GET").toUpperCase();
@@ -142,7 +145,15 @@ export async function apiFetchBlob(
     exportTruncated: response.headers.get("x-export-truncated")?.toLowerCase() === "true",
     exportRowCount: nonNegativeIntegerHeader(response, "x-export-row-count"),
     exportRowLimit: nonNegativeIntegerHeader(response, "x-export-row-limit"),
+    reportId: response.headers.get("x-share-sentinel-report-id"),
+    reportTruncated: booleanHeader(response, "x-share-sentinel-report-truncated"),
+    reportSchemaVersion: response.headers.get("x-share-sentinel-report-schema-version"),
   };
+}
+
+function booleanHeader(response: Response, name: string): boolean | null {
+  const value = response.headers.get(name)?.toLowerCase();
+  return value === "true" ? true : value === "false" ? false : null;
 }
 
 function nonNegativeIntegerHeader(response: Response, name: string): number | null {
