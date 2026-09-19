@@ -26,6 +26,7 @@ The project follows a simple release-first workflow:
 
 ### Fixed
 
+- Broad network collections now separate recognized connection observations from collection issues in run summaries and the dashboard. Analysts can inspect neutral connection diagnostics without paging through them to reach authentication, protocol, or ingest failures. Existing runs benefit without re-uploading; raw diagnostics and incomplete-coverage semantics are preserved, including the unknown phase of legacy SMB timeouts.
 - Saved inventory investigations now have bounded JSON definitions, deterministic list ordering, a configurable per-project ceiling with cross-replica admission locking, and explicit UI/API guidance when the limit is reached.
 - SMB timestamps now distinguish last-write from metadata-change time, and incomplete network discovery can no longer claim complete permission coverage.
 - NFS reachability no longer appears as authenticated access; DFS observations no longer imply referral enumeration or credential forwarding.

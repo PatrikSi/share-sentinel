@@ -61,6 +61,8 @@ Key pieces:
 - file-type chips
 - quick links into inventory, import, run review, and issue review
 
+Run cards show collection issues separately from a neutral connection-observation count. Each count opens the corresponding filtered diagnostics view. Counts describe stored observations, not unique hosts, and preserve collection coverage limitations.
+
 ## Import flow
 
 The import page is a three-step workflow:
@@ -118,7 +120,7 @@ Saved investigations are project-scoped and opened from the command bar. The dia
 The run page is split into focused tabs instead of one long mixed screen:
 
 - `Overview`
-- `Issues`
+- `Diagnostics`
 - `Diff`
 - `Explore`
 - `Search`
@@ -126,7 +128,7 @@ The run page is split into focused tabs instead of one long mixed screen:
 What each tab is for:
 
 - `Overview` gives quick run context and baseline hints
-- `Issues` reviews ingest warnings and errors and links back into search
+- `Diagnostics` defaults to collection issues and offers connection observations or all diagnostics, with server-side category, severity, and search filters and links back into search
 - `Diff` compares the run with a baseline run
 - `Explore` walks endpoints -> shares -> items
 - `Search` finds items inside the run without browsing the hierarchy
@@ -134,6 +136,8 @@ What each tab is for:
 Run-scoped saved search presets are browser-local and separate from project-shared inventory investigations.
 
 Run artifact provenance includes content type, size, and a copyable SHA-256 when supplied by the API. Provider-aware runs also show collection perspective, authentication type, assessed identity, discovery completeness, and snapshot semantics. The run explorer warns before comparing contexts that are not semantically equivalent and reports stable-ID path changes as moves/renames. It shows the same compact, expandable share-access and exposure evidence as project inventory. Item views format collected size and modification timestamps when present. Project inventory additionally exposes optional allocation size, creation, last-access, metadata-change, file-attribute, provider identity, canonical URL, and deletion columns.
+
+Broad subnet scans can produce many service timeouts or refusals. These appear as neutral connection observations with their original diagnostic details retained, rather than inflating the primary collection-issue count. A connection observation does not prove the host is down; legacy SMB records may include authentication timeouts. An ingest with only connection observations is not described as clean collection, and partial coverage stays visible. Older API responses without classified counts retain the original issue-count behavior.
 
 ## Continuous monitoring
 

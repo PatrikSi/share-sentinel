@@ -183,6 +183,8 @@ Lists runs for a project with keyset pagination. Optional `q`, `status`, and `so
 
 Returns one run, including stored artifact size, content type, SHA-256 provenance, and bounded non-secret `collection_context` when an upload exists. SharePoint context distinguishes application tenant inventory from a delegated user's security-trimmed view and records completeness/snapshot semantics.
 
+Run detail and list responses add `summary.actionable_issues` and `summary.connection_observations`, derived from stored diagnostics. `summary.errors` remains the original total diagnostic count for compatibility. These are record counts, not distinct host counts. Connection observations group recognized service timeouts, refusals, and unreachable-network responses separately from collection issues; they do not establish that a host is down. Legacy SMB connection diagnostics can include authentication timeouts because those artifacts did not record the failure phase. Observed SMB endpoints and explicit authentication, session, protocol, and ingest failures remain collection issues. Collection completeness, run status, raw severity, and comparison evidence are unchanged.
+
 ### `DELETE /projects/{project_id}/runs/{run_id}`
 
 Deletes a run and its stored artifact. Project admin only.
@@ -216,7 +218,9 @@ Bounds:
 
 ### `GET /projects/{project_id}/runs/{run_id}/errors`
 
-Lists recorded ingest warnings and errors for a run with search, severity filtering, and keyset pagination.
+Lists recorded ingest warnings and errors for a run with search, severity filtering, and keyset pagination. Each result adds `category`: `issue` or `connection_observation`, while retaining its original severity, code, message, and scope.
+
+The optional `category` filter accepts `issue`, `connection_observation`, or `all`; omission preserves the existing unfiltered behavior. Category, severity, and search filters apply together before pagination. The UI requests `issue` by default and exposes connection observations separately. Classification also applies to existing runs without re-uploading their artifacts. Unknown or ambiguous diagnostic shapes retain the issue category; compact artifacts that omitted endpoint scope may therefore remain issues.
 
 ### `GET /projects/{project_id}/runs/{run_id}/activity`
 

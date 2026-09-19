@@ -105,7 +105,7 @@ SharePoint results retain stable site, library, and drive-item identities alongs
 Each run is split into five focused tabs:
 
 - `Overview`
-- `Issues`
+- `Diagnostics`
 - `Diff`
 - `Explore`
 - `Search`
