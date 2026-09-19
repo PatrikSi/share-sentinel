@@ -9,6 +9,7 @@ import { QueryStateNotice } from "@/components/query-state-notice";
 import { apiFetch } from "@/lib/api";
 import { useDashboardWorkspace } from "@/lib/dashboard-workspace";
 import { collectionContextProvider, type CollectionContext } from "@/lib/provider-context";
+import { CONNECTION_OBSERVATION_DESCRIPTION, runDiagnosticCounts, type RunSummary } from "@/lib/run-diagnostics";
 import { LatestQueryStatus, useLatestQuery } from "@/lib/use-latest-query";
 
 type RunProgress = {
@@ -27,7 +28,7 @@ type Run = {
   created_at: string;
   artifact_size: number | null;
   ingest_progress: RunProgress;
-  summary: { endpoints?: number; resources?: number; items?: number; errors?: number };
+  summary: RunSummary;
   collection_context?: CollectionContext | null;
 };
 
@@ -855,7 +856,7 @@ export function ProjectsPage() {
                 visibleRuns.map((run) => {
                   const isLatest = latestRun?.id === run.id;
                   const runStatusNote = describeRunCardStatus(run);
-                  const issueCount = run.summary?.errors || 0;
+                  const { issues: issueCount, connections: connectionCount } = runDiagnosticCounts(run.summary);
                   const sharePointRun = collectionContextProvider(run.collection_context) === "sharepoint";
                   return (
                     <article
@@ -935,7 +936,7 @@ export function ProjectsPage() {
                             </div>
                             <Link
                               className="rounded-2xl border border-amber-400/60 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/30"
-                              to={`/projects/${selectedProject}/runs/${run.id}`}
+                              to={`/projects/${selectedProject}/runs/${run.id}?view=issues&category=issue`}
                             >
                               Review Collection Issues
                             </Link>
@@ -943,11 +944,22 @@ export function ProjectsPage() {
                         </div>
                       ) : null}
 
-                      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+                      {connectionCount > 0 ? (
+                        <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-700 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+                          <p className="text-sm font-semibold">{connectionCount.toLocaleString()} connection observation{connectionCount === 1 ? "" : "s"} recorded.</p>
+                          <p className="mt-1 text-xs">{CONNECTION_OBSERVATION_DESCRIPTION}</p>
+                          <Link className="mt-2 inline-block text-xs font-semibold underline underline-offset-2" to={`/projects/${selectedProject}/runs/${run.id}?view=issues&category=connection_observation`}>
+                            View connection observations
+                          </Link>
+                        </div>
+                      ) : null}
+
+                      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
                         <RunMetric label={sharePointRun ? "Sites" : "Endpoints"} value={run.summary?.endpoints} />
                         <RunMetric label={sharePointRun ? "Libraries" : "Resources"} value={run.summary?.resources} />
                         <RunMetric label="Items" value={run.summary?.items} />
-                        <RunMetric label="Errors" value={run.summary?.errors} />
+                        <RunMetric label="Collection issues" value={issueCount} />
+                        <RunMetric label="Connection observations" value={connectionCount} />
                         <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/80">
                           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Created</p>
                           <p className="mt-1 text-sm font-semibold">{new Date(run.created_at).toLocaleString()}</p>

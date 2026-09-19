@@ -73,6 +73,44 @@ describe("ProjectsPage overview evidence", () => {
     });
   });
 
+  it.each([
+    { name: "connection-only", summary: { errors: 65_536, actionable_issues: 0, connection_observations: 65_536 }, issues: 0, connections: 65_536 },
+    { name: "mixed", summary: { errors: 65_538, actionable_issues: 2, connection_observations: 65_536 }, issues: 2, connections: 65_536 },
+    { name: "legacy", summary: { errors: 4 }, issues: 4, connections: 0 },
+  ])("separates attention and connection counts for a $name run", async ({ name, summary, issues, connections }) => {
+    const run = { ...runRecord("run-diagnostics", `${name} run`, "COMPLETE"), summary: { endpoints: 1, resources: 1, items: 1, ...summary } };
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path === "/projects/project-1/inventory/stats") return projectStats();
+      if (path === "/projects/project-1/inventory/extensions?limit=8") return { items: [] };
+      if (path === "/projects/project-1/runs?limit=1") return { items: [] };
+      if (path === "/projects/project-1/runs?limit=50") return { items: [run], next_cursor: null };
+      if (path === "/projects/project-1/my-role") return { role: "admin" };
+      throw new Error(`Unexpected request: ${path}`);
+    });
+
+    render(<MemoryRouter initialEntries={["/projects/project-1"]}><Routes><Route path="/projects/:projectId" element={<ProjectsPage />} /></Routes></MemoryRouter>);
+
+    const card = (await screen.findByRole("heading", { name: `${name} run` })).closest("article") as HTMLElement;
+    const cardView = within(card);
+    const issueMetric = cardView.getAllByText("Collection issues", { selector: "p" }).find((node) => node.parentElement?.textContent === `Collection issues${issues.toLocaleString()}`);
+    expect(issueMetric).toBeDefined();
+    expect(within(cardView.getByText("Connection observations", { selector: "p" }).parentElement as HTMLElement).getByText(connections.toLocaleString())).toBeInTheDocument();
+    expect(cardView.queryByText("Errors", { selector: "p" })).not.toBeInTheDocument();
+    if (issues > 0) {
+      expect(cardView.getByText(`${issues} warning or error records need review.`)).toBeInTheDocument();
+      expect(cardView.getByRole("link", { name: "Review Collection Issues" })).toHaveAttribute("href", "/projects/project-1/runs/run-diagnostics?view=issues&category=issue");
+    } else {
+      expect(cardView.queryByRole("link", { name: "Review Collection Issues" })).not.toBeInTheDocument();
+      expect(cardView.queryByText(/need review/)).not.toBeInTheDocument();
+    }
+    if (connections > 0) {
+      expect(cardView.getByRole("link", { name: "View connection observations" })).toHaveAttribute("href", "/projects/project-1/runs/run-diagnostics?view=issues&category=connection_observation");
+      expect(cardView.getByText(/Older SMB timeout records may include sign-in timeouts/)).toBeInTheDocument();
+    } else {
+      expect(cardView.queryByRole("link", { name: "View connection observations" })).not.toBeInTheDocument();
+    }
+  });
+
   it("keeps successful insight panels usable and never turns a failed metric request into zero", async () => {
     render(
       <MemoryRouter initialEntries={["/projects/project-1"]}>

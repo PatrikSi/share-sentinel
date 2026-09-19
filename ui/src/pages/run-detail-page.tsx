@@ -13,6 +13,7 @@ import type { AccessEvidenceSummary } from "@/lib/access-evidence";
 import { useSession } from "@/lib/auth";
 import { copyText } from "@/lib/clipboard";
 import { canCreateMaterializedComparison } from "@/lib/comparisons";
+import { CONNECTION_OBSERVATION_DESCRIPTION, diagnosticCategory, runDiagnosticCounts, type DiagnosticCategory, type RunSummary } from "@/lib/run-diagnostics";
 import {
   collectionContextProvider,
   compareCollectionContexts,
@@ -45,7 +46,7 @@ type RunInfo = {
   target_scope: Record<string, unknown>;
   collection_context?: CollectionContext | null;
   ingest_progress: RunProgress;
-  summary: { endpoints?: number; resources?: number; items?: number; errors?: number };
+  summary: RunSummary;
 };
 type RunCompareOption = {
   id: string;
@@ -159,6 +160,7 @@ type RunDiffResult = {
 type RunIssueSeverity = "all" | "error" | "warn";
 type RunIssue = {
   id: number;
+  category?: Exclude<DiagnosticCategory, "all">;
   severity: Exclude<RunIssueSeverity, "all">;
   code: string;
   message: string;
@@ -193,8 +195,8 @@ const RUN_DETAIL_TAB_COPY: Record<RunDetailTab, { label: string; description: st
     description: "Status, baseline context, and next actions for this collector run.",
   },
   issues: {
-    label: "Collection issues",
-    description: "Inspect collection and ingest warnings or errors with source, resource, and path context.",
+    label: "Diagnostics",
+    description: "Review collection issues and connection observations with source, resource, and path context.",
   },
   diff: {
     label: "Diff",
@@ -210,9 +212,8 @@ const RUN_DETAIL_TAB_COPY: Record<RunDetailTab, { label: string; description: st
   },
 };
 
-function readInitialRunDetailTab(): RunDetailTab {
-  if (typeof window === "undefined") return "overview";
-  const candidate = new URLSearchParams(window.location.search).get("view");
+function readInitialRunDetailTab(search: URLSearchParams): RunDetailTab {
+  const candidate = search.get("view");
   return RUN_DETAIL_TABS.includes(candidate as RunDetailTab) ? (candidate as RunDetailTab) : "overview";
 }
 
@@ -305,11 +306,18 @@ function parseLineOffset(progress: RunProgress | null | undefined): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
-function issueSeverityTone(severity: Exclude<RunIssueSeverity, "all">): string {
-  if (severity === "warn") {
+function issueSeverityTone(issue: RunIssue): string {
+  if (issue.category === "connection_observation") {
+    return "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300";
+  }
+  if (issue.severity === "warn") {
     return "border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200";
   }
   return "border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-900/40 dark:bg-rose-900/20 dark:text-rose-200";
+}
+
+function issueSeverityLabel(issue: RunIssue): string {
+  return issue.category === "connection_observation" ? "Connection observation" : issue.severity;
 }
 
 function formatBytes(value: number | null | undefined): string {
@@ -408,7 +416,10 @@ function activityDetail(event: RunActivityEvent): string {
   if (event.action === "INGEST_COMPLETED") {
     const counts = (event.metadata.counts || {}) as Record<string, unknown>;
     const lineOffset = Number(event.metadata.line_offset || 0);
-    return `Finished at line ${lineOffset.toLocaleString()} with ${Number(counts.endpoints || 0).toLocaleString()} sources, ${Number(counts.resources || 0).toLocaleString()} resources, ${Number(counts.items || 0).toLocaleString()} items, and ${Number(counts.errors || 0).toLocaleString()} collection issues.`;
+    const diagnostics = typeof counts.actionable_issues === "number" && typeof counts.connection_observations === "number"
+      ? `${counts.actionable_issues.toLocaleString()} collection issues and ${counts.connection_observations.toLocaleString()} connection observations`
+      : `${Number(counts.errors || 0).toLocaleString()} diagnostic records`;
+    return `Finished at line ${lineOffset.toLocaleString()} with ${Number(counts.endpoints || 0).toLocaleString()} sources, ${Number(counts.resources || 0).toLocaleString()} resources, ${Number(counts.items || 0).toLocaleString()} items, and ${diagnostics}.`;
   }
 
   if (event.action === "INGEST_PAUSED") {
@@ -455,7 +466,7 @@ function describeRunStatus(run: RunInfo | null) {
   }
 
   const lineOffset = parseLineOffset(run.ingest_progress);
-  const issueCount = run.summary?.errors || 0;
+  const { issues: issueCount, connections: connectionCount } = runDiagnosticCounts(run.summary);
   const lastError = typeof run.ingest_progress?.last_error === "string" ? run.ingest_progress.last_error : null;
   const attemptCount = Math.max(0, Number(run.ingest_progress?.attempt_count || 0));
   const nextRetryAt = typeof run.ingest_progress?.next_retry_at === "string" ? run.ingest_progress.next_retry_at : null;
@@ -536,8 +547,21 @@ function describeRunStatus(run: RunInfo | null) {
     };
   }
 
+  if (connectionCount > 0) {
+    const noInventory = run.summary?.endpoints === 0 && run.summary?.resources === 0 && run.summary?.items === 0;
+    return {
+      headline: noInventory ? "Ingest completed · no inventory collected" : "Ingest completed",
+      detail: `${connectionCount.toLocaleString()} connection observation${connectionCount === 1 ? " was" : "s were"} recorded. Review the connection details for coverage limitations and possible sign-in timeouts.`,
+      progressTone: "bg-slate-400",
+      progressState: "complete" as const,
+      metaLabel: "Checkpoint",
+      metaValue: lineOffset > 0 ? `Line ${lineOffset.toLocaleString()}` : "Completed",
+      lastError,
+    };
+  }
+
   return {
-    headline: "Ingest completed cleanly",
+    headline: "Ingest completed",
     detail: "The worker finished parsing the artifact and no collection issues were recorded.",
     progressTone: "bg-emerald-500",
     progressState: "complete" as const,
@@ -550,7 +574,7 @@ function describeRunStatus(run: RunInfo | null) {
 export function RunDetailPage() {
   const { projectId, runId } = useParams<{ projectId: string; runId: string }>();
   const runRouteKey = `${projectId || ""}:${runId || ""}`;
-  const [, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const session = useSession();
   const lastEndpointRequestKey = useRef<string | null>(null);
@@ -569,7 +593,7 @@ export function RunDetailPage() {
   const [diffLoading, setDiffLoading] = useState(false);
   const [selectedBaselineRunId, setSelectedBaselineRunId] = useState(readInitialBaselineRun);
   const [runDiff, setRunDiff] = useState<RunDiffResult | null>(null);
-  const [activeTab, setActiveTab] = useState<RunDetailTab>(readInitialRunDetailTab);
+  const [activeTab, setActiveTab] = useState<RunDetailTab>(() => readInitialRunDetailTab(searchParams));
   const [selectedEvidenceResource, setSelectedEvidenceResource] = useState<number | null>(readInitialEvidenceResource);
   const [creatingComparison, setCreatingComparison] = useState(false);
   const [comparisonCreateError, setComparisonCreateError] = useState<string | null>(null);
@@ -622,6 +646,7 @@ export function RunDetailPage() {
   const [issuesError, setIssuesError] = useState<string | null>(null);
   const [issueSearch, setIssueSearch] = useState("");
   const [issueSeverity, setIssueSeverity] = useState<RunIssueSeverity>("all");
+  const [issueCategory, setIssueCategory] = useState<DiagnosticCategory>(() => diagnosticCategory(searchParams.get("category")));
   const [issueCursor, setIssueCursor] = useState<string | null>(null);
   const [issueHistory, setIssueHistory] = useState<Array<string | null>>([]);
   const [issueNext, setIssueNext] = useState<string | null>(null);
@@ -678,15 +703,19 @@ export function RunDetailPage() {
   }
 
   useEffect(() => {
-    const next = new URLSearchParams(window.location.search);
-    if (activeTab === "overview") next.delete("view");
-    else next.set("view", activeTab);
-    if (selectedEvidenceResource) next.set("evidenceResource", String(selectedEvidenceResource));
-    else next.delete("evidenceResource");
-    if (selectedBaselineRunId) next.set("baselineRun", selectedBaselineRunId);
-    else next.delete("baselineRun");
-    setSearchParams(next, { replace: true });
-  }, [activeTab, selectedBaselineRunId, selectedEvidenceResource, setSearchParams]);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (activeTab === "overview") next.delete("view");
+      else next.set("view", activeTab);
+      if (issueCategory === "issue") next.delete("category");
+      else next.set("category", issueCategory);
+      if (selectedEvidenceResource) next.set("evidenceResource", String(selectedEvidenceResource));
+      else next.delete("evidenceResource");
+      if (selectedBaselineRunId) next.set("baselineRun", selectedBaselineRunId);
+      else next.delete("baselineRun");
+      return next;
+    }, { replace: true });
+  }, [activeTab, issueCategory, selectedBaselineRunId, selectedEvidenceResource, setSearchParams]);
 
   useEffect(() => {
     if (!projectId || !runId) {
@@ -832,7 +861,8 @@ export function RunDetailPage() {
     lastResourceRequestKey.current = null;
     lastItemRequestKey.current = null;
     lastGlobalSearchRequestKey.current = null;
-    setActiveTab(readInitialRunDetailTab());
+    setActiveTab(readInitialRunDetailTab(searchParams));
+    setIssueCategory(diagnosticCategory(searchParams.get("category")));
   }, [projectId, runId]);
 
   useEffect(() => {
@@ -913,11 +943,11 @@ export function RunDetailPage() {
   useEffect(() => {
     setIssueCursor(null);
     setIssueHistory([]);
-  }, [debouncedIssueSearch, issueSeverity, projectId, runId]);
+  }, [debouncedIssueSearch, issueSeverity, issueCategory, projectId, runId]);
 
   useEffect(() => {
-    if (!projectId || !runId) return;
-    if ((run?.summary?.errors || 0) === 0 && activeTab !== "issues") {
+    if (!projectId || !runId || !run) return;
+    if (runDiagnosticCounts(run?.summary).issues === 0 && activeTab !== "issues") {
       setIssues([]);
       setIssueNext(null);
       setIssuesError(null);
@@ -925,10 +955,12 @@ export function RunDetailPage() {
       return;
     }
 
-    const query = new URLSearchParams({ limit: "50" });
-    if (debouncedIssueSearch.trim()) query.set("search", debouncedIssueSearch.trim());
-    if (issueSeverity !== "all") query.set("severity", issueSeverity);
-    if (issueCursor) query.set("cursor", issueCursor);
+    const query = new URLSearchParams({ limit: "50", category: activeTab === "issues" ? issueCategory : "issue" });
+    if (activeTab === "issues") {
+      if (debouncedIssueSearch.trim()) query.set("search", debouncedIssueSearch.trim());
+      if (issueSeverity !== "all") query.set("severity", issueSeverity);
+      if (issueCursor) query.set("cursor", issueCursor);
+    }
 
     const controller = new AbortController();
     setIssuesLoading(true);
@@ -955,7 +987,7 @@ export function RunDetailPage() {
         if (!controller.signal.aborted) setIssuesLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, reloadNonce, runId, debouncedIssueSearch, issueSeverity, issueCursor, activeTab, run?.summary?.errors, run?.status]);
+  }, [projectId, reloadNonce, runId, debouncedIssueSearch, issueSeverity, issueCategory, issueCursor, activeTab, run?.summary?.errors, run?.summary?.actionable_issues, run?.summary?.connection_observations, run?.status]);
 
   useEffect(() => {
     if (!projectId || !runId) return;
@@ -1247,6 +1279,22 @@ export function RunDetailPage() {
     setActiveTab("search");
   }
 
+  function changeDiagnosticCategory(category: DiagnosticCategory) {
+    setIssueCategory(category);
+    setIssueSeverity("all");
+    setIssueCursor(null);
+    setIssueHistory([]);
+    setIssueNext(null);
+    setIssues([]);
+    setSelectedIssueId(null);
+  }
+
+  function openDiagnostics(category: DiagnosticCategory) {
+    changeDiagnosticCategory(category);
+    setIssueSearch("");
+    setActiveTab("issues");
+  }
+
   function focusIssueEndpoint(issue: RunIssue) {
     setEndpointSearch(issue.endpoint_key || "");
     setActiveTab("explore");
@@ -1318,7 +1366,9 @@ export function RunDetailPage() {
 
   const runStatus = useMemo(() => describeRunStatus(run), [run]);
   const selectedIssue = useMemo(() => issues.find((issue) => issue.id === selectedIssueId) || null, [issues, selectedIssueId]);
-  const issuePreview = useMemo(() => issues.slice(0, 3), [issues]);
+  const issuePreview = useMemo(() => issues.filter((issue) => issue.category !== "connection_observation").slice(0, 3), [issues]);
+  const { issues: issueCount, connections: connectionCount } = runDiagnosticCounts(run?.summary);
+  const diagnosticCount = issueCategory === "issue" ? issueCount : issueCategory === "connection_observation" ? connectionCount : issueCount + connectionCount;
   const targetScopeEntries = Object.entries(run?.target_scope || {}).filter(([, value]) => {
     if (Array.isArray(value)) return value.length > 0;
     return value !== null && value !== undefined && value !== "";
@@ -1330,10 +1380,11 @@ export function RunDetailPage() {
     { label: sharePointRun ? "Libraries" : "Resources", value: run?.summary?.resources || 0, tone: "bg-slate-100 dark:bg-slate-800" },
     { label: "Items", value: run?.summary?.items || 0, tone: "bg-slate-100 dark:bg-slate-800" },
     {
-      label: "Errors",
-      value: run?.summary?.errors || 0,
-      tone: (run?.summary?.errors || 0) > 0 ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-200" : "bg-slate-100 dark:bg-slate-800",
+      label: "Collection issues",
+      value: issueCount,
+      tone: issueCount > 0 ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-200" : "bg-slate-100 dark:bg-slate-800",
     },
+    { label: "Connection observations", value: connectionCount, tone: "bg-slate-100 dark:bg-slate-800" },
   ];
   const activeDiffSummary = runDiff?.baseline_run ? runDiff.summary : null;
   const canCreateComparison = canCreateMaterializedComparison(projectRole, projectRoleStatus);
@@ -1478,8 +1529,8 @@ export function RunDetailPage() {
                       <p className="mt-1 text-sm font-semibold">{runStatus.metaValue}</p>
                     </div>
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Issue count</p>
-                      <p className="mt-1 text-sm font-semibold">{(run.summary?.errors || 0).toLocaleString()}</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Collection issues</p>
+                      <p className="mt-1 text-sm font-semibold">{issueCount.toLocaleString()}</p>
                     </div>
                   </div>
                   {runStatus.lastError ? (
@@ -1539,7 +1590,7 @@ export function RunDetailPage() {
               type="button"
             >
               {RUN_DETAIL_TAB_COPY[tab].label}
-              {tab === "issues" && (run?.summary?.errors || 0) > 0 ? <span className="ml-2 rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-700 dark:bg-rose-900/40 dark:text-rose-200">{run?.summary?.errors}</span> : null}
+              {tab === "issues" && issueCount > 0 ? <span aria-label={`${issueCount.toLocaleString()} collection issues`} className="ml-2 rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-700 dark:bg-rose-900/40 dark:text-rose-200">{issueCount.toLocaleString()}</span> : null}
             </button>
           ))}
         </div>
@@ -1571,27 +1622,27 @@ export function RunDetailPage() {
                   Use the tabs below to move between collection issue review, diff analysis, hierarchical exploration, and targeted search without losing operational context.
                 </p>
               </div>
-              {(run?.summary?.errors || 0) > 0 ? (
+              {issueCount > 0 ? (
                 <StatusBanner tone="warning" title="Recorded Collection Issues">
                   <div className="space-y-3">
                     <p>
-                      {(run?.summary?.errors || 0).toLocaleString()} warning or error record{(run?.summary?.errors || 0) === 1 ? "" : "s"} {((run?.summary?.errors || 0) === 1) ? "was" : "were"} captured during ingest.
+                      {issueCount.toLocaleString()} warning or error record{issueCount === 1 ? "" : "s"} {issueCount === 1 ? "was" : "were"} captured during ingest.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <button
                         className="rounded-2xl bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
-                        onClick={() => setActiveTab("issues")}
+                        onClick={() => openDiagnostics("issue")}
                         type="button"
                       >
                         Review Collection Issues
                       </button>
                       {issuePreview.map((issue) => (
                         <button
-                          className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(issue.severity)}`}
+                          className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(issue)}`}
                           key={issue.id}
                           onClick={() => {
+                            openDiagnostics("issue");
                             setSelectedIssueId(issue.id);
-                            setActiveTab("issues");
                           }}
                           type="button"
                         >
@@ -1606,14 +1657,14 @@ export function RunDetailPage() {
                             className="rounded-2xl border border-amber-300/80 bg-white/60 px-4 py-3 text-left transition hover:bg-white/90 dark:border-amber-900/40 dark:bg-slate-950/30 dark:hover:bg-slate-950/50"
                             key={`preview:${issue.id}`}
                             onClick={() => {
+                              openDiagnostics("issue");
                               setSelectedIssueId(issue.id);
-                              setActiveTab("issues");
                             }}
                             type="button"
                           >
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(issue.severity)}`}>
-                                {issue.severity}
+                              <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(issue)}`}>
+                                {issueSeverityLabel(issue)}
                               </span>
                               <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600 dark:text-slate-300">{issue.code}</span>
                             </div>
@@ -1631,8 +1682,17 @@ export function RunDetailPage() {
                 </StatusBanner>
               ) : run?.status === "INGESTING" ? (
                 <StatusBanner tone="info" title="Live Ingest Status">
-                  <p>The worker is actively parsing this artifact. Re-open Collection issues to watch new warnings and errors arrive.</p>
+                  <p>The worker is actively parsing this artifact. Open Diagnostics to review collection issues and connection observations as they arrive.</p>
                 </StatusBanner>
+              ) : null}
+              {connectionCount > 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-slate-700 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+                  <h3 className="text-sm font-semibold">Connection observations</h3>
+                  <p className="mt-2 text-sm">{connectionCount.toLocaleString()} connection observation{connectionCount === 1 ? "" : "s"} recorded. {CONNECTION_OBSERVATION_DESCRIPTION}</p>
+                  <button className="mt-3 rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" onClick={() => openDiagnostics("connection_observation")} type="button">
+                    View connection observations
+                  </button>
+                </div>
               ) : null}
               {targetScopeEntries.length > 0 ? (
                 <div>
@@ -1663,7 +1723,7 @@ export function RunDetailPage() {
                 </button>
                 <button
                   className="rounded-2xl border border-slate-300 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                  onClick={() => setActiveTab("issues")}
+                  onClick={() => openDiagnostics("issue")}
                   type="button"
                 >
                   Open Collection Issues
@@ -1770,15 +1830,24 @@ export function RunDetailPage() {
         <div aria-labelledby="run-tab-issues" className="workspace-section grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]" id="run-panel-issues" role="tabpanel" tabIndex={0}>
           <div aria-busy={issuesBusy} className="workspace-card">
             <div>
-              <h2 className="text-lg font-semibold">Collection Issue Log</h2>
+              <h2 className="text-lg font-semibold">Run Diagnostics</h2>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                Filter ingest warnings and errors, then open an entry to inspect the exact source, resource, and path context.
+                Collection issues are shown first. Choose a category to inspect its recorded messages, sources, resources, and paths.
               </p>
             </div>
 
             <div className="mt-4 grid gap-3">
               <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Search collection issue text
+                Diagnostic category
+                <select className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" onChange={(event) => changeDiagnosticCategory(diagnosticCategory(event.target.value))} value={issueCategory}>
+                  <option value="issue">Collection issues ({issueCount.toLocaleString()})</option>
+                  <option value="connection_observation">Connection observations ({connectionCount.toLocaleString()})</option>
+                  <option value="all">All diagnostics ({(issueCount + connectionCount).toLocaleString()})</option>
+                </select>
+              </label>
+              {issueCategory !== "issue" ? <p className="text-xs text-slate-600 dark:text-slate-300">{CONNECTION_OBSERVATION_DESCRIPTION}</p> : null}
+              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                Search diagnostic text
                 <input
                   className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-900"
                   placeholder="Code, message, source, resource, or path"
@@ -1786,8 +1855,8 @@ export function RunDetailPage() {
                   onChange={(event) => setIssueSearch(event.target.value)}
                 />
               </label>
-              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Severity
+              {issueCategory !== "connection_observation" ? <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                Recorded severity
                 <select
                   className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-900"
                   value={issueSeverity}
@@ -1797,7 +1866,7 @@ export function RunDetailPage() {
                   <option value="error">Errors only</option>
                   <option value="warn">Warnings only</option>
                 </select>
-              </label>
+              </label> : null}
             </div>
 
             <div className="mt-4">
@@ -1805,7 +1874,7 @@ export function RunDetailPage() {
                 busy={issuesBusy}
                 canNext={!!issueNext}
                 canPrevious={issueHistory.length > 0}
-                label="Collection issue log"
+                label="Run diagnostics"
                 onNext={() => moveCursor(issueNext, issueCursor, setIssueCursor, setIssueHistory)}
                 onPrevious={() => moveBack(setIssueCursor, setIssueHistory)}
                 page={issueHistory.length + 1}
@@ -1814,24 +1883,24 @@ export function RunDetailPage() {
 
             {issuesError ? (
               <div className="mt-4">
-                <StatusBanner tone="error" title="Collection Issue Log Unavailable">
+                <StatusBanner tone="error" title="Run Diagnostics Unavailable">
                   <p>{issuesError}</p>
-                  <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={retryRunData} type="button">Retry collection issue log</button>
+                  <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={retryRunData} type="button">Retry diagnostics</button>
                 </StatusBanner>
               </div>
             ) : null}
 
-            {issuesBusy ? <p className="mt-4 text-sm text-slate-500" role="status">Updating collection issues…</p> : null}
+            {issuesBusy ? <p className="mt-4 text-sm text-slate-500" role="status">Updating diagnostics…</p> : null}
             {!issuesBusy && !issuesError && issues.length === 0 ? (
               <div className="mt-4">
                 <StatePanel
-                  title="No Collection Issues In View"
+                  title={issueCategory === "issue" ? "No Collection Issues In View" : issueCategory === "connection_observation" ? "No Connection Observations In View" : "No Diagnostics In View"}
                   description={
-                    (run?.summary?.errors || 0) > 0
-                      ? "No collection issues match the current filter. Clear the search or severity filter to broaden the view."
+                    diagnosticCount > 0
+                      ? "No records match the current filters. Clear the search or severity filter to broaden the view."
                       : run?.status === "INGESTING"
-                        ? "The worker is still ingesting, but no warnings or errors have been recorded yet."
-                        : "No warnings or errors were recorded for this run."
+                        ? "The worker is still ingesting. No records in this category have been recorded yet."
+                        : "No records in this category were recorded for this run."
                   }
                 />
               </div>
@@ -1850,8 +1919,8 @@ export function RunDetailPage() {
                     type="button"
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(issue.severity)}`}>
-                        {issue.severity}
+                      <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(issue)}`}>
+                        {issueSeverityLabel(issue)}
                       </span>
                       <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{issue.code}</span>
                     </div>
@@ -1872,13 +1941,15 @@ export function RunDetailPage() {
               <div className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Selected Collection Issue</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{selectedIssue.category === "connection_observation" ? "Selected Connection Observation" : "Selected Collection Issue"}</p>
                     <h2 className="mt-2 text-2xl font-semibold tracking-tight">{selectedIssue.code}</h2>
                   </div>
-                  <span className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(selectedIssue.severity)}`}>
-                    {selectedIssue.severity}
+                  <span className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(selectedIssue)}`}>
+                    {issueSeverityLabel(selectedIssue)}
                   </span>
                 </div>
+
+                {selectedIssue.category === "connection_observation" ? <p className="text-sm text-slate-600 dark:text-slate-300">{CONNECTION_OBSERVATION_DESCRIPTION} Original recorded severity: {selectedIssue.severity}.</p> : null}
 
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Message</p>
@@ -1899,7 +1970,7 @@ export function RunDetailPage() {
                     <p className="mt-1 text-sm font-semibold">{new Date(selectedIssue.created_at).toLocaleString()}</p>
                   </div>
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Collection Issue ID</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Diagnostic ID</p>
                     <p className="mt-1 text-sm font-semibold">{selectedIssue.id}</p>
                   </div>
                 </div>
@@ -1937,11 +2008,11 @@ export function RunDetailPage() {
               </div>
             ) : (
               <StatePanel
-                title="Select A Collection Issue"
+                title="Select A Diagnostic Record"
                 description={
-                  (run?.summary?.errors || 0) > 0
-                    ? `Choose a collection issue from the list to inspect the recorded message and pivot into ${sharePointRun ? "site" : "host"} or item review.`
-                    : "No ingest warnings or errors are currently available for this run."
+                  diagnosticCount > 0
+                    ? `Choose a record from the list to inspect the message and pivot into ${sharePointRun ? "site" : "host"} or item review.`
+                    : "No diagnostic records in this category are currently available for this run."
                 }
               />
             )}
