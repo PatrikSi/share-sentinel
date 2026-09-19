@@ -131,7 +131,7 @@ def test_list_run_errors_returns_issue_rows(monkeypatch) -> None:
         path="\\Engineering",
         created_at=datetime.now(tz=UTC),
     )
-    fake_db = _FakeDb(execute_queue=[_ExecuteResult([fake_run]), _ExecuteResult([fake_error])])
+    fake_db = _FakeDb(execute_queue=[_ExecuteResult([fake_run]), _ExecuteResult([(fake_error, "issue")])])
     monkeypatch.setattr(runs_router, "require_project_role", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(runs_router, "write_audit_event", lambda *_args, **_kwargs: None)
 
@@ -148,6 +148,7 @@ def test_list_run_errors_returns_issue_rows(monkeypatch) -> None:
         {
             "id": 7,
             "severity": "warn",
+            "category": "issue",
             "code": "LIST_FILES_PARTIAL",
             "message": "stopped after file limit",
             "endpoint_key": "10.0.0.15:445",

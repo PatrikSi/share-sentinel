@@ -1,7 +1,7 @@
 import json
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
@@ -322,6 +322,7 @@ class RunOut(BaseModel):
 class IngestErrorOut(BaseModel):
     id: int
     severity: ErrorSeverity
+    category: Literal["issue", "connection_observation"] = "issue"
     code: str
     message: str
     endpoint_key: str | None

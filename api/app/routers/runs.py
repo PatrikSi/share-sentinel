@@ -8,7 +8,7 @@ import unicodedata
 import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import String, and_, case, cast, delete, func, or_, select, text
@@ -46,6 +46,7 @@ from app.schemas import AccessEvidenceOut, IngestErrorOut, RunActivityEventOut, 
 from app.services.access_evidence import build_access_evidence_summary
 from app.services.audit import write_audit_event
 from app.services.queue import enqueue_ingest_job
+from app.services.run_diagnostics import diagnostic_category_expression, load_run_diagnostic_counts
 from app.services.storage import (
     ArtifactStorageUnavailableError,
     abort_multipart_upload,
@@ -298,7 +299,10 @@ def _require_resource(
     return resource
 
 
-def _to_run_out(run: ScanRun) -> RunOut:
+def _to_run_out(run: ScanRun, diagnostic_counts: dict[str, int] | None = None) -> RunOut:
+    summary = dict(run.summary or {})
+    if diagnostic_counts is not None:
+        summary.update(diagnostic_counts)
     return RunOut(
         id=run.id,
         project_id=run.project_id,
@@ -312,7 +316,7 @@ def _to_run_out(run: ScanRun) -> RunOut:
         artifact_sha256=run.artifact_sha256,
         artifact_content_type=run.artifact_content_type,
         ingest_progress=run.ingest_progress,
-        summary=run.summary,
+        summary=summary,
         collection_context=getattr(run, "collection_context", None) or {},
     )
 
@@ -1645,6 +1649,7 @@ def list_runs(
         stmt = stmt.where(ScanRun.source_id == source_id)
     stmt = apply_keyset_pagination(stmt, RUN_LIST_CURSOR, cursor, limit)
     runs, next_cursor = paginate_rows(db.execute(stmt).scalars().all(), RUN_LIST_CURSOR, limit)
+    diagnostic_counts = load_run_diagnostic_counts(db, [run.id for run in runs])
 
     _write_read_audit(
         db,
@@ -1666,7 +1671,7 @@ def list_runs(
     db.commit()
 
     return {
-        "items": [_to_run_out(r).model_dump(mode="json") for r in runs],
+        "items": [_to_run_out(r, diagnostic_counts[r.id]).model_dump(mode="json") for r in runs],
         "next_cursor": next_cursor,
     }
 
@@ -1682,6 +1687,7 @@ def get_run(
 ):
     require_project_role(project_id, ProjectRole.VIEWER, auth, db)
     run = _get_run(db, project_id, run_id)
+    diagnostic_counts = load_run_diagnostic_counts(db, [run.id])
 
     _write_read_audit(
         db,
@@ -1693,7 +1699,7 @@ def get_run(
         object_id=str(run_id),
     )
     db.commit()
-    return _to_run_out(run)
+    return _to_run_out(run, diagnostic_counts[run.id])
 
 
 @router.get("/{run_id}/errors", response_model=dict)
@@ -1702,6 +1708,7 @@ def list_run_errors(
     run_id: uuid.UUID,
     request: Request,
     severity: ErrorSeverity | None = Query(default=None),
+    category: Literal["all", "issue", "connection_observation"] = Query(default="all"),
     search: str | None = Query(default=None, max_length=MAX_SEARCH_CHARS),
     limit: int = Query(default=100, ge=1, le=500),
     cursor: str | None = Query(default=None),
@@ -1712,7 +1719,14 @@ def list_run_errors(
     require_project_role(project_id, ProjectRole.VIEWER, auth, db)
     _get_run(db, project_id, run_id)
 
-    stmt = select(IngestError).where(IngestError.run_id == run_id).order_by(IngestError.id.asc())
+    category_expression = diagnostic_category_expression()
+    stmt = (
+        select(IngestError, category_expression.label("category"))
+        .join(ScanRun, ScanRun.id == IngestError.run_id)
+        .where(IngestError.run_id == run_id)
+    )
+    if category != "all":
+        stmt = stmt.where(category_expression == category)
     if severity is not None:
         stmt = stmt.where(IngestError.severity == severity)
     if search:
@@ -1729,7 +1743,9 @@ def list_run_errors(
         )
 
     stmt = apply_keyset_pagination(stmt, RUN_ERROR_CURSOR, cursor, limit)
-    rows, next_cursor = paginate_rows(db.execute(stmt).scalars().all(), RUN_ERROR_CURSOR, limit)
+    classified_rows = db.execute(stmt).all()
+    rows, next_cursor = paginate_rows([row[0] for row in classified_rows], RUN_ERROR_CURSOR, limit)
+    categories = {row.id: row_category for row, row_category in classified_rows}
 
     _write_read_audit(
         db,
@@ -1741,6 +1757,7 @@ def list_run_errors(
         object_id=str(run_id),
         metadata={
             "severity": severity.value if severity else None,
+            "category": category,
             "search": search,
             "limit": limit,
             "cursor": cursor,
@@ -1750,7 +1767,13 @@ def list_run_errors(
     db.commit()
 
     return {
-        "items": [IngestErrorOut.model_validate(row, from_attributes=True).model_dump(mode="json") for row in rows],
+        "items": [
+            {
+                **IngestErrorOut.model_validate(row, from_attributes=True).model_dump(mode="json"),
+                "category": categories[row.id],
+            }
+            for row in rows
+        ],
         "next_cursor": next_cursor,
     }
 
