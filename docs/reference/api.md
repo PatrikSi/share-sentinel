@@ -282,6 +282,8 @@ The summary's `resource_summary_exact` applies to the published resource-level e
 
 Returns durable item-level changes after a comparison completes. Filters include `change_type`, `resource_change_id`, and `q`; `limit`/`cursor` use stable keyset pagination. Change types distinguish additions, removals, moves/renames, metadata changes, permission-evidence changes, and indeterminate correlations. Each row contains bounded before/after snapshots (including collected URL and file-attribute metadata), match basis/quality, evidence state, limitations, and impact rank. A definitive permission change requires comparable non-null permission-quality hashes; evidence-shape drift without that contract is indeterminate. Algorithm version/current/warning fields are returned and a legacy warning is included in interpretation limitations. The endpoint returns `409` until the complete result is published and writes a bounded read-audit event.
 
+Resource and item snapshots include the comparison side's authoritative `run_id` and retained `resource_id` for exact evidence pivots. Item snapshots additionally receive parent `resource_name` and `endpoint_key` through a bounded lookup scoped to the same comparison. Missing parent context stays null; clients must not silently broaden an exact item link to project-wide inventory.
+
 ## Continuous monitoring and findings
 
 Collection sources are registered from normalized, non-secret run context. A source identity includes provider, target scope, tenant/perspective, and assessed identity where applicable; changing credentials or semantic scope must not silently reuse an incompatible baseline.
@@ -297,6 +299,10 @@ Returns one source, including last observed/success/failure runs, freshness, cov
 ### `GET /projects/{project_id}/sources/{source_id}/history`
 
 Requires viewer access and `read:sources`, `read:runs`, and `read:inventory`. Returns retained source-linked runs in descending `(created_at, id)` order; `limit` defaults to 50 and is capped at 100, with keyset `cursor` pagination. Each item contains a bounded run snapshot with stored coverage dimensions/reasons, context, observed counts, provisional state, classified diagnostics, and a latest comparison reference for that current run (including its actual baseline). Missing or invalid declarations remain null/unknown. `history_scope`, `limitations`, and `generated_at` describe retention and source-association limits. An absent comparison is unavailable evidence, not evidence of no changes. Reads emit `SOURCE_HISTORY_VIEWED`.
+
+### `GET /projects/{project_id}/sources/{source_id}/runs/{run_id}`
+
+The history selection workflow uses this lookup. It requires the history scopes and returns only `id`, `source_id`, `name`, `status`, and `created_at` after verifying project/source membership. Missing, deleted, or differently associated runs return `404`; selection never downloads full inventory aggregates.
 
 ### `GET /projects/{project_id}/comparisons/{comparison_id}/coverage`
 

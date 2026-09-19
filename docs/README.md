@@ -15,6 +15,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Permission evidence and run comparisons](./permission-evidence-and-comparisons.md)
 - [Continuous monitoring and findings](./monitoring-and-findings.md)
 - [Coverage history and evidence reports](./coverage-history-and-evidence-reports.md)
+- [Coverage and reports implementation review](./reviews/2026-09-19-coverage-and-reports.md)
 
 ## Reference
 
