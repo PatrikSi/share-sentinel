@@ -631,6 +631,91 @@ def test_upload_pointer_rechecks_status_after_lock(monkeypatch) -> None:
     assert events == ["refresh", "rollback", "delete:new-artifact.ndjson", "close"]
 
 
+@pytest.mark.parametrize(
+    "run_status",
+    [runs_router.RunStatus.UPLOADED, runs_router.RunStatus.INGESTING, runs_router.RunStatus.COMPLETE],
+)
+def test_create_only_upload_preflight_rejects_existing_artifact(monkeypatch, run_status) -> None:
+    run = SimpleNamespace(id=uuid.uuid4(), status=run_status, artifact_key="accepted-artifact.ndjson")
+    events: list[str] = []
+    monkeypatch.setattr(runs_router, "SessionLocal", lambda: SimpleNamespace(close=lambda: events.append("close")))
+    monkeypatch.setattr(runs_router, "require_project_role", lambda *_args: None)
+    monkeypatch.setattr(runs_router, "_get_run", lambda *_args: run)
+
+    with pytest.raises(runs_router.HTTPException) as exc:
+        runs_router._preflight_artifact_upload(uuid.uuid4(), run.id, SimpleNamespace(), create_only=True)
+
+    assert exc.value.status_code == 412
+    assert events == ["close"]
+    assert run.artifact_key == "accepted-artifact.ndjson"
+
+
+@pytest.mark.parametrize(
+    "winning_status",
+    [
+        runs_router.RunStatus.UPLOADED,
+        runs_router.RunStatus.INGESTING,
+        runs_router.RunStatus.COMPLETE,
+        runs_router.RunStatus.FAILED,
+    ],
+)
+def test_create_only_upload_rechecks_pointer_after_competing_upload_commits(monkeypatch, winning_status) -> None:
+    run = SimpleNamespace(
+        id=uuid.uuid4(), status=runs_router.RunStatus.PENDING_UPLOAD, artifact_key=None, summary={"items": 12},
+    )
+    events: list[str] = []
+
+    class _Db:
+        def refresh(self, refreshed_run):
+            events.append("refresh")
+            refreshed_run.artifact_key = "winning-artifact.ndjson"
+            refreshed_run.status = winning_status
+
+        def close(self):
+            events.append("close")
+
+        def rollback(self):
+            events.append("rollback")
+
+    monkeypatch.setattr(runs_router, "SessionLocal", _Db)
+    monkeypatch.setattr(runs_router, "require_project_role", lambda *_args: None)
+    monkeypatch.setattr(runs_router, "_get_run", lambda *_args: run)
+    monkeypatch.setattr(
+        runs_router, "_try_lock_run_for_mutation", lambda *_args: (events.append("lock"), True)[1],
+    )
+    monkeypatch.setattr(runs_router, "_delete_artifact_quietly", lambda key: events.append(f"delete:{key}"))
+    monkeypatch.setattr(runs_router, "_clear_run_ingest_data", lambda *_args: pytest.fail("accepted evidence was cleared"))
+    monkeypatch.setattr(runs_router, "write_audit_event", lambda *_args, **_kwargs: pytest.fail("rejected upload was audited as accepted"))
+    project_id = uuid.uuid4()
+    auth = SimpleNamespace(user_id=uuid.uuid4(), token_id=None)
+
+    # Both deliveries can pass preflight before either pointer commits.
+    runs_router._preflight_artifact_upload(project_id, run.id, auth, create_only=True)
+    events.clear()
+    with pytest.raises(runs_router.HTTPException) as exc:
+        runs_router._commit_uploaded_artifact(
+            project_id, run.id, auth, "losing-artifact.ndjson", 24, "a" * 64,
+            "application/x-ndjson", 12, {}, create_only=True,
+        )
+
+    assert exc.value.status_code == 412
+    assert events == ["lock", "refresh", "rollback", "delete:losing-artifact.ndjson", "close"]
+    assert run.artifact_key == "winning-artifact.ndjson"
+    assert run.status == winning_status
+    assert run.summary == {"items": 12}
+
+
+@pytest.mark.parametrize("header", ["", '"etag"', "*, *"])
+def test_upload_rejects_unsupported_if_none_match_before_storage(monkeypatch, header) -> None:
+    monkeypatch.setattr(runs_router, "_preflight_artifact_upload", lambda *_args: pytest.fail("invalid header reached preflight"))
+    with pytest.raises(runs_router.HTTPException) as exc:
+        asyncio.run(runs_router.upload_artifact(
+            project_id=uuid.uuid4(), run_id=uuid.uuid4(),
+            request=SimpleNamespace(headers={"if-none-match": header}), file=None, auth=SimpleNamespace(),
+        ))
+    assert exc.value.status_code == 400
+
+
 def test_upload_pointer_cancellation_deletes_uncommitted_object(monkeypatch) -> None:
     project_id = uuid.uuid4()
     run_id = uuid.uuid4()
@@ -861,11 +946,12 @@ def test_create_run_takes_project_guard_before_authorization_and_commit(monkeypa
     assert events == ["project-lock", "authorize", "add", "audit", "commit", "refresh"]
 
 
-def test_upload_preflight_closes_its_session_before_streaming(monkeypatch) -> None:
+@pytest.mark.parametrize("create_only", [False, True])
+def test_upload_preflight_closes_its_session_before_streaming(monkeypatch, create_only) -> None:
     project_id = uuid.uuid4()
     run_id = uuid.uuid4()
     auth = SimpleNamespace(user_id=uuid.uuid4(), token_id=None)
-    run = SimpleNamespace(id=run_id, status=runs_router.RunStatus.PENDING_UPLOAD)
+    run = SimpleNamespace(id=run_id, status=runs_router.RunStatus.PENDING_UPLOAD, artifact_key=None)
     events: list[str] = []
 
     class _Db:
@@ -888,17 +974,24 @@ def test_upload_preflight_closes_its_session_before_streaming(monkeypatch) -> No
     monkeypatch.setattr(runs_router, "_get_run", lambda *_args, **_kwargs: run)
     monkeypatch.setattr(runs_router, "_check_upload_rate_limit", _rate_limit)
     monkeypatch.setattr(runs_router, "_upload_artifact_stream", _upload)
-    monkeypatch.setattr(runs_router, "_commit_uploaded_artifact", lambda *_args: run_id)
+    def _commit(*args):
+        assert args[-1] is create_only
+        return run_id
+
+    monkeypatch.setattr(runs_router, "_commit_uploaded_artifact", _commit)
     monkeypatch.setattr(runs_router, "_write_enqueue_audit", lambda *_args: None)
     monkeypatch.setattr(runs_router, "_enqueue_with_retries", _enqueue)
     monkeypatch.setattr(runs_router, "request_meta", lambda *_args: {})
     monkeypatch.setattr(runs_router, "get_settings", lambda: SimpleNamespace(redis_stream_retries=1))
 
+    headers = {"content-type": "application/x-ndjson"}
+    if create_only:
+        headers["if-none-match"] = "*"
     result = asyncio.run(
         runs_router.upload_artifact(
             project_id=project_id,
             run_id=run_id,
-            request=SimpleNamespace(headers={"content-type": "application/x-ndjson"}),
+            request=SimpleNamespace(headers=headers),
             file=None,
             auth=auth,
         )

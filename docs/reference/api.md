@@ -198,6 +198,7 @@ Important note:
 - first-party clients should stream a raw body with `X-Artifact-Filename` carrying the exact basename/suffix and use `application/json`, `application/x-ndjson`, or `application/gzip` as appropriate; multipart remains a compatibility input
 - use `.ndjson`, `.jsonl`, or their gzip variants for large collections; compact JSON is a bounded compatibility format
 - the API releases its preflight database transaction during the body transfer, then locks and rechecks the run before committing the immutable artifact pointer
+- send `If-None-Match: *` for create-only delivery: an existing artifact returns `412` before transfer or at the final locked pointer update if another upload wins during transfer; the losing upload is discarded without replacing accepted evidence. Other `If-None-Match` values return `400`. Omitting the header preserves replacement uploads for eligible run states. Retry with the same run UUID and inspect `GET` run metadata after an uncertain response or `412`.
 - a successful upload response can still return `queued: false`
 - when that happens, the worker will discover the run through its recovery path instead of the primary Redis stream handoff
 - successful responses include the stored artifact SHA-256; clients resolving an ambiguous retry should compare it with `GET` run metadata before declaring success

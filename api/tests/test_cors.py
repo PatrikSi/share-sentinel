@@ -8,13 +8,14 @@ def test_cors_preflight_allows_raw_artifact_filename_header() -> None:
         headers={
             "Origin": "http://localhost",
             "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "content-type,x-artifact-filename,x-csrf-token",
+            "Access-Control-Request-Headers": "content-type,if-none-match,x-artifact-filename,x-csrf-token",
         },
     )
 
     assert response.status_code == 200
     allowed_headers = response.headers["access-control-allow-headers"].lower()
     assert "x-artifact-filename" in allowed_headers
+    assert "if-none-match" in allowed_headers
 
 
 def test_cors_exposes_evidence_report_metadata_for_download_validation() -> None:

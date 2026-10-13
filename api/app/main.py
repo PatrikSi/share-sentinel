@@ -50,6 +50,7 @@ app.add_middleware(
     allow_headers=[
         "Authorization",
         "Content-Type",
+        "If-None-Match",
         "X-Request-ID",
         app_settings.auth_csrf_header_name,
         runs.RAW_ARTIFACT_FILENAME_HEADER,

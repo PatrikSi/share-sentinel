@@ -568,6 +568,14 @@ def _require_uploadable_run(run: ScanRun) -> None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="run state does not accept upload")
 
 
+def _require_artifact_upload_precondition(run: ScanRun, create_only: bool) -> None:
+    if create_only and run.artifact_key is not None:
+        raise HTTPException(
+            status_code=status.HTTP_412_PRECONDITION_FAILED,
+            detail="run already has an uploaded artifact",
+        )
+
+
 def _rollback_upload_session_quietly(db: Session, run_id: uuid.UUID, operation: str) -> None:
     try:
         db.rollback()
@@ -1112,12 +1120,14 @@ def _preflight_artifact_upload(
     project_id: uuid.UUID,
     run_id: uuid.UUID,
     auth: AuthContext,
+    create_only: bool = False,
 ) -> None:
     """Validate current authorization and run state in a short-lived session."""
     db = SessionLocal()
     try:
         require_project_role(project_id, ProjectRole.OPERATOR, auth, db)
         run = _get_run(db, project_id, run_id)
+        _require_artifact_upload_precondition(run, create_only)
         _require_uploadable_run(run)
     finally:
         _close_upload_session_quietly(db, run_id, "artifact upload preflight")
@@ -1133,6 +1143,7 @@ def _commit_uploaded_artifact(
     content_type: str,
     upload_ms: int,
     request_metadata: dict,
+    create_only: bool = False,
 ) -> uuid.UUID:
     """Select an uploaded object under the run lock and clean up safely.
 
@@ -1154,6 +1165,7 @@ def _commit_uploaded_artifact(
         if not _try_lock_run_for_mutation(db, run.id):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="run is currently ingesting")
         db.refresh(run)
+        _require_artifact_upload_precondition(run, create_only)
         _require_uploadable_run(run)
 
         previous_status = run.status
@@ -1964,7 +1976,14 @@ async def upload_artifact(
     file: UploadFile | None = File(default=None),
     auth: AuthContext = Depends(_get_upload_auth_context),
 ):
-    await run_in_threadpool(_preflight_artifact_upload, project_id, run_id, auth)
+    if_none_match = request.headers.get("if-none-match")
+    create_only = if_none_match is not None
+    if create_only and if_none_match.strip() != "*":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="If-None-Match only supports * for artifact uploads",
+        )
+    await run_in_threadpool(_preflight_artifact_upload, project_id, run_id, auth, create_only)
     actor_key = str(auth.token_id or auth.user_id or "anon")
     await _check_upload_rate_limit(request, actor_key)
 
@@ -2006,6 +2025,7 @@ async def upload_artifact(
         content_type,
         int((time.perf_counter() - started) * 1000),
         request_metadata,
+        create_only,
     )
 
     payload = {
