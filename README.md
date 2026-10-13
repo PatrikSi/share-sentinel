@@ -86,7 +86,7 @@ Enabled sources can compare a new complete run with the newest compatible baseli
 
 ### Import
 
-Operators and admins can create a run, upload a JSON, NDJSON, JSONL, or gzip-compressed artifact, and land directly in the run explorer while ingest starts.
+Operators and admins can drop or select multiple JSON, NDJSON, JSONL, or gzip-compressed artifacts to start uploading automatically. Each file creates its own run named after the filename. The upload queue shows per-file progress, cancellation, safe retries, and links to follow ingest without interrupting the remaining uploads.
 
 ### Inventory
 

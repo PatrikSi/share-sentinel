@@ -13,6 +13,13 @@ export { responseErrorMessage } from "@/lib/bounded-fetch";
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const UPLOAD_TIMEOUT_MS = 4 * 60 * 60 * 1000;
 
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 function loginRedirectPath(): string {
   const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (!next || next === "/") {
@@ -86,7 +93,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, allowRefres
     throw new Error("Unauthorized");
   }
   if (!response.ok) {
-    throw new Error(await responseErrorMessage(response));
+    throw new ApiError(await responseErrorMessage(response), response.status);
   }
 
   const body = await response.text();
@@ -289,6 +296,7 @@ export async function apiUploadArtifact(
     method?: "POST" | "PUT" | "PATCH";
     filename: string;
     contentType: "application/json" | "application/x-ndjson" | "application/gzip";
+    createOnly?: boolean;
     onProgress?: (loaded: number, total: number) => void;
     signal?: AbortSignal;
   },
@@ -351,6 +359,7 @@ export async function apiUploadArtifact(
       }
       xhr.setRequestHeader("Content-Type", options.contentType);
       xhr.setRequestHeader("X-Artifact-Filename", options.filename);
+      if (options.createOnly) xhr.setRequestHeader("If-None-Match", "*");
 
       xhr.upload.onprogress = (event) => {
         options.onProgress?.(event.loaded, event.lengthComputable ? event.total : 0);
@@ -399,8 +408,9 @@ export async function apiUploadArtifact(
 
         if (xhr.status < 200 || xhr.status >= 300) {
           rejectOnce(
-            new Error(
+            new ApiError(
               errorMessageFromBody(xhr.responseText || "", xhr.status, xhr.getResponseHeader("x-request-id")),
+              xhr.status,
             ),
           );
           return;

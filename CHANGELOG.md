@@ -12,6 +12,7 @@ The project follows a simple release-first workflow:
 
 ### Added
 
+- Scan import now starts automatically on file selection or drop, supports multiple artifacts with individual filename-based run names, and retains per-file progress, cancellation, validation, and retry results. Retries preserve run identity and use create-only artifact delivery to protect an upload already accepted by the API. Deploy the API and UI updates together for this retry protection; no migration is needed.
 - Source collection history now shows retained run coverage, observed counts, diagnostics, and explicit unknown dimensions, with baseline/current selection and source search in Changes. Comparisons add side-by-side collection context, field differences, resource-scoped item history, and exact retained-run evidence links.
 - Findings and completed comparisons can generate bounded JSON and printable HTML evidence reports from consistent database snapshots, with provenance, section omissions, escaped content, and generation auditing. API and UI updates are required together; no migration is needed.
 - Optional OpenID Connect login now uses authorization code with PKCE, browser-bound one-time state, strict signed ID-token validation, durable issuer/subject identity links, and fail-closed provisioning and domain controls. OIDC is disabled by default and one provider is configured statically per deployment.

@@ -65,19 +65,17 @@ Run cards show collection issues separately from a neutral connection-observatio
 
 ## Import flow
 
-The import page is a three-step workflow:
-
-1. enter run details
-2. attach and validate the artifact
-3. create the run and upload
+Selecting or dropping files starts a sequential upload queue automatically. Each file creates a separate run named after its full filename, including the format/compression suffix. A batch always uses individual filenames; a single-file name override and a shared description are available under optional run details.
 
 Current behavior:
 
-- drag-and-drop upload area
-- basic file preflight with detected type and size
-- transfer progress and explicit upload cancellation
-- timeout and network-failure messaging treats delivery as unknown and directs the operator to inspect the created run before retrying
-- redirect into the run explorer after upload starts
+- multi-file selection and drag-and-drop for JSON, NDJSON, JSONL, and gzip variants
+- per-file validation, progress, cancellation, errors, and run links; one invalid or failed file does not stop other files
+- new selections append to the active queue; distinct selected files each get their own run, even when filenames match
+- retries keep the original run UUID, check its current state, and use create-only artifact delivery so a competing accepted upload is never replaced
+- accepted uploads remain distinct from completed ingest; `queued: false` is shown as waiting for worker recovery
+- the page stays open to show the whole batch; local navigation and run links open a new tab while uploads are active
+- file bytes remain browser-local until transferred; leaving the import page aborts the active request and discards remaining queued selections, so unfinished entries require re-selection after navigation or reload
 
 ## Inventory
 
