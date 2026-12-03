@@ -99,6 +99,8 @@ if (( ${#app_host} > 253 )) || [[ ! "$app_host" =~ $hostname_pattern ]]; then
   echo "FAIL: hostname must be a canonical DNS name or IPv4-style host without a scheme, port, path, or empty label" >&2
   exit 2
 fi
+# DNS names are case-insensitive; browser hosts/origins are canonical lowercase.
+app_host="${app_host,,}"
 if [[ ! "$admin_email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
   echo "FAIL: administrator email must be a valid-looking email address" >&2
   exit 2

@@ -102,7 +102,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - name: Install locked dependencies
@@ -145,7 +145,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16.14
+        image: postgres:16.16
         env:
           POSTGRES_DB: share_sentinel_test
           POSTGRES_USER: share_sentinel
@@ -242,6 +242,7 @@ jobs:
           docker run --rm share-sentinel-collector:dev sharepoint --help >/dev/null
           docker run --rm -e VITE_API_BASE_URL=/runtime-api -e VITE_CSRF_COOKIE_NAME=runtime_csrf -e VITE_CSRF_HEADER_NAME=x-runtime-csrf --entrypoint sh share-sentinel-ui:dev -c 'test "$(id -u)" = 10001 && test "$(id -g)" = 10001 && /docker-entrypoint.d/40-runtime-config.sh && grep -q '\''apiBase:"/runtime-api"'\'' /usr/share/nginx/html/runtime-config.js'
           docker run --rm --entrypoint nginx share-sentinel-ui:dev -t
+          ./scripts/check-ui-runtime-config.sh share-sentinel-ui:dev
       - name: Scan application images
         run: |
           set -euo pipefail

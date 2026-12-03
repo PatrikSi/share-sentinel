@@ -19,7 +19,7 @@ x-stateful-runtime: &stateful-runtime
 services:
   gateway:
     <<: *restricted-runtime
-    image: traefik:v3.6.9
+    image: traefik:v3.7.20
     restart: unless-stopped
     environment:
       APP_HOST: ${APP_HOST:-localhost}
@@ -69,7 +69,7 @@ services:
 
   db:
     <<: *stateful-runtime
-    image: postgres:16.14
+    image: postgres:16.16
     restart: unless-stopped
     environment:
       POSTGRES_DB: share_sentinel
@@ -92,7 +92,7 @@ services:
 
   redis:
     <<: *stateful-runtime
-    image: redis:7.4.9
+    image: redis:7.4.12
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
