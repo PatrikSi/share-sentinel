@@ -7,8 +7,9 @@ This project is split across an API, a worker, a UI, and a collector. The quicke
 ## Prerequisites
 
 - Docker and Docker Compose
-- Python 3.11 if you want to run services or tests outside containers
-- Node.js 24 LTS if you want to build the UI outside containers
+- Python 3.15 for Linux services, collectors, and tests outside containers
+- Python 3.14 for the native Windows collector (the MSAL broker has no Python 3.15 wheel yet)
+- Node.js 26 LTS if you want to build the UI outside containers
 - A generated `.env` from `./bootstrap.sh`
 
 ## Local development
@@ -58,10 +59,12 @@ python scripts/validate-sample.py
 python scripts/check-release.py
 ```
 
-If you prefer to stay inside the running stack:
+Application runtime images omit package installers. Use a disposable development container with its own virtual environment, or run the suites locally using the prerequisites above. Avoid installing development dependencies into a deployed service. For example, from the repository root:
 
 ```bash
-docker compose exec -T api bash -lc "pip install -q -r requirements-dev.txt && pytest -q"
+docker run --rm --mount "type=bind,source=$PWD,target=/workspace,readonly" \
+  --workdir /workspace/api python:3.15.2-slim \
+  sh -ec 'python -m venv /tmp/tests; /tmp/tests/bin/pip install -r requirements-dev.txt; /tmp/tests/bin/pytest -q -p no:cacheprovider'
 ```
 
 For behavior that crosses services, rebuild the affected containers and rerun:

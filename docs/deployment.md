@@ -227,12 +227,16 @@ Each upload attempt is stored under a new immutable artifact key before Postgres
 
 ## Upgrades
 
-The December 2026 review updates the bundled gateway to Traefik 3.7.20, PostgreSQL to 16.16, and Redis to 7.4.12. PostgreSQL remains on the existing major version and Debian image family. Back up first and read the [16.15](https://www.postgresql.org/docs/release/16.15/) and [16.16](https://www.postgresql.org/docs/release/16.16/) upgrade notes, including conditions requiring reindexing. A fresh synthetic migration/ingest test does not validate the indexes in an existing deployment. Application images must also be rebuilt to receive the dependency fixes.
+The bundled images are pinned by digest to Traefik 3.8.0, PostgreSQL 19.0, Redis 8.12.0, Python 3.15.2 slim, Node.js 26.14.0 Alpine, and Nginx 1.31.10 Alpine. Nginx retains the released mainline channel. Application images must be rebuilt or replaced with a release built from this revision.
 
-Current upstream service images retain scanner advisories in OS packages and the PostgreSQL entrypoint helper. See the [review record](reviews/2026-12-03-comprehensive-code-review.md) for exact versions, scan scope, and remaining gates; an application-image scan is not an all-stack security pass. Production bootstrap normalizes accepted DNS hostnames to lowercase. UI runtime API settings require a same-origin path and reject protocol-relative URLs.
+**Existing PostgreSQL 16 installations must complete the [PostgreSQL 19 migration runbook](postgresql-19-upgrade.md) before the ordinary upgrade steps below.** Changing the tag or moving directories cannot upgrade a database cluster. The `pgdata` volume now mounts at `/var/lib/postgresql`, and PostgreSQL 19 stores its cluster under `19/docker`. Upstream startup detects old root data and refuses to initialize over it. Keep the old volume and artifact backup for rollback; never use `docker compose down -v` during an upgrade.
+
+Redis 7.4 to 8.12 also requires a persistence backup and rollback plan. Stop API, worker, bootstrap, and external collectors before stopping Redis cleanly, and retain an offline copy of its entire `/data` volume, including the multipart AOF directory/manifest and any RDB. Rehearse on a copy before upgrading the live volume. Once Redis 8 writes persistence, rollback uses the retained Redis 7 copy with the old checkout; do not assume Redis 7 can read files rewritten by Redis 8. Quiesce writes before switching, and account for queued jobs and pending stream entries. Redis 8 offers RSALv2, SSPLv1, or AGPLv3 licensing; the earlier RSALv2/SSPLv1 options remain available. Record the deployment/distribution's applicable choice rather than treating the image as BSD-licensed. See [Redis licensing](https://redis.io/legal/licenses/).
+
+Current upstream service images retain scanner advisories in OS packages and the PostgreSQL entrypoint helper. See the [latest image review](reviews/2026-12-03-latest-images.md) for exact versions, scan scope, and remaining gates; an application-image scan is not an all-stack security pass. Production bootstrap normalizes accepted DNS hostnames to lowercase. UI runtime API settings require a same-origin path and reject protocol-relative URLs.
 
 1. Read `CHANGELOG.md` for migrations, environment changes, and caveats.
-2. Back up Postgres and artifacts.
+2. Back up Postgres, Redis persistence, artifacts, and deployment configuration. Complete the major-version migration above when upgrading an existing PostgreSQL 16 installation.
 3. Pull or check out the intended tag.
 4. Set `SHARE_SENTINEL_IMAGE_TAG` to the intended exact release tag.
 5. Run `docker compose config --quiet` and `docker compose pull`.

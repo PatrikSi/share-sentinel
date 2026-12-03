@@ -1,0 +1,653 @@
+{
+  "starting_revision": "5142efc0d8d616d0af82bc0d1984ca268cfd8a33",
+  "source": {
+    "algorithm": "SHA-256 of sorted non-doc tracked/unignored paths, NUL, file bytes, NUL; docs/ and all Markdown excluded",
+    "files": 328,
+    "sha256": "8ce0c96e2897703eb3762bc17db124ea205d451f1a10a1cb05390866aa62a9cd",
+    "snapshot_mismatches": []
+  },
+  "tests": {
+    "api": 763,
+    "worker": 415,
+    "collector": 503,
+    "collector_skipped_native_windows_wam": 1,
+    "ui": 200,
+    "unique_passed": 1881
+  },
+  "checks": {
+    "native_python315": "run-python-tests.sh; final Python 3.15.2 temporary venv, all four PostgreSQL integration URLs configured against disposable PostgreSQL 19.0",
+    "ui_node26": "docker build --target build; docker run --rm --network none share-sentinel-images-ui-tests:20261203 sh -ec \"node --version; npm test\"; no NODE_OPTIONS workaround",
+    "builds": "docker compose [dedicated source/env/override/project] build --pull; api/worker/collector rebuilt after removing actual installer packages",
+    "dev_smokes": "scripts/smoke-routes.sh; scripts/smoke-ingest.sh; scripts/smoke-sharepoint-ingest.sh against isolated localhost:36891",
+    "production_smoke": "scripts/smoke-production.sh with production mode, secure cookies, host restriction, body ceilings artifact2048/default1024/UI512, upload slots2",
+    "dependency_audits": "pip-audit -r each component requirements-dev.txt; npm audit --audit-level=high",
+    "static": "ruff check --no-cache api worker collector scripts; sample/NDJSON validators; check-release.py; bash -n; workflow YAML parse; base/development check-compose-hardening.sh; git diff --check"
+  },
+  "local_evidence_root": "/tmp/share-sentinel-images-20261203-52dGE5",
+  "logs": [
+    {
+      "file": "build.log",
+      "sha256": "c21dad9363b068c7cc1e8ad07d05559eda51117b5729ecb2d58bc1f25a08eb66",
+      "bytes": 71492
+    },
+    {
+      "file": "build-final.log",
+      "sha256": "25d38490954169b2daa095c6b44a83b5d1c8a4c18ae37ea5802dbb9367e6aea1",
+      "bytes": 39318
+    },
+    {
+      "file": "ui-test-build.log",
+      "sha256": "ff09a8d8a35ed7373d181a7152e65937f22d02d14d9d83ca6018234c72cc42aa",
+      "bytes": 1939
+    },
+    {
+      "file": "python315-wheel-check.log",
+      "sha256": "cb1b341173aa3a8fd5ff2c08d14f5f5ebaf0149f6f6b5f395b8583dcf7c0d595",
+      "bytes": 20675
+    },
+    {
+      "file": "python315-tests-final.log",
+      "sha256": "7423bb445baac68c5ba4fa0b34afcdbab49a3789e1da3fd81319cd49a8f4f377",
+      "bytes": 23792
+    },
+    {
+      "file": "ui-node26-tests.log",
+      "sha256": "87603aec46e3b6b595132bf8ea17782ed3535715cb2d51d172872491109812ca",
+      "bytes": 6218
+    },
+    {
+      "file": "dev-smokes-final.log",
+      "sha256": "a802114eb97237d072e047ece3da1e69c977f407c16b58665010054d226c36e9",
+      "bytes": 379
+    },
+    {
+      "file": "production-smoke-final.log",
+      "sha256": "c3d8354b853aecc3f24df8acbf68e6de25c73a2c13cf061e93f604efe5ae29ce",
+      "bytes": 276
+    },
+    {
+      "file": "runtime-contracts.log",
+      "sha256": "9c8dbe439ba38a15ca4c0bec843cb29e947b4f977e51e2bb2625fa5c61df0df9",
+      "bytes": 191
+    },
+    {
+      "file": "python-audits.log",
+      "sha256": "06bcaaa54235e511cc1d0d9f50ecc5b9ee16c07239273fd696a149e7a494b301",
+      "bytes": 7041
+    },
+    {
+      "file": "npm-audit.log",
+      "sha256": "6d8c5c8f3d7684adb070417bd608d01ae90aa3dc26a65af03ffda4955f38d9a3",
+      "bytes": 24
+    }
+  ],
+  "limitations": [
+    "Windows WAM job not executed on this Linux host.",
+    "No existing deployment or production data used; no publish/push/deploy.",
+    "HTTP localhost production-mode checks do not certify external TLS.",
+    "No sustained capacity/fault/HA or live Graph/SMB/NFS/OIDC campaign.",
+    "Official service-image advisory gate remains unresolved; full unfiltered app OS findings also remain."
+  ],
+  "reviewed_revision": {
+    "source_fingerprint": "8ce0c96e2897703eb3762bc17db124ea205d451f1a10a1cb05390866aa62a9cd",
+    "independent_runtime_diff_sha256": "2c330b002ef7e4902ef7aedf5e75b7ee9ba1b337183ba2ec9329796c1fb5a7af",
+    "postgresql_runbook_sha256": "d88413a48f59e1095fd354d1e1cd6275b201c034401704fcaa2a62d88c660ef3"
+  },
+  "independent_validation": {
+    "source_sha256": "06a8daef99822e83bde8d4be99f1bde4fe1212398d46388afaed3c6d9f43c3cd",
+    "source_file_count": 326,
+    "source_hash_manifest": "final-validation-sources.json",
+    "images": {
+      "api": {
+        "reference": "share-sentinel-images-api:20261203",
+        "image_manifest_id": "sha256:71b52934fc9ad3a61378dc6b79409a7ece999bfd5399f65c36b6e1ab498e5b97"
+      },
+      "worker": {
+        "reference": "share-sentinel-images-worker:20261203",
+        "image_manifest_id": "sha256:3365ff6937d96bf1168dd67fbc1268a4ae5781fd7e4ddbefc356b42b8b6c408e"
+      },
+      "collector": {
+        "reference": "share-sentinel-images-collector:20261203",
+        "image_manifest_id": "sha256:9ca238a26caa096776e8a201bf5dbfe8547643a98e059a3c8463a716c541eaf3"
+      }
+    },
+    "checks": [
+      {
+        "label": "api final image identity",
+        "command": [
+          "docker",
+          "image",
+          "inspect",
+          "share-sentinel-images-api:20261203",
+          "--format",
+          "{{.Id}}"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.037,
+        "stdout": "sha256:71b52934fc9ad3a61378dc6b79409a7ece999bfd5399f65c36b6e1ab498e5b97\n",
+        "stderr": ""
+      },
+      {
+        "label": "api native runtime without installers",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--tmpfs",
+          "/tmp:size=64m,mode=1777",
+          "--env",
+          "APP_ENV=test",
+          "--env",
+          "JWT_SECRET=SyntheticFinalRuntimeJwtSecret123456789",
+          "--env",
+          "TOKEN_PEPPER=SyntheticFinalRuntimeTokenPepper1234567",
+          "--env",
+          "DATABASE_URL=postgresql+psycopg://synthetic:unused@127.0.0.1:1/synthetic",
+          "--env",
+          "REDIS_URL=redis://127.0.0.1:1/0",
+          "--env",
+          "REDIS_CONNECT_TIMEOUT_SECONDS=1",
+          "--env",
+          "REDIS_SOCKET_TIMEOUT_SECONDS=1",
+          "--env",
+          "WORKER_DATABASE_CONNECT_TIMEOUT_SECONDS=1",
+          "--env",
+          "WORKER_HEARTBEAT_PATH=/tmp/final-heartbeat.json",
+          "--env",
+          "ARTIFACT_STORAGE_MIN_FREE_BYTES=0",
+          "--env",
+          "ARTIFACT_STORAGE_MIN_FREE_PERCENT=0",
+          "--tmpfs",
+          "/artifacts:size=16m,mode=1777",
+          "--entrypoint",
+          "python",
+          "share-sentinel-images-api:20261203",
+          "-c",
+          "\nimport importlib.metadata as metadata\nimport importlib.util\nimport json,shutil,sys\nassert sys.version_info[:2] == (3,15),sys.version\nfor package in ('pip','setuptools','wheel'):\n    try:\n        metadata.version(package)\n    except metadata.PackageNotFoundError:\n        pass\n    else:\n        raise AssertionError(f'installer metadata remains: {package}')\n    assert importlib.util.find_spec(package) is None, package\nassert importlib.util.find_spec('pkg_resources') is None\nassert all(shutil.which(name) is None for name in ('pip','pip3','pip3.15'))\n\nimport os,subprocess,time,urllib.request\nimport orjson,pydantic,pydantic_core,psycopg\nfrom cryptography.hazmat.primitives.asymmetric import rsa\nfrom app.security import hash_password,verify_password,make_access_token,decode_access_token\nassert psycopg.pq.__impl__ == 'binary'\nassert orjson.loads(orjson.dumps({'native':'\u0394','value':2**40})) == {'native':'\u0394','value':2**40}\nassert pydantic.TypeAdapter(list[int]).validate_python(['1']) == [1]\nassert rsa.generate_private_key(public_exponent=65537,key_size=2048).key_size == 2048\nencoded=hash_password('SyntheticFinalRuntimePassword123')\nassert verify_password('SyntheticFinalRuntimePassword123',encoded)\nassert not verify_password('WrongSyntheticPassword',encoded)\nassert decode_access_token(make_access_token('synthetic-user'))['sub'] == 'synthetic-user'\nprocess=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port','18000','--no-access-log'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)\ntry:\n    for _ in range(100):\n        try:\n            request=urllib.request.Request('http://127.0.0.1:18000/healthz',headers={'Host':'localhost'})\n            with urllib.request.urlopen(request,timeout=1) as response:\n                assert response.status == 200 and json.load(response) == {'ok':True}\n            break\n        except (OSError,ValueError):\n            if process.poll() is not None:\n                raise AssertionError(process.communicate())\n            time.sleep(.05)\n    else:\n        raise AssertionError('API liveness did not become available')\nfinally:\n    process.terminate()\n    try:process.communicate(timeout=10)\n    except subprocess.TimeoutExpired:\n        process.kill();process.communicate()\nprint(json.dumps({'python':sys.version.split()[0],'installer_packages':'absent','psycopg':metadata.version('psycopg'),'pydantic':pydantic.__version__,'orjson':orjson.__version__,'native_auth_crypto':'passed','uvicorn_http_healthz':'200'}))\n"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 2.782,
+        "stdout": "{\"python\": \"3.15.2\", \"installer_packages\": \"absent\", \"psycopg\": \"3.3.9\", \"pydantic\": \"2.14.4\", \"orjson\": \"3.13.0\", \"native_auth_crypto\": \"passed\", \"uvicorn_http_healthz\": \"200\"}\n",
+        "stderr": ""
+      },
+      {
+        "label": "worker final image identity",
+        "command": [
+          "docker",
+          "image",
+          "inspect",
+          "share-sentinel-images-worker:20261203",
+          "--format",
+          "{{.Id}}"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.035,
+        "stdout": "sha256:3365ff6937d96bf1168dd67fbc1268a4ae5781fd7e4ddbefc356b42b8b6c408e\n",
+        "stderr": ""
+      },
+      {
+        "label": "worker native runtime without installers",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--tmpfs",
+          "/tmp:size=64m,mode=1777",
+          "--env",
+          "APP_ENV=test",
+          "--env",
+          "JWT_SECRET=SyntheticFinalRuntimeJwtSecret123456789",
+          "--env",
+          "TOKEN_PEPPER=SyntheticFinalRuntimeTokenPepper1234567",
+          "--env",
+          "DATABASE_URL=postgresql+psycopg://synthetic:unused@127.0.0.1:1/synthetic",
+          "--env",
+          "REDIS_URL=redis://127.0.0.1:1/0",
+          "--env",
+          "REDIS_CONNECT_TIMEOUT_SECONDS=1",
+          "--env",
+          "REDIS_SOCKET_TIMEOUT_SECONDS=1",
+          "--env",
+          "WORKER_DATABASE_CONNECT_TIMEOUT_SECONDS=1",
+          "--env",
+          "WORKER_HEARTBEAT_PATH=/tmp/final-heartbeat.json",
+          "--env",
+          "ARTIFACT_STORAGE_MIN_FREE_BYTES=0",
+          "--env",
+          "ARTIFACT_STORAGE_MIN_FREE_PERCENT=0",
+          "--tmpfs",
+          "/artifacts:size=16m,mode=1777",
+          "--entrypoint",
+          "python",
+          "share-sentinel-images-worker:20261203",
+          "-c",
+          "\nimport importlib.metadata as metadata\nimport importlib.util\nimport json,shutil,sys\nassert sys.version_info[:2] == (3,15),sys.version\nfor package in ('pip','setuptools','wheel'):\n    try:\n        metadata.version(package)\n    except metadata.PackageNotFoundError:\n        pass\n    else:\n        raise AssertionError(f'installer metadata remains: {package}')\n    assert importlib.util.find_spec(package) is None, package\nassert importlib.util.find_spec('pkg_resources') is None\nassert all(shutil.which(name) is None for name in ('pip','pip3','pip3.15'))\n\nimport socket,subprocess\nfrom datetime import datetime,UTC\nfrom pathlib import Path\nimport ijson,psycopg\nfrom worker import main,healthcheck\nassert psycopg.pq.__impl__ == 'binary'\nassert ijson.backend == 'yajl2_c',ijson.backend\nassert list(ijson.items(__import__('io').BytesIO(b'{\"items\":[{\"size\":1099511627776}]}'),'items.item'))[0]['size'] == 2**40\nassert main.should_ack_stream_result('complete') and not main.should_ack_stream_result('busy')\nnow=datetime.now(UTC).isoformat()\nheartbeat=Path('/tmp/final-heartbeat.json')\nheartbeat.write_text(json.dumps({'heartbeat_schema_version':2,'instance_id':socket.gethostname(),'process_status':'alive','process_heartbeat_at':now,'main_checkpoint_at':now,'main_checkpoint_phase':'native_validation'}))\nhealthcheck.check_heartbeat(heartbeat,45)\nresult=subprocess.run([sys.executable,'-m','worker.healthcheck'],capture_output=True,text=True,timeout=10)\nassert result.returncode == 1,result\npayload=json.loads(result.stderr)\nassert payload['checks']['heartbeat']=='ok' and payload['checks']['artifact_storage']=='ok',payload\nassert payload['checks']['database']=='error' and payload['checks']['redis']=='degraded',payload\nprint(json.dumps({'python':sys.version.split()[0],'installer_packages':'absent','psycopg':metadata.version('psycopg'),'ijson_backend':ijson.backend,'heartbeat':'passed','isolated_unavailable_dependencies':'expected bounded healthcheck failure'}))\n"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 1.378,
+        "stdout": "{\"python\": \"3.15.2\", \"installer_packages\": \"absent\", \"psycopg\": \"3.3.9\", \"ijson_backend\": \"yajl2_c\", \"heartbeat\": \"passed\", \"isolated_unavailable_dependencies\": \"expected bounded healthcheck failure\"}\n",
+        "stderr": ""
+      },
+      {
+        "label": "collector final image identity",
+        "command": [
+          "docker",
+          "image",
+          "inspect",
+          "share-sentinel-images-collector:20261203",
+          "--format",
+          "{{.Id}}"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.039,
+        "stdout": "sha256:9ca238a26caa096776e8a201bf5dbfe8547643a98e059a3c8463a716c541eaf3\n",
+        "stderr": ""
+      },
+      {
+        "label": "collector native runtime without installers",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--tmpfs",
+          "/tmp:size=64m,mode=1777",
+          "--env",
+          "APP_ENV=test",
+          "--env",
+          "JWT_SECRET=SyntheticFinalRuntimeJwtSecret123456789",
+          "--env",
+          "TOKEN_PEPPER=SyntheticFinalRuntimeTokenPepper1234567",
+          "--env",
+          "DATABASE_URL=postgresql+psycopg://synthetic:unused@127.0.0.1:1/synthetic",
+          "--env",
+          "REDIS_URL=redis://127.0.0.1:1/0",
+          "--env",
+          "REDIS_CONNECT_TIMEOUT_SECONDS=1",
+          "--env",
+          "REDIS_SOCKET_TIMEOUT_SECONDS=1",
+          "--env",
+          "WORKER_DATABASE_CONNECT_TIMEOUT_SECONDS=1",
+          "--env",
+          "WORKER_HEARTBEAT_PATH=/tmp/final-heartbeat.json",
+          "--env",
+          "ARTIFACT_STORAGE_MIN_FREE_BYTES=0",
+          "--env",
+          "ARTIFACT_STORAGE_MIN_FREE_PERCENT=0",
+          "--tmpfs",
+          "/data:size=64m,mode=1777",
+          "--entrypoint",
+          "python",
+          "share-sentinel-images-collector:20261203",
+          "-c",
+          "\nimport importlib.metadata as metadata\nimport importlib.util\nimport json,shutil,sys\nassert sys.version_info[:2] == (3,15),sys.version\nfor package in ('pip','setuptools','wheel'):\n    try:\n        metadata.version(package)\n    except metadata.PackageNotFoundError:\n        pass\n    else:\n        raise AssertionError(f'installer metadata remains: {package}')\n    assert importlib.util.find_spec(package) is None, package\nassert importlib.util.find_spec('pkg_resources') is None\nassert all(shutil.which(name) is None for name in ('pip','pip3','pip3.15'))\n\nimport os,subprocess\nfrom pathlib import Path\nsys.path.insert(0,'/opt/share-sentinel')\nimport share_sentinel_collector as collector\nimport share_sentinel_sharepoint\nimport msal,requests\nfrom impacket.smbconnection import SMBConnection\nfrom impacket.krb5.ccache import CCache\nfrom sharepoint.graph import GraphClient\nfrom sharepoint.state import SharePointStateStore\nassert collector.SMBConnection is SMBConnection\nassert shutil.which('showmount')\nsubprocess.run(['showmount','--version'],check=True,capture_output=True)\nroot=Path('/data/final-native-check')\nroot.mkdir(mode=0o700)\nSharePointStateStore(root/'state.sqlite3').initialize()\nartifact=root/'scan.ndjson'\nwriter=collector.NDJSONWriter(str(artifact),False)\nwriter.emit({'type':'run_meta','run_id':'synthetic','tool':'synthetic','tool_version':'1','schema_version':1,'started_at':'2026-12-03T00:00:00Z'})\nwriter.emit({'type':'run_end','run_id':'synthetic','finished_at':'2026-12-03T00:00:01Z','stats':{}})\nwriter.close(keep_output=True)\nassert [json.loads(line)['type'] for line in artifact.read_text().splitlines()] == ['run_meta','run_end']\nassert artifact.stat().st_mode & 0o077 == 0\nprint(json.dumps({'python':sys.version.split()[0],'installer_packages':'absent','impacket':metadata.version('impacket'),'msal':metadata.version('msal'),'smb_kerberos_imports':'passed','nfs_tool':'available; no probe issued','sharepoint_private_sqlite':'passed','atomic_artifact_writer':'passed'}))\n"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.928,
+        "stdout": "{\"python\": \"3.15.2\", \"installer_packages\": \"absent\", \"impacket\": \"0.13.1\", \"msal\": \"1.37.0\", \"smb_kerberos_imports\": \"passed\", \"nfs_tool\": \"available; no probe issued\", \"sharepoint_private_sqlite\": \"passed\", \"atomic_artifact_writer\": \"passed\"}\n",
+        "stderr": ""
+      },
+      {
+        "label": "collector CLI --help",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--tmpfs",
+          "/data:size=64m,mode=1777",
+          "share-sentinel-images-collector:20261203",
+          "--help"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.799,
+        "stdout": "Collector modes: SMB/NFS options are the default; use 'sharepoint --help' for SharePoint Online inventory.\n\nusage: share_sentinel_collector.py [-h] [--hosts HOSTS] [--cidr CIDR]\n                                   [--share-types {smb,nfs,both}]\n                                   [--output OUTPUT] [--gzip]\n                                   [--workers WORKERS] [--timeout TIMEOUT]\n                                   [--max-targets MAX_TARGETS]\n                                   [--max-artifact-bytes MAX_ARTIFACT_BYTES]\n                                   [--operator-label OPERATOR_LABEL] [-v | -q]\n                                   [--progress-interval PROGRESS_INTERVAL]\n                                   [--smb-anonymous] [--username USERNAME]\n                                   [--password PASSWORD] [--hashes HASHES]\n                                   [--domain DOMAIN] [--local-auth]\n                                   [--kerberos] [--ccache CCACHE]\n                                   [--use-session-creds]\n                                   [--max-depth MAX_DEPTH]\n                                   [--max-entries-per-share MAX_ENTRIES_PER_SHARE]\n                                   [--access-probe-limit ACCESS_PROBE_LIMIT]\n                                   [--smb-permissions {none,root,sampled}]\n                                   [--smb-permission-sample-limit SMB_PERMISSION_SAMPLE_LIMIT]\n                                   [--include-share INCLUDE_SHARE]\n                                   [--exclude-share EXCLUDE_SHARE]\n                                   [--exclude-path-regex EXCLUDE_PATH_REGEX]\n                                   [--extensions-only EXTENSIONS_ONLY]\n                                   [--upload] [--api-base API_BASE]\n                                   [--project-id PROJECT_ID]\n                                   [--api-token API_TOKEN]\n                                   [--run-name RUN_NAME]\n                                   [--upload-timeout UPLOAD_TIMEOUT]\n                                   [--upload-attempts UPLOAD_ATTEMPTS]\n\nCollect SMB and/or NFS share inventory and write a streaming NDJSON or compact JSON artifact.\n\nWorkflow:\n  1) Select targets with --hosts and/or --cidr\n  2) Choose --share-types smb|nfs|both\n  3) Pick SMB auth mode if SMB is enabled\n  4) Save streaming NDJSON (.ndjson/.jsonl) or compatibility JSON (.json), then optionally upload\n\noptions:\n  -h, --help            show this help message and exit\n\nCommon Options:\n  --hosts HOSTS         Path to newline-separated hosts (IPs or hostnames).\n  --cidr CIDR           Target CIDR range. Can be repeated.\n  --share-types {smb,nfs,both}\n                        Share protocols to scan.\n  --output OUTPUT       Write streaming .ndjson/.jsonl or bounded\n                        compatibility .json output. Output is only committed\n                        when scan data is collected.\n  --gzip                Gzip-compress file output; requires a matching .gz\n                        output suffix.\n  --workers WORKERS     Concurrent host workers.\n  --timeout TIMEOUT     Per-network-operation timeout in seconds.\n  --max-targets MAX_TARGETS\n                        Fail before scanning more than this many unique\n                        targets (0 disables the guard).\n  --max-artifact-bytes MAX_ARTIFACT_BYTES\n                        Maximum uncompressed NDJSON bytes buffered locally\n                        before aborting safely (default: 10737418240; 0\n                        disables the guard).\n  --operator-label OPERATOR_LABEL\n                        Optional operator label stored in run metadata.\n  -v, --verbose         Increase stderr detail (-v reports each host; -vv also\n                        reports protocol/share activity).\n  -q, --quiet           Suppress routine progress and completion messages;\n                        errors still use stderr.\n  --progress-interval PROGRESS_INTERVAL\n                        Seconds between stderr progress reports (0 disables\n                        periodic reports).\n\nSMB Authentication:\n  --smb-anonymous       Force anonymous SMB session.\n  --username USERNAME   SMB identity as USER, DOMAIN\\USER, DOMAIN/USER, or\n                        USER@REALM.\n  --password PASSWORD   SMB password for NTLM/Kerberos (prefer\n                        SHARE_SENTINEL_SMB_PASSWORD).\n  --hashes HASHES       LM:NT hash pair for NTLM auth (prefer\n                        SHARE_SENTINEL_SMB_HASHES).\n  --domain DOMAIN       SMB domain for NTLM/Kerberos.\n  --local-auth          Use local SAM auth (empty domain) for NTLM.\n  --kerberos            Use Kerberos authentication for SMB.\n  --ccache CCACHE       Use Kerberos credential cache.\n  --use-session-creds   Use current Kerberos session credentials from\n                        KRB5CCNAME/default cache (implies --kerberos).\n\nEnumeration Tuning:\n  --max-depth MAX_DEPTH\n                        Max directory traversal depth per share.\n  --max-entries-per-share MAX_ENTRIES_PER_SHARE\n                        Cap listed entries per share/export.\n  --access-probe-limit ACCESS_PROBE_LIMIT\n                        Maximum discovered directories and files sampled per\n                        SMB share for non-mutating access probes (0 disables\n                        explicit handle probes; directory listing evidence is\n                        still recorded).\n  --smb-permissions {none,root,sampled}\n                        Collect non-mutating SMB owner/group/DACL evidence\n                        using READ_CONTROL: none disables it, root assesses\n                        only the share root (default), and sampled also\n                        assesses a deterministic bounded set of visible\n                        directories and files.\n  --smb-permission-sample-limit SMB_PERMISSION_SAMPLE_LIMIT\n                        Deterministic directory and file samples per SMB share\n                        in sampled mode (default: 2; maximum: 10).\n  --include-share INCLUDE_SHARE\n                        Known SMB share name to scan. Can be repeated; skips\n                        share enumeration when provided.\n  --exclude-share EXCLUDE_SHARE\n                        SMB share name to skip. Can be repeated.\n  --exclude-path-regex EXCLUDE_PATH_REGEX\n                        Regex for paths to exclude.\n  --extensions-only EXTENSIONS_ONLY\n                        Comma-separated file extensions filter, e.g.\n                        .docx,.pdf\n\nUpload:\n  --upload              Upload artifact to Share Sentinel API after scan.\n  --api-base API_BASE   API base URL, e.g. https://api.example\n  --project-id PROJECT_ID\n                        Destination project UUID.\n  --api-token API_TOKEN\n                        API token with run write scope (prefer\n                        SHARE_SENTINEL_API_TOKEN).\n  --run-name RUN_NAME   Run name for uploaded scan.\n  --upload-timeout UPLOAD_TIMEOUT\n                        Timeout in seconds for each API create/upload attempt.\n  --upload-attempts UPLOAD_ATTEMPTS\n                        Maximum attempts for transient API/network failures.\n\nExamples:\n  Authenticated SMB scan:\n    share_sentinel_collector.py --hosts hosts.txt --share-types smb --domain CORP --username svc_scan --password '***' --output run.ndjson.gz --gzip\n\n  Domain-qualified username (quote backslashes, or use an unquoted forward slash):\n    share_sentinel_collector.py --hosts hosts.txt --username 'CORP\\svc_scan' --password '***' --output run.ndjson\n    share_sentinel_collector.py --hosts hosts.txt --username CORP/svc_scan --password '***' --output run.ndjson\n\n  Domain shell / ticket cache auth:\n    share_sentinel_collector.py --hosts hosts.txt --share-types smb --use-session-creds --output kerberos.ndjson\n\n  Anonymous SMB scan:\n    share_sentinel_collector.py --cidr 10.20.0.0/24 --share-types smb --smb-anonymous --output anon.ndjson\n\n  NFS + SMB combined scan:\n    share_sentinel_collector.py --hosts hosts.txt --share-types both --username corp\\\\svc_scan --password '***' --output combined.ndjson.gz --gzip\n\n  Upload after scan:\n    share_sentinel_collector.py --hosts hosts.txt --share-types smb --username svc --password '***' --upload --api-base https://api.example --project-id <uuid> --api-token <token>\n\nNotes:\n  - SMB authentication modes:\n      * NTLM: set --username (and password or hashes)\n      * Usernames: USER, DOMAIN\\USER, DOMAIN/USER, and USER@REALM are accepted\n      * In POSIX shells, quote DOMAIN\\USER; an unquoted single backslash is removed by the shell\n      * Kerberos: add --kerberos and use a domain-qualified username or --domain\n      * Session credentials: use --use-session-creds to use the active Kerberos ticket cache\n      * Anonymous: set --smb-anonymous or omit SMB credentials\n  - NFS uses a non-mutating v4 NULL probe plus `showmount -e`; neither operation proves filesystem access.\n  - Progress and diagnostics are written to stderr; NDJSON written to stdout remains clean.\n  - Ctrl-C drains bounded in-flight work, preserves a partial artifact, and exits 130.\n  - When no endpoint/resource/item/error data is collected, output files are not written.\n",
+        "stderr": ""
+      },
+      {
+        "label": "collector CLI sharepoint --help",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--tmpfs",
+          "/data:size=64m,mode=1777",
+          "share-sentinel-images-collector:20261203",
+          "sharepoint",
+          "--help"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.877,
+        "stdout": "usage: share_sentinel_sharepoint.py [-h]\n                                    --auth {app,interactive,wam,token,iwa}\n                                    [--tenant-id TENANT_ID]\n                                    [--graph-cloud {global,gcc-high,dod,china}]\n                                    [--client-id CLIENT_ID]\n                                    [--client-secret-env CLIENT_SECRET_ENV]\n                                    [--certificate-path CERTIFICATE_PATH]\n                                    [--certificate-thumbprint CERTIFICATE_THUMBPRINT]\n                                    [--certificate-passphrase-env CERTIFICATE_PASSPHRASE_ENV]\n                                    [--certificate-send-x5c]\n                                    [--login-hint LOGIN_HINT]\n                                    [--token-env TOKEN_ENV |\n                                    --token-file TOKEN_FILE | --token-stdin]\n                                    [--token-type {auto,delegated,application}]\n                                    [--assessed-identity ASSESSED_IDENTITY]\n                                    [--site SITE]\n                                    [--discovery {site-search,drive-search}]\n                                    [--no-files] [--full-sync | --reset-delta]\n                                    [--max-sites MAX_SITES |\n                                    --unlimited-sites]\n                                    [--max-libraries MAX_LIBRARIES |\n                                    --unlimited-libraries]\n                                    [--max-items MAX_ITEMS |\n                                    --unlimited-items]\n                                    [--permissions {none,library_roots,all_items}]\n                                    [--max-permission-objects MAX_PERMISSION_OBJECTS]\n                                    [--max-permission-http-attempts MAX_PERMISSION_HTTP_ATTEMPTS]\n                                    [--max-permission-entries MAX_PERMISSION_ENTRIES]\n                                    [--permission-concurrency PERMISSION_CONCURRENCY]\n                                    [--max-pages MAX_PAGES]\n                                    [--max-graph-http-attempts MAX_GRAPH_HTTP_ATTEMPTS]\n                                    [--graph-concurrency GRAPH_CONCURRENCY]\n                                    [--connect-timeout CONNECT_TIMEOUT]\n                                    [--read-timeout READ_TIMEOUT]\n                                    [--graph-attempts GRAPH_ATTEMPTS]\n                                    [--max-retry-delay MAX_RETRY_DELAY]\n                                    [--max-response-bytes MAX_RESPONSE_BYTES]\n                                    [--state-path STATE_PATH] [-o OUTPUT]\n                                    [--gzip]\n                                    [--max-artifact-bytes MAX_ARTIFACT_BYTES]\n                                    [--operator-label OPERATOR_LABEL]\n                                    [--run-id RUN_ID] [--run-name RUN_NAME]\n                                    [--upload] [--api-base API_BASE]\n                                    [--project-id PROJECT_ID]\n                                    [--api-token-env API_TOKEN_ENV]\n                                    [--upload-timeout UPLOAD_TIMEOUT]\n                                    [--upload-attempts UPLOAD_ATTEMPTS] [-v |\n                                    --quiet]\n                                    [--progress-interval PROGRESS_INTERVAL]\n\nInventory SharePoint Online sites, document libraries, filenames, folders, and metadata\nthrough Microsoft Graph without downloading document content.\n\nApp authentication provides scheduled tenant inventory. Delegated authentication provides\na security-trimmed view of what the assessed user can discover; it is not authoritative\ntenant inventory.\n\noptions:\n  -h, --help            show this help message and exit\n  --auth {app,interactive,wam,token,iwa}\n                        Microsoft Graph authentication provider\n  --tenant-id TENANT_ID\n                        Entra tenant ID (or SHARE_SENTINEL_GRAPH_TENANT_ID)\n  --graph-cloud {global,gcc-high,dod,china}\n                        Microsoft Graph deployment: global (including\n                        Microsoft 365 GCC), gcc-high, dod, or china\n  --client-id CLIENT_ID\n                        Entra application/public-client ID (or\n                        SHARE_SENTINEL_GRAPH_CLIENT_ID)\n  --client-secret-env CLIENT_SECRET_ENV\n                        environment variable containing app secret (default:\n                        SHARE_SENTINEL_GRAPH_CLIENT_SECRET)\n  --certificate-path CERTIFICATE_PATH\n                        user-protected PEM private-key/certificate bundle for\n                        app authentication\n  --certificate-thumbprint CERTIFICATE_THUMBPRINT\n                        optional SHA-1 certificate thumbprint; prefer a bundle\n                        with its public certificate\n  --certificate-passphrase-env CERTIFICATE_PASSPHRASE_ENV\n                        environment variable containing an encrypted PEM key\n                        passphrase (default:\n                        SHARE_SENTINEL_GRAPH_CERTIFICATE_PASSPHRASE)\n  --certificate-send-x5c\n                        send the configured public certificate chain for\n                        Subject Name/Issuer authentication\n  --login-hint LOGIN_HINT\n                        delegated account UPN hint; required for IWA\n  --token-env TOKEN_ENV\n                        environment variable containing an imported token\n                        (default: GRAPH_ACCESS_TOKEN)\n  --token-file TOKEN_FILE\n                        user-protected file containing an imported token\n  --token-stdin         read an imported token from stdin\n  --token-type {auto,delegated,application}\n                        token context for opaque imported tokens (JWT tokens\n                        are inspected automatically)\n  --assessed-identity ASSESSED_IDENTITY\n                        stable user UPN/label required for opaque delegated\n                        token attribution\n  --site SITE           target a Graph site ID or HTTPS SharePoint site URL\n                        (repeatable)\n  --discovery {site-search,drive-search}\n                        delegated security-trimmed discovery strategy\n                        (default: site-search)\n  --no-files            inventory sites/libraries only\n  --full-sync           ignore checkpoints for this run; replace state only\n                        after successful finalization\n  --reset-delta         perform a safe replacement full sync without deleting\n                        working state up front\n  --max-sites MAX_SITES\n                        maximum discovered sites (default: 10000)\n  --unlimited-sites     explicitly disable the site-count guard; the Graph\n                        request budget still applies\n  --max-libraries MAX_LIBRARIES\n                        maximum discovered document libraries (default: 50000)\n  --unlimited-libraries\n                        explicitly disable the library-count guard; the Graph\n                        request budget still applies\n  --max-items MAX_ITEMS\n                        maximum materialized items per run (default: 2000000)\n  --unlimited-items     explicitly disable the item-count guard; artifact and\n                        Graph request guards still apply\n  --permissions {none,library_roots,all_items}\n                        collect direct Graph permission evidence: none,\n                        library roots only, or every materialized item\n                        (default: none)\n  --max-permission-objects MAX_PERMISSION_OBJECTS\n                        maximum library roots/items sent to the Graph\n                        permissions endpoint (default: 10000)\n  --max-permission-http-attempts MAX_PERMISSION_HTTP_ATTEMPTS\n                        maximum permission HTTP attempts including pages and\n                        retries (default: 25000)\n  --max-permission-entries MAX_PERMISSION_ENTRIES\n                        maximum normalized permission-entry records emitted\n                        (default: 100000)\n  --permission-concurrency PERMISSION_CONCURRENCY\n                        concurrent direct-permission requests (1-8; default:\n                        2)\n  --max-pages MAX_PAGES\n                        maximum pages in each Microsoft Graph paging sequence\n                        (default: 100000)\n  --max-graph-http-attempts MAX_GRAPH_HTTP_ATTEMPTS\n                        run-wide Graph HTTP-attempt budget including retries\n                        and permission requests (default: 250000)\n  --graph-concurrency GRAPH_CONCURRENCY\n                        concurrent document-library scans (1-16; default: 4)\n  --connect-timeout CONNECT_TIMEOUT\n                        Microsoft Graph connection timeout in seconds\n                        (default: 10)\n  --read-timeout READ_TIMEOUT\n                        Microsoft Graph response read timeout in seconds\n                        (default: 60)\n  --graph-attempts GRAPH_ATTEMPTS\n                        maximum attempts per retriable Graph request (1-20;\n                        default: 5)\n  --max-retry-delay MAX_RETRY_DELAY\n                        maximum acceptable Graph retry delay in seconds\n                        (default: 120)\n  --max-response-bytes MAX_RESPONSE_BYTES\n                        maximum bytes accepted in one Graph JSON response\n                        (default: 33554432)\n  --state-path STATE_PATH\n                        local SQLite metadata/delta state path\n  -o, --output OUTPUT   schema-v1 NDJSON path, .ndjson.gz path, or '-' for\n                        stdout (default: -)\n  --gzip                gzip file output\n  --max-artifact-bytes MAX_ARTIFACT_BYTES\n  --operator-label OPERATOR_LABEL\n  --run-id RUN_ID       UUID run ID (generated by default)\n  --run-name RUN_NAME\n  --upload\n  --api-base API_BASE\n  --project-id PROJECT_ID\n  --api-token-env API_TOKEN_ENV\n  --upload-timeout UPLOAD_TIMEOUT\n  --upload-attempts UPLOAD_ATTEMPTS\n  -v, --verbose         show library details; repeat for additional\n                        diagnostics\n  --quiet               suppress authentication, progress, and final summary\n                        output\n  --progress-interval PROGRESS_INTERVAL\n                        minimum seconds between progress reports (0 disables;\n                        default: 5)\n",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax bootstrap.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/bootstrap.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/check-compose-hardening.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/check-compose-hardening.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/check-postgres-storage.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/check-postgres-storage.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/check-ui-runtime-config.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/check-ui-runtime-config.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/check-ui-shell.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/check-ui-shell.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/doctor.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/doctor.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/smoke-ingest.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/smoke-ingest.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/smoke-production.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/smoke-production.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/smoke-routes.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/smoke-routes.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Bash syntax scripts/smoke-sharepoint-ingest.sh",
+        "command": [
+          "bash",
+          "-n",
+          "/home/patrik/share-sentinel/scripts/smoke-sharepoint-ingest.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "UI entrypoint shell syntax",
+        "command": [
+          "sh",
+          "-n",
+          "/home/patrik/share-sentinel/ui/docker-entrypoint.d/40-runtime-config.sh"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.001,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "Workflow YAML syntax",
+        "command": [
+          "/home/patrik/share-sentinel/.venv-review/bin/python",
+          "-c",
+          "import yaml; from pathlib import Path; files=sorted(Path('.github/workflows').glob('*.yml')); [yaml.safe_load(p.read_text()) for p in files]; print('Parsed',len(files),'workflow YAML files')"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.05,
+        "stdout": "Parsed 2 workflow YAML files\n",
+        "stderr": ""
+      },
+      {
+        "label": "Base Compose hardening synthetic example",
+        "command": [
+          "./scripts/check-compose-hardening.sh",
+          "--env-file",
+          ".env.example",
+          "-f",
+          "docker-compose.yml"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.108,
+        "stdout": "Compose hardening checks passed\n",
+        "stderr": ""
+      },
+      {
+        "label": "Development Compose hardening synthetic example",
+        "command": [
+          "./scripts/check-compose-hardening.sh",
+          "--env-file",
+          ".env.example",
+          "-f",
+          "docker-compose.yml",
+          "-f",
+          "docker-compose.dev.yml",
+          "--profile",
+          "tools"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.112,
+        "stdout": "Compose hardening checks passed\n",
+        "stderr": ""
+      },
+      {
+        "label": "PostgreSQL19 legacy storage guard",
+        "command": [
+          "./scripts/check-postgres-storage.sh",
+          "postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 1.04,
+        "stdout": "PostgreSQL legacy storage was rejected without replacing the retained markers\n",
+        "stderr": ""
+      },
+      {
+        "label": "api final identity recheck",
+        "command": [
+          "docker",
+          "image",
+          "inspect",
+          "share-sentinel-images-api:20261203",
+          "--format",
+          "{{.Id}}"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.037,
+        "stdout": "sha256:71b52934fc9ad3a61378dc6b79409a7ece999bfd5399f65c36b6e1ab498e5b97\n",
+        "stderr": ""
+      },
+      {
+        "label": "worker final identity recheck",
+        "command": [
+          "docker",
+          "image",
+          "inspect",
+          "share-sentinel-images-worker:20261203",
+          "--format",
+          "{{.Id}}"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.033,
+        "stdout": "sha256:3365ff6937d96bf1168dd67fbc1268a4ae5781fd7e4ddbefc356b42b8b6c408e\n",
+        "stderr": ""
+      },
+      {
+        "label": "collector final identity recheck",
+        "command": [
+          "docker",
+          "image",
+          "inspect",
+          "share-sentinel-images-collector:20261203",
+          "--format",
+          "{{.Id}}"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.037,
+        "stdout": "sha256:9ca238a26caa096776e8a201bf5dbfe8547643a98e059a3c8463a716c541eaf3\n",
+        "stderr": ""
+      },
+      {
+        "label": "Final diff whitespace check",
+        "command": [
+          "git",
+          "diff",
+          "--check"
+        ],
+        "exit_status": 0,
+        "duration_seconds": 0.005,
+        "stdout": "",
+        "stderr": ""
+      }
+    ],
+    "limitations": [
+      "Native Windows WAM not exercised; Windows remains Python3.14.",
+      "No live SMB/NFS/Graph collection or existing deployment used.",
+      "Worker dependency-absence check is an expected negative result; full stack positive health is owned by root.",
+      "Workflow YAML was parsed, not executed on GitHub Actions."
+    ]
+  },
+  "independent_validation_log_sha256": "2e1dae37d0eb13097871a36b48849fb5c22b27c0476d56293ec5827980d48dc3",
+  "tested_runtime_images": {
+    "api": {
+      "container_image_id": "sha256:71b52934fc9ad3a61378dc6b79409a7ece999bfd5399f65c36b6e1ab498e5b97",
+      "reference": "share-sentinel-images-api:20261203",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0
+    },
+    "worker": {
+      "container_image_id": "sha256:3365ff6937d96bf1168dd67fbc1268a4ae5781fd7e4ddbefc356b42b8b6c408e",
+      "reference": "share-sentinel-images-worker:20261203",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0
+    },
+    "ui": {
+      "container_image_id": "sha256:326c7f4c744f85db58fcf2af32382cf6695ebb627be024a7cfc0d74b5ac8140f",
+      "reference": "share-sentinel-images-ui:20261203",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0
+    },
+    "bootstrap": {
+      "container_image_id": "sha256:71b52934fc9ad3a61378dc6b79409a7ece999bfd5399f65c36b6e1ab498e5b97",
+      "reference": "share-sentinel-images-api:20261203",
+      "status": "exited",
+      "health": null,
+      "exit_code": 0
+    },
+    "db": {
+      "container_image_id": "sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e",
+      "reference": "postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0
+    },
+    "redis": {
+      "container_image_id": "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed",
+      "reference": "redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0
+    },
+    "gateway": {
+      "container_image_id": "sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17",
+      "reference": "traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17",
+      "status": "running",
+      "health": "healthy",
+      "exit_code": 0
+    }
+  }
+}

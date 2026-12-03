@@ -127,7 +127,7 @@ Exit codes are:
 
 ## Capacity and scheduling
 
-Migration `0020_run_retention_indexes` builds restart-safe concurrent indexes for artifact-pointer checks and every cascading or set-null foreign-key path reached when a run is deleted, including comparison, finding, occurrence, resource, item, permission, and item-history descendants. Apply that migration before using retention on a populated deployment. Monitor its concurrent index builds like any production schema change; CI exercises both the migration and a real cascade against PostgreSQL 16.
+Migration `0020_run_retention_indexes` builds restart-safe concurrent indexes for artifact-pointer checks and every cascading or set-null foreign-key path reached when a run is deleted, including comparison, finding, occurrence, resource, item, permission, and item-history descendants. Apply that migration before using retention on a populated deployment. Monitor its concurrent index builds like any production schema change; CI exercises both the migration and a real cascade against PostgreSQL 19.
 
 The planning query ranks terminal runs across the selected scope. A project filter reduces its working set and is strongly recommended for the first pass and for very large installations. Run maintenance away from ingest peaks, monitor query duration, lock waits, WAL, replica lag, filesystem latency, and orphan counts, and keep normal database/artifact free-space alarms active.
 

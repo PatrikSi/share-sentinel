@@ -1,11 +1,11 @@
-FROM node:24.23.0-alpine AS build
+FROM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
 COPY . .
 RUN npm run build
 
-FROM nginx:1.31.3-alpine
+FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 RUN apk upgrade --no-cache \
     && addgroup -S -g 10001 app \
     && adduser -S -D -H -u 10001 -G app app

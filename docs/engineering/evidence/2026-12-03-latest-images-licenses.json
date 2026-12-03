@@ -1,0 +1,192 @@
+{
+  "scope": "Exact updated runtime wheel metadata/notices from the initial built candidate; same dependency versions retained in final images. Build tools removed from final runtime. Triage only, no legal clearance or inferred license election.",
+  "packages": [
+    {
+      "name": "pydantic",
+      "version": "2.14.4",
+      "requires_python": ">=3.10",
+      "license_expression": "MIT",
+      "license_field": null,
+      "license_classifiers": [],
+      "requires_dist": [
+        "annotated-types>=0.6.0",
+        "pydantic-core==2.50.5",
+        "typing-extensions>=4.16.0",
+        "typing-inspection>=0.4.4",
+        "email-validator>=2.0.0; extra == 'email'",
+        "tzdata; (platform_system == 'Windows') and extra == 'timezone'"
+      ],
+      "license_files": [
+        {
+          "file": "pydantic-2.14.4.dist-info/licenses/LICENSE",
+          "sha256": "a9e186f3ca16b5eef84318e7a701721351a00cb7b8ae3a4394b67b49e3529ef3",
+          "bytes": 1129
+        }
+      ]
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.50.5",
+      "requires_python": ">=3.10",
+      "license_expression": "MIT",
+      "license_field": null,
+      "license_classifiers": [],
+      "requires_dist": [
+        "typing-extensions>=4.16.0"
+      ],
+      "license_files": [
+        {
+          "file": "pydantic_core-2.50.5.dist-info/licenses/LICENSE",
+          "sha256": "2afdd30d54b4d62b6f488a6bcc1546e84ec5061f13f4209c03d012348783795a",
+          "bytes": 1080
+        }
+      ]
+    },
+    {
+      "name": "pydantic-settings",
+      "version": "2.14.2",
+      "requires_python": ">=3.10",
+      "license_expression": "MIT",
+      "license_field": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "requires_dist": [
+        "pydantic>=2.7.0",
+        "python-dotenv>=0.21.0",
+        "typing-inspection>=0.4.0",
+        "boto3>=1.35.0; extra == 'aws-secrets-manager'",
+        "types-boto3[secretsmanager]; extra == 'aws-secrets-manager'",
+        "azure-identity>=1.16.0; extra == 'azure-key-vault'",
+        "azure-keyvault-secrets>=4.8.0; extra == 'azure-key-vault'",
+        "google-cloud-secret-manager>=2.23.1; extra == 'gcp-secret-manager'",
+        "tomli>=2.0.1; extra == 'toml'",
+        "pyyaml>=6.0.1; extra == 'yaml'"
+      ],
+      "license_files": [
+        {
+          "file": "pydantic_settings-2.14.2.dist-info/licenses/LICENSE",
+          "sha256": "eb355a753e020346d33d83bf9769135b89fc610568ac531a01c295bcee7fd998",
+          "bytes": 1103
+        }
+      ]
+    },
+    {
+      "name": "psycopg",
+      "version": "3.3.9",
+      "requires_python": ">=3.10",
+      "license_expression": "LGPL-3.0-only",
+      "license_field": null,
+      "license_classifiers": [],
+      "requires_dist": [
+        "typing-extensions>=4.6; python_version < \"3.13\"",
+        "tzdata; sys_platform == \"win32\"",
+        "psycopg-c==3.3.9; implementation_name != \"pypy\" and extra == \"c\"",
+        "psycopg-binary==3.3.9; implementation_name != \"pypy\" and extra == \"binary\"",
+        "psycopg-pool; extra == \"pool\"",
+        "anyio>=4.0; extra == \"test\"",
+        "mypy>=2.1.0; implementation_name != \"pypy\" and extra == \"test\"",
+        "pproxy>=2.7; extra == \"test\"",
+        "pytest>=6.2.5; extra == \"test\"",
+        "pytest-cov>=3.0; extra == \"test\"",
+        "pytest-randomly>=3.5; extra == \"test\"",
+        "ast-comments>=1.1.2; extra == \"dev\"",
+        "black>=26.1.0; extra == \"dev\"",
+        "codespell>=2.2; extra == \"dev\"",
+        "cython-lint>=0.21; extra == \"dev\"",
+        "dnspython>=2.1; extra == \"dev\"",
+        "flake8>=4.0; extra == \"dev\"",
+        "isort[colors]>=6.0; extra == \"dev\"",
+        "isort-psycopg>=0.0.3; extra == \"dev\"",
+        "mypy>=2.1.0; extra == \"dev\"",
+        "pre-commit>=4.0.1; extra == \"dev\"",
+        "types-setuptools>=57.4; extra == \"dev\"",
+        "types-shapely>=2.0; extra == \"dev\"",
+        "wheel>=0.37; extra == \"dev\"",
+        "Sphinx>=9.1; extra == \"docs\"",
+        "furo==2025.12.19; extra == \"docs\"",
+        "sphinx-autobuild>=2025.8.25; extra == \"docs\"",
+        "sphinx-autodoc-typehints>=3.10.2; extra == \"docs\""
+      ],
+      "license_files": [
+        {
+          "file": "psycopg-3.3.9.dist-info/licenses/LICENSE.txt",
+          "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+          "bytes": 7652
+        }
+      ]
+    },
+    {
+      "name": "psycopg-binary",
+      "version": "3.3.9",
+      "requires_python": ">=3.10",
+      "license_expression": "LGPL-3.0-only",
+      "license_field": null,
+      "license_classifiers": [],
+      "requires_dist": [],
+      "license_files": [
+        {
+          "file": "psycopg_binary-3.3.9.dist-info/licenses/LICENSE.txt",
+          "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+          "bytes": 7652
+        }
+      ]
+    },
+    {
+      "name": "orjson",
+      "version": "3.13.0",
+      "requires_python": ">=3.10",
+      "license_expression": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+      "license_field": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License",
+        "License :: OSI Approved :: MIT License",
+        "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)"
+      ],
+      "requires_dist": [],
+      "license_files": [
+        {
+          "file": "orjson-3.13.0.dist-info/licenses/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "bytes": 10847
+        },
+        {
+          "file": "orjson-3.13.0.dist-info/licenses/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "bytes": 1023
+        },
+        {
+          "file": "orjson-3.13.0.dist-info/licenses/LICENSE-MPL-2.0",
+          "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+          "bytes": 16727
+        }
+      ]
+    },
+    {
+      "name": "ijson",
+      "version": "3.6.0",
+      "requires_python": ">=3.10",
+      "license_expression": "BSD-3-Clause AND ISC",
+      "license_field": null,
+      "license_classifiers": [],
+      "requires_dist": [],
+      "license_files": [
+        {
+          "file": "ijson-3.6.0.dist-info/licenses/LICENSE.txt",
+          "sha256": "e5c6f4cfe2d71620ea58a4aa9f9b1c61bf6b0e91fbd0e188e0998fe6c3cf8d00",
+          "bytes": 2265
+        }
+      ]
+    }
+  ],
+  "redis_license_options": [
+    "RSALv2",
+    "SSPLv1",
+    "AGPLv3"
+  ],
+  "redis_prior_options_retained": [
+    "RSALv2",
+    "SSPLv1"
+  ],
+  "redis_source": "https://github.com/redis/redis/blob/8.12.0/LICENSE.txt"
+}

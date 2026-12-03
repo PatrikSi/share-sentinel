@@ -14,7 +14,7 @@ The default collector writes the schema-v1 NDJSON format used by the rest of Sha
 From the repository:
 
 ```bash
-python3.11 -m venv collector/.venv
+python3.15 -m venv collector/.venv
 source collector/.venv/bin/activate
 pip install -r collector/requirements.txt
 python collector/share_sentinel_sharepoint.py --help
@@ -98,10 +98,10 @@ python collector/share_sentinel_sharepoint.py \
 
 Interactive MSAL authentication opens the normal Microsoft sign-in experience and supports account selection, MFA, and Conditional Access subject to tenant policy. On supported Windows systems, `--auth wam` opts into the Web Account Manager broker; it still requires a correctly configured public-client ID and redirect URI. `--auth iwa` is a Windows-only compatibility path for supported hybrid/federated environments and is not recommended for MFA- or Conditional Access-dependent workflows.
 
-On Windows PowerShell, install the broker-enabled dependency set and run WAM with an approved public-client registration:
+On Windows PowerShell, use Python 3.14, install the broker-enabled dependency set, and run WAM with an approved public-client registration. The current MSAL broker runtime has no Python 3.15 wheel; Linux containers and CI use Python 3.15, while the native Windows CI job retains 3.14:
 
 ```powershell
-py -3.11 -m venv collector\.venv
+py -3.14 -m venv collector\.venv
 .\collector\.venv\Scripts\Activate.ps1
 python -m pip install -r collector\requirements.txt
 

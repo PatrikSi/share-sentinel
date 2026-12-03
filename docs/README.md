@@ -7,6 +7,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Project README](../README.md)
 - [Architecture overview](./architecture.md)
 - [Deployment and operations](./deployment.md)
+- [PostgreSQL 16 to 19 migration and rollback](./postgresql-19-upgrade.md)
 - [Operations, scale, and recovery](./operations.md)
 - [Security review](./security-review.md)
 - [Release readiness checklist](./release-readiness.md)
@@ -17,6 +18,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Coverage history and evidence reports](./coverage-history-and-evidence-reports.md)
 - [Coverage and reports implementation review](./reviews/2026-09-19-coverage-and-reports.md)
 - [Comprehensive code review and remaining gates](./reviews/2026-12-03-comprehensive-code-review.md)
+- [Latest image upgrade validation](./reviews/2026-12-03-latest-images.md)
 
 ## Reference
 

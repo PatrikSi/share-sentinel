@@ -29,7 +29,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.11"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: ${{ matrix.component }}/requirements-dev.txt
       - name: Install dependencies
@@ -79,7 +79,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: collector/requirements-dev.txt
       - name: Install collector dependencies
@@ -102,7 +102,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: "24"
+          node-version: "26"
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - name: Install locked dependencies
@@ -128,7 +128,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.11"
+          python-version: "3.15"
           cache: pip
       - name: Install pip-audit
         run: pip install pip-audit
@@ -145,7 +145,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16.16
+        image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
         env:
           POSTGRES_DB: share_sentinel_test
           POSTGRES_USER: share_sentinel
@@ -168,7 +168,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.11"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: api/requirements-dev.txt
       - name: Install API dependencies
@@ -234,6 +234,7 @@ jobs:
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile tools build
       - name: Verify application image contracts
         run: |
+          ./scripts/check-postgres-storage.sh "$(docker compose -f docker-compose.yml config --format json | jq -er '.services.db.image')"
           docker run --rm --entrypoint sh share-sentinel-api:dev -c 'test "$(id -u)" = 10001 && touch /artifacts/write-check && rm /artifacts/write-check'
           docker run --rm --entrypoint sh share-sentinel-worker:dev -c 'test "$(id -u)" = 10001 && touch /artifacts/write-check && rm /artifacts/write-check'
           docker run --rm --entrypoint sh share-sentinel-collector:dev -c 'test "$(id -u)" = 10001 && command -v showmount && touch /data/write-check && rm /data/write-check'
@@ -250,7 +251,7 @@ jobs:
             docker run --rm \
               -v /var/run/docker.sock:/var/run/docker.sock \
               -v share-sentinel-trivy-cache:/root/.cache \
-              aquasec/trivy:0.72.0 image \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
               --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln "$image"
           done
       - name: Start development stack
@@ -465,7 +466,7 @@ jobs:
             docker run --rm \
               -v /var/run/docker.sock:/var/run/docker.sock \
               -v share-sentinel-trivy-cache:/root/.cache \
-              aquasec/trivy:0.72.0 image \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
               --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln \
               "ghcr.io/patriksi/share-sentinel-${component}:candidate-sha-${GITHUB_SHA}"
           done

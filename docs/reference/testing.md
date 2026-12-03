@@ -17,7 +17,7 @@ Backend tests include:
 
 Collector tests include authentication identity parsing, read-only SMB capability evidence, DFS/NFS truthfulness, national-cloud endpoint isolation, certificate safety, bounded Graph retries/paging, governance-field compatibility fallbacks, and state upgrades. UI tests cover monitoring payload normalization, structured error propagation, bounded fetches, and finding-assignment behavior; typechecking and a production build remain required even when unit tests pass.
 
-Run all component suites from a Python 3.11 environment:
+Run all Linux component suites from a Python 3.15 environment, and UI checks with Node.js 26 LTS. The native Windows collector job uses Python 3.14 because the MSAL broker runtime does not yet supply a Python 3.15 wheel:
 
 ```bash
 cd api && pip install -r requirements-dev.txt && ruff check . && pytest -q -p no:cacheprovider
@@ -27,7 +27,7 @@ cd ../ui && npm ci && npm audit --audit-level=high && npm test && npm run typech
 cd .. && ruff check scripts && python scripts/validate-sample.py && python scripts/check-release.py
 ```
 
-CI runs those checks independently, builds and vulnerability-scans API, worker, UI, and collector images, and exercises both development and production-style live stacks. A dedicated PostgreSQL 16 job runs the audit-attribution DDL, trigger, parent-rename/delete, and bounded-backfill tests with the integration-test URL set, so these tests cannot silently skip in either branch or tag gates. Successful `main` runs publish staging candidates, pull and scan those exact registry artifacts, smoke-test a production stack from them, and promote an immutable commit tag. A run advances `latest` only while its commit remains the live branch head. Tag workflows reuse and re-verify that commit set before release promotion.
+CI runs those checks independently, builds and vulnerability-scans API, worker, UI, and collector images, and exercises both development and production-style live stacks. A dedicated PostgreSQL 19 job runs the audit-attribution DDL, trigger, parent-rename/delete, and bounded-backfill tests with the integration-test URL set, so these tests cannot silently skip in either branch or tag gates. Successful `main` runs publish staging candidates, pull and scan those exact registry artifacts, smoke-test a production stack from them, and promote an immutable commit tag. A run advances `latest` only while its commit remains the live branch head. Tag workflows reuse and re-verify that commit set before release promotion.
 
 To run that focused database contract against an existing disposable PostgreSQL database:
 
@@ -80,7 +80,10 @@ Validate the rendered deployment restrictions in both published-image and local-
 ```bash
 ./scripts/check-compose-hardening.sh -f docker-compose.yml
 ./scripts/check-compose-hardening.sh -f docker-compose.yml -f docker-compose.dev.yml --profile tools
+./scripts/check-postgres-storage.sh "$(docker compose -f docker-compose.yml config --format json | jq -er '.services.db.image')"
 ```
+
+The storage check creates and removes its own disposable volume. It verifies that the pinned PostgreSQL image rejects a legacy root data directory without replacing its markers. Existing deployments must follow the [PostgreSQL 19 migration runbook](../postgresql-19-upgrade.md); this guard is not a migration.
 
 CI additionally starts Traefik with both ingress ceilings set to 1,024 bytes. The production smoke sends a 1,025-byte multipart body to the artifact route and a 1,025-byte JSON body to login; both must return `413` before reaching FastAPI. This also catches accidental routing of ordinary endpoints through the large artifact allowance.
 

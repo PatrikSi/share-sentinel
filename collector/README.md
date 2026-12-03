@@ -127,21 +127,21 @@ Stdout-only file inventory is intentionally non-committing: the collector emits 
 
 ## Prerequisites and installation
 
-- Python 3.11
+- Python 3.15 on Linux; Python 3.14 on native Windows for MSAL broker support
 - Network access to the explicitly authorized SMB/NFS targets
 - `showmount` for NFS discovery (`nfs-common` on Debian/Ubuntu or `nfs-utils` on Fedora/RHEL)
 
 From this directory:
 
 ```bash
-python3.11 -m venv .venv
+python3.15 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python share_sentinel_collector.py --help
 python share_sentinel_sharepoint.py --help
 ```
 
-The published container includes `showmount` and runs as an unprivileged user:
+The published Linux container uses Python 3.15, includes `showmount`, and runs as an unprivileged user. For native Windows WAM authentication, use Python 3.14: the broker dependency currently has no Python 3.15 wheel. See the [Windows setup](../docs/sharepoint.md#interactive-delegated-scan).
 
 ```bash
 docker run --rm ghcr.io/patriksi/share-sentinel-collector:latest --help

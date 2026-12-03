@@ -10,13 +10,20 @@ The project follows a simple release-first workflow:
 
 ## Unreleased
 
+### Runtime and image upgrades
+
+- Pin current released images by digest: Traefik 3.8.0, PostgreSQL 19.0, Redis 8.12.0, Python 3.15.2 slim, Node.js 26.14.0 Alpine, Nginx 1.31.10 Alpine (mainline), and Trivy 0.77.0. Refresh Python build tools and the native psycopg, Pydantic, orjson, and ijson dependencies needed for Python 3.15.
+- PostgreSQL 16 deployments require a planned major-version migration before starting this Compose revision. PostgreSQL 19 uses `PGDATA=/var/lib/postgresql/19/docker` with the volume mounted at `/var/lib/postgresql`. The retained legacy volume fails closed; follow [the dump/restore and rollback runbook](docs/postgresql-19-upgrade.md). No new application schema migration is added by this image update.
+- Run Linux CI on Python 3.15 and UI CI on Node.js 26 LTS. Native Windows collector CI uses Python 3.14 until MSAL supplies a Python 3.15 broker wheel. UI tests explicitly use jsdom storage to remain compatible with Node's native Web Storage.
+- Remove build-only pip, setuptools, and wheel packages from Python runtime images after installation. Development tests use their own environment instead of installing into a deployed service.
+
 ### Review fixes
 
 - Revalidate credentials and current authorization before artifact publication and between CSV export batches; malformed validation inputs and integer cursors now retain structured client errors.
 - Refuse Graph/API redirects, protect collector upload retries from replacing accepted artifacts, bypass rejected MSAL token caches on refresh, and bound NFS response reads by an exchange deadline.
 - Keep analyst mutations and bulk selections scoped to confirmed state; serialize user administration, preserve one-time token secrets, retry unavailable action permissions, improve validation/network error guidance, and handle browser storage restrictions.
 - Return invalidated account sessions to sign-in, repair modal keyboard/focus ownership and disclosure navigation, and improve text contrast and accessible control names.
-- Refresh vulnerable Python/npm dependencies, use Node 24 LTS for UI builds/CI, update the gateway/database/Redis image pins, normalize bootstrap hostnames, and reject protocol-relative runtime API paths. No database migration is added. Existing deployments should read the deployment upgrade notes and the comprehensive review's remaining vendor-image advisory gate.
+- Refresh vulnerable Python/npm dependencies, normalize bootstrap hostnames, and reject protocol-relative runtime API paths. See the runtime upgrades above for the final image versions and required database migration; upstream service-image advisories remain documented in the image review.
 
 ### Added
 

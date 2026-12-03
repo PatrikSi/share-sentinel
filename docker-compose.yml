@@ -19,7 +19,7 @@ x-stateful-runtime: &stateful-runtime
 services:
   gateway:
     <<: *restricted-runtime
-    image: traefik:v3.7.20
+    image: traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17
     restart: unless-stopped
     environment:
       APP_HOST: ${APP_HOST:-localhost}
@@ -69,14 +69,15 @@ services:
 
   db:
     <<: *stateful-runtime
-    image: postgres:16.16
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     restart: unless-stopped
     environment:
+      PGDATA: /var/lib/postgresql/19/docker
       POSTGRES_DB: share_sentinel
       POSTGRES_USER: share_sentinel
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     tmpfs:
       - /tmp:size=64m,mode=1777
       - /var/run/postgresql:size=16m,mode=3775,uid=999,gid=999
@@ -92,7 +93,7 @@ services:
 
   redis:
     <<: *stateful-runtime
-    image: redis:7.4.12
+    image: redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     volumes:

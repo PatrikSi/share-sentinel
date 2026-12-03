@@ -1,0 +1,86 @@
+{
+  "postgresql": {
+    "source_version": "16.16",
+    "target_version": "19.0",
+    "schema": "Alembic head0021",
+    "synthetic_table_snapshots_match": true,
+    "tables_compared": 23,
+    "dump_sha256": "3bfcba84070f7f8365e1dce8e2196f224f3a7378da38e58d60fbd4b74c4b5d37",
+    "dump_bytes": 130076,
+    "sequence_probe_id": 2,
+    "sql_probe": [
+      "/var/lib/postgresql/19/docker",
+      "19.0 (Debian 19.0-2.pgdg13+1)",
+      "0021_saved_view_definition_trust",
+      "1",
+      "t",
+      "b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2"
+    ],
+    "tests": "..........                                                               [100%]\n=============================== warnings summary ===============================\n../../home/patrik/share-sentinel/.venv-review/lib/python3.12/site-packages/passlib/utils/__init__.py:854\n  /home/patrik/share-sentinel/.venv-review/lib/python3.12/site-packages/passlib/utils/__init__.py:854: DeprecationWarning: 'crypt' is deprecated and slated for removal in Python 3.13\n    from crypt import crypt as _crypt\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n10 passed, 1 warning in 1.22s\n",
+    "old_layout_guard_exit": 1,
+    "old_cluster_version_after_guard": "16"
+  },
+  "redis": {
+    "status": "passed",
+    "old_image": "redis:7.4.12",
+    "new_image": "redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed",
+    "resources": {
+      "volume": "share-sentinel-redis-upgrade-7597e4809f95",
+      "containers": [
+        "share-sentinel-redis-upgrade-7597e4809f95-old",
+        "share-sentinel-redis-upgrade-7597e4809f95-new"
+      ]
+    },
+    "started_at": "2026-12-03T16:32:14.976456+00:00",
+    "checks": {
+      "redis7_aof_seed": "passed",
+      "same_volume_upgrade": "passed",
+      "stream_payloads_and_group_pending_preserved": "passed",
+      "pending_claim_ack": "passed",
+      "expiring_keys_values_and_decreasing_ttl": "passed",
+      "redis8_writes_and_pending_after_restart": "passed",
+      "post_restart_claim_ack_new_stream_consumption": "passed"
+    },
+    "old_image_id": "sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738",
+    "old_repo_digests": [
+      "redis@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738"
+    ],
+    "redis7_backup_sha256": "5229af03a719883eb56468dd1860c649025485f5bbfb7131ed20b697baf1eea2",
+    "ttl_ms": {
+      "redis7": {
+        "rate_ttl_ms": 599597,
+        "oidc_ttl_ms": 599555
+      },
+      "redis8": {
+        "rate_ttl_ms": 598314,
+        "oidc_ttl_ms": 598257
+      },
+      "redis8_restarted": {
+        "rate_ttl_ms": 596697,
+        "oidc_ttl_ms": 596649
+      }
+    },
+    "limits": [
+      "Synthetic standalone AOF workload on one disposable volume; no production volume or deployed service was accessed.",
+      "No crash, failover, cluster, replica, workload-capacity, or actual application OIDC/rate-limit integration guarantee.",
+      "The Redis 7 backup was retained before Redis 8 opened the data; no downgrade of Redis 8-written AOF was attempted or validated."
+    ],
+    "cleanup": [
+      {
+        "resource": "share-sentinel-redis-upgrade-7597e4809f95-old",
+        "removed_or_absent": true
+      },
+      {
+        "resource": "share-sentinel-redis-upgrade-7597e4809f95-new",
+        "removed_or_absent": true
+      },
+      {
+        "resource": "share-sentinel-redis-upgrade-7597e4809f95",
+        "removed_or_absent": true
+      }
+    ],
+    "finished_at": "2026-12-03T16:32:19.786626+00:00"
+  },
+  "runbook_sha256": "d88413a48f59e1095fd354d1e1cd6275b201c034401704fcaa2a62d88c660ef3",
+  "scope": "Synthetic disposable migration rehearsals; not a production backup acceptance or recovery certification."
+}

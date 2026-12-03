@@ -23,6 +23,8 @@ It is built around one repeatable loop:
 
 ## Quick start
 
+For an existing PostgreSQL 16 installation, complete the [PostgreSQL 19 migration and rollback procedure](./docs/postgresql-19-upgrade.md) before starting this revision. The quick start below creates a fresh deployment.
+
 1. Generate a development environment with random secrets:
 
 ```bash

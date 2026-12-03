@@ -1,0 +1,6 @@
+{
+  "algorithm": "SHA-256 of sorted non-doc tracked/unignored paths, NUL, file bytes, NUL; docs/ and all Markdown excluded",
+  "files": 328,
+  "sha256": "8ce0c96e2897703eb3762bc17db124ea205d451f1a10a1cb05390866aa62a9cd",
+  "snapshot_mismatches": []
+}
