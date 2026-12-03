@@ -180,7 +180,7 @@ jobs:
         run: npm ci && npm audit --audit-level=high && npm test && npm run build
       - name: Build all application images from source
         run: |
-          cp .env.example .env
+          cp "${RUNNER_TEMP}/share-sentinel-dev.env" .env
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile tools config --quiet
           ./scripts/check-compose-hardening.sh -f docker-compose.yml
@@ -194,6 +194,7 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile tools build
       - name: Verify application image contracts
         run: |
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps api python -c 'from app.main import app; print(f"API configuration accepted for {app.version}")'
           ./scripts/check-postgres-storage.sh "$(docker compose -f docker-compose.yml config --format json | jq -er '.services.db.image')"
           docker run --rm --entrypoint sh share-sentinel-api:dev -c 'test "$(id -u)" = 10001 && touch /artifacts/write-check && rm /artifacts/write-check'
           docker run --rm --entrypoint sh share-sentinel-worker:dev -c 'test "$(id -u)" = 10001 && touch /artifacts/write-check && rm /artifacts/write-check'
@@ -242,6 +243,12 @@ jobs:
           SHARE_SENTINEL_SMOKE_GATEWAY_UI_MAX_BYTES: "512"
           SHARE_SENTINEL_SMOKE_GATEWAY_UPLOAD_SLOTS: "2"
         run: ./scripts/smoke-production.sh http://localhost:18081 sentinel.example.com admin@example.com
+      - name: Diagnose failed source stack
+        if: failure()
+        continue-on-error: true
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml ps --all
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml logs --no-color --tail 100
       - name: Clean up Compose resources
         if: always()
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v --remove-orphans
@@ -363,6 +370,12 @@ jobs:
         run: docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" up -d --wait --wait-timeout 180
       - name: Verify published production stack
         run: ./scripts/smoke-production.sh http://localhost:18082 sentinel.example.com admin@example.com
+      - name: Diagnose failed published stack
+        if: failure()
+        continue-on-error: true
+        run: |
+          docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" ps --all
+          docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" logs --no-color --tail 100
       - name: Clean up Compose resources
         if: always()
         run: docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" down -v --remove-orphans

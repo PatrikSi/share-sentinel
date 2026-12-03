@@ -1,0 +1,64 @@
+{
+  "starting_revision": "3b8b083dca1975dde423b5c7d6b60576e69c0d6d",
+  "first_remote_run": {
+    "id": 47161001728,
+    "url": "https://github.com/PatrikSi/share-sentinel/actions/runs/47161001728",
+    "conclusion": "failure",
+    "failure": "API startup rejects .env.example metrics token placeholder; publication jobs skipped"
+  },
+  "root_cause": "Both source-stack workflows copied .env.example instead of reusing their generated development environment. The API receives the placeholder metrics token and fails Settings validation, while bootstrap does not receive that field.",
+  "fix": "Use the already generated development environment; preflight full API import under effective Compose configuration; bounded failure-only service logs before cleanup. Application validation and mandatory gates remain unchanged.",
+  "local_verification": {
+    "original_api_import": "expected failure: metrics_bearer_token must be replaced before startup",
+    "generated_api_import": "success for app version2.0.0",
+    "development_stack": "six healthy services and successful bootstrap",
+    "routes_generic_and_sharepoint_ingest": "passed",
+    "production_smoke": "passed; expected200 readiness,404 host/docs,413 route limits,429 admission,secure cookies,CORS",
+    "yaml_shell_whitespace": "both workflows parsed;92 embedded shell bodies parsed;git diff --check passed"
+  },
+  "workflow_review": {
+    "independent_reviewers": 2,
+    "diff_sha256": "cdabf1bd1f40e03515f594f78920da1393e6cb2e9649067f16d77b94076a21f8",
+    "files": {
+      ".github/workflows/ci.yml": "99981cebf856ad9fec23c151eae62eb198e9b3e6290481de5160832e4d82cfac",
+      ".github/workflows/release.yml": "b3768ead6adee779eaeda90bdef94c43b16a44cd3ea1e972a9e1000e796529dd"
+    }
+  },
+  "local_logs": [
+    {
+      "file": "api-failure.log",
+      "sha256": "c2715292927c3c2757beef07061ad0eec0e0150678ba67a457b1f6e410973033"
+    },
+    {
+      "file": "api-config-check-original.log",
+      "sha256": "34c2c95dd70992f71119eec5930e565bcd1044fb12b501c216ffc14a3377c926"
+    },
+    {
+      "file": "api-config-check-fixed.log",
+      "sha256": "431ea62285b80e716895dc25f8194d468745e991c29ee0279792d71be7395ea7"
+    },
+    {
+      "file": "start-fixed.log",
+      "sha256": "24cc21d011fe45bccb9c27a4f756e476d7aa0e94d56ab47ef24947c66f8ce69d"
+    },
+    {
+      "file": "smokes-fixed.log",
+      "sha256": "c04aa3a4490f033933c45da76527876c01133430205409c715427db3c052c317"
+    },
+    {
+      "file": "production-start-fixed.log",
+      "sha256": "3f415302c39f084130f47894490b6e6247ce45fe89ced9905247df3925c527ca"
+    },
+    {
+      "file": "production-smoke-fixed.log",
+      "sha256": "c3d8354b853aecc3f24df8acbf68e6de25c73a2c13cf061e93f604efe5ae29ce"
+    }
+  ],
+  "local_evidence_root": "/tmp/share-sentinel-cicd-20261203",
+  "limitations": [
+    "Initial remote run failed and did not publish images. Replacement remote CI/CD must pass on the fix commit.",
+    "Local stack uses synthetic data and separate temporary source/env/project; existing .env and deployments untouched.",
+    "No release tag, private-reporting setting, package visibility or production deployment changed.",
+    "Original upstream image advisory and release-readiness limits remain."
+  ]
+}
