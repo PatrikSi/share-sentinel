@@ -10,6 +10,7 @@ const config: Config = {
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Monaco", "Consolas", "Liberation Mono", "monospace"],
       },
       colors: {
+        muted: "var(--app-muted)",
         ink: "#0f172a",
         mist: "#e2e8f0",
         ember: "#ea580c",

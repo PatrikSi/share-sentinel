@@ -259,6 +259,7 @@ export function ComparisonPage() {
   const [role, setRole] = useState<string | null>(null);
   const [roleReady, setRoleReady] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [roleReloadNonce, setRoleReloadNonce] = useState(0);
   const [comparisonRetryBusy, setComparisonRetryBusy] = useState(false);
   const [comparisonRetryError, setComparisonRetryError] = useState<string | null>(null);
   const [comparisonRetryInfo, setComparisonRetryInfo] = useState<string | null>(null);
@@ -341,6 +342,7 @@ export function ComparisonPage() {
       return;
     }
     const controller = new AbortController();
+    setRole(null);
     setRoleReady(false);
     setRoleError(null);
     apiFetch(`/projects/${encodeURIComponent(projectId)}/my-role`, { signal: controller.signal })
@@ -355,7 +357,7 @@ export function ComparisonPage() {
       })
       .finally(() => !controller.signal.aborted && setRoleReady(true));
     return () => controller.abort();
-  }, [comparison?.algorithm_current, comparison?.id, comparison?.state, comparison?.summary?.findings_evaluation?.state, projectId]);
+  }, [comparison?.algorithm_current, comparison?.id, comparison?.state, comparison?.summary?.findings_evaluation?.state, projectId, roleReloadNonce]);
 
   useEffect(() => {
     if (
@@ -464,7 +466,7 @@ export function ComparisonPage() {
   const findingsErrorCode = safeMonitoringDiagnostic(findingsEvaluation?.error_code);
 
   async function retryComparisonFindings() {
-    if (!projectId || !comparisonId || !canRetryComparisonFindings(comparison, role)) return;
+    if (!projectId || !comparisonId || !roleReady || roleError || findingsRetryBusy || !canRetryComparisonFindings(comparison, role)) return;
     setFindingsRetryBusy(true);
     setFindingsRetryError(null);
     setFindingsRetryInfo(null);
@@ -490,7 +492,7 @@ export function ComparisonPage() {
   }
 
   async function retryMaterializedComparison() {
-    if (!projectId || !comparisonId || !canRetryMaterializedComparison(comparison, role)) return;
+    if (!projectId || !comparisonId || !roleReady || roleError || comparisonRetryBusy || !canRetryMaterializedComparison(comparison, role)) return;
     setComparisonRetryBusy(true);
     setComparisonRetryError(null);
     setComparisonRetryInfo(null);
@@ -595,6 +597,7 @@ export function ComparisonPage() {
 
       {findingsRetryError ? <StatusBanner tone="error" title="Finding recovery request failed"><p>{findingsRetryError} Comparison state is being reloaded before another attempt.</p></StatusBanner> : null}
       {findingsRetryInfo ? <StatusBanner tone="success" title="Finding recovery requested"><p>{findingsRetryInfo}</p></StatusBanner> : null}
+      {roleError ? <StatusBanner tone="warning" title="Recovery permission check failed"><p>{roleError} Comparison evidence remains available. Retry this read to verify whether recovery is allowed.</p><button className="inventory-button-secondary mt-2" onClick={() => setRoleReloadNonce((value) => value + 1)} type="button">Retry action permissions</button></StatusBanner> : null}
 
       {comparisonAlgorithmCurrent && comparison.state === "complete" && !findingsEvaluation ? (
         <StatusBanner tone="warning" title="Finding evaluation state is not recorded">
@@ -617,7 +620,7 @@ export function ComparisonPage() {
             <div><dt>Safe diagnostic</dt><dd>{findingsErrorCode || "None recorded"}</dd></div>
           </dl>
           {findingsState === "degraded" ? <p className="mt-2">New positive evidence may have been retained, but absence-based conclusions remain bounded until evaluation completes.</p> : null}
-          {canRetryComparisonFindings(comparison, role) ? <button className="inventory-button-primary mt-2" disabled={findingsRetryBusy} onClick={() => void retryComparisonFindings()} type="button">{findingsRetryBusy ? "Requesting retry…" : "Retry finding evaluation"}</button> : null}
+          {roleReady && !roleError && canRetryComparisonFindings(comparison, role) ? <button className="inventory-button-primary mt-2" disabled={findingsRetryBusy} onClick={() => void retryComparisonFindings()} type="button">{findingsRetryBusy ? "Requesting retry…" : "Retry finding evaluation"}</button> : null}
           {findingsState === "degraded" && roleError ? <p className="mt-2">{roleError} Recovery remains disabled until access can be verified.</p> : null}
           {findingsState === "degraded" && !roleReady && !roleError ? <p className="mt-2">Checking recovery permission…</p> : null}
         </StatusBanner>
@@ -644,7 +647,7 @@ export function ComparisonPage() {
           <p>{comparisonStateCopy(comparison)}</p>
           <p className="mt-1">{comparisonAlgorithmCurrent ? "No partial result rows are published as final. After correcting the recorded failure, retry this comparison so its durable identity and audit history are preserved." : "Obsolete comparisons cannot be retried in place. Create the same baseline/current pair again to produce a new v3 comparison while preserving this row for audit history."}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {canRetryMaterializedComparison(comparison, role) ? <button className="inventory-button-primary" disabled={comparisonRetryBusy} onClick={() => void retryMaterializedComparison()} type="button">{comparisonRetryBusy ? "Requesting retry…" : "Retry comparison"}</button> : null}
+            {roleReady && !roleError && canRetryMaterializedComparison(comparison, role) ? <button className="inventory-button-primary" disabled={comparisonRetryBusy} onClick={() => void retryMaterializedComparison()} type="button">{comparisonRetryBusy ? "Requesting retry…" : "Retry comparison"}</button> : null}
             {boundedPreviewLink ? <Link className="inline-flex rounded-md border border-current px-3 py-2 text-xs font-semibold" to={boundedPreviewLink}>Return to run diff</Link> : null}
           </div>
           {comparisonAlgorithmCurrent && roleError ? <p className="mt-2">{roleError} Recovery remains disabled until access can be verified.</p> : null}

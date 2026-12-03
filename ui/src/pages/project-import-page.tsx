@@ -94,7 +94,7 @@ export function ProjectImportPage() {
       <div className="workspace-header">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Run intake</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Run intake</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">Import scans</h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{project ? project.name : projectId}</p>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Drop or select files to start uploading. Each file creates its own run, with its filename as the default run name.</p>
@@ -117,12 +117,12 @@ export function ProjectImportPage() {
                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   Run name (single file, optional)
                   <input aria-label="Run name (single file, optional)" aria-describedby="import-run-name-help" className={fieldClass} value={runName} maxLength={255} onChange={(event) => setRunName(event.target.value)} placeholder="Use the filename" />
-                  <span className="mt-1 block text-xs text-slate-500" id="import-run-name-help">Applies when adding one file. Multiple files always use their individual filenames.</span>
+                  <span className="mt-1 block text-xs text-muted" id="import-run-name-help">Applies when adding one file. Multiple files always use their individual filenames.</span>
                 </label>
                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   Description
                   <textarea aria-label="Description" aria-describedby="import-description-help" className={`${fieldClass} min-h-[80px]`} value={runDescription} maxLength={4000} onChange={(event) => setRunDescription(event.target.value)} placeholder="Optional scope or collection notes; never paste secrets" />
-                  <span className="mt-1 block text-xs text-slate-500" id="import-description-help">Applied to the files you add next.</span>
+                  <span className="mt-1 block text-xs text-muted" id="import-description-help">Applied to the files you add next.</span>
                 </label>
               </div>
             </details>
@@ -151,10 +151,10 @@ export function ProjectImportPage() {
                 }} />
               <p className="text-lg font-semibold">{dragActive ? "Release to upload files" : busy ? "Drop more scan files or click to browse" : "Drop scan files here or click to browse"}</p>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Select one or multiple files. Uploads start automatically, one file at a time.</p>
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">JSON, NDJSON, or JSONL, including .json.gz, .ndjson.gz, and .jsonl.gz.</p>
+              <p className="mt-2 text-xs text-muted dark:text-slate-400">JSON, NDJSON, or JSONL, including .json.gz, .ndjson.gz, and .jsonl.gz.</p>
             </label>
-            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Use NDJSON or compressed NDJSON for large scans. Compact JSON is limited to 50 MiB.</p>
-            {projectRoleStatus === "loading" ? <p className="mt-3 text-sm text-slate-500" role="status">Checking project access before enabling upload.</p> : null}
+            <p className="mt-3 text-xs text-muted dark:text-slate-400">Use NDJSON or compressed NDJSON for large scans. Compact JSON is limited to 50 MiB.</p>
+            {projectRoleStatus === "loading" ? <p className="mt-3 text-sm text-muted" role="status">Checking project access before enabling upload.</p> : null}
             {projectRoleStatus === "error" ? (
               <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-amber-700 dark:text-amber-300" role="alert">
                 <span>Project access could not be confirmed. {projectRoleError} Upload remains disabled.</span>
@@ -184,17 +184,17 @@ export function ProjectImportPage() {
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <h3 className="break-all text-sm font-semibold">{entry.filename}</h3>
-                          <p className="mt-1 text-xs text-slate-500">{formatFileSize(entry.size)}{entry.name !== entry.filename ? ` · Run: ${entry.name}` : ""}</p>
+                          <p className="mt-1 text-xs text-muted">{formatFileSize(entry.size)}{entry.name !== entry.filename ? ` · Run: ${entry.name}` : ""}</p>
                         </div>
                         <p className={`text-sm font-semibold ${uploaded ? "text-emerald-700 dark:text-emerald-300" : failed ? "text-amber-700 dark:text-amber-300" : "text-slate-600 dark:text-slate-300"}`} aria-live="polite">{importStatus(entry)}</p>
                       </div>
                       {active || uploaded ? (
                         <div className="mt-3">
                           <HonestProgress label={`Upload progress for ${entry.filename}`} state={uploaded ? "complete" : "active"} toneClassName={uploaded ? "bg-emerald-500" : "bg-sky-500"} value={entry.state === "uploading" ? percent : undefined} />
-                          {entry.state === "uploading" ? <p className="mt-1 text-xs text-slate-500">{formatFileSize(entry.transferred)} of {formatFileSize(entry.total)} transferred{percent != null ? ` (${percent}%)` : ""}</p> : null}
+                          {entry.state === "uploading" ? <p className="mt-1 text-xs text-muted">{formatFileSize(entry.transferred)} of {formatFileSize(entry.total)} transferred{percent != null ? ` (${percent}%)` : ""}</p> : null}
                         </div>
                       ) : null}
-                      {uploaded ? <p className="mt-2 text-xs text-slate-500">{entry.runStatus === "FAILED" ? "The artifact was received, but ingest failed. Open the run to review diagnostics." : entry.queued === false ? "The artifact is stored. The worker will pick it up through recovery; open the run to follow ingest." : "The artifact is stored. Open the run to follow ingest and review results."}</p> : null}
+                      {uploaded ? <p className="mt-2 text-xs text-muted">{entry.runStatus === "FAILED" ? "The artifact was received, but ingest failed. Open the run to review diagnostics." : entry.queued === false ? "The artifact is stored. The worker will pick it up through recovery; open the run to follow ingest." : "The artifact is stored. Open the run to follow ingest and review results."}</p> : null}
                       {entry.error ? <p className="mt-2 text-sm text-rose-700 dark:text-rose-300" role="alert">{entry.error}</p> : null}
                       <div className="mt-3 flex flex-wrap gap-2">
                         {active ? <button className={buttonClass} onClick={() => cancel(entry.id)} type="button">Cancel upload</button> : null}
@@ -206,10 +206,10 @@ export function ProjectImportPage() {
                   );
                 })}
               </div>
-              <p className="border-t border-slate-200 p-4 text-xs text-slate-500 dark:border-slate-800">Uploads and ingest run separately. Stay on this page while files transfer; links open in a new tab while uploads are active.</p>
+              <p className="border-t border-slate-200 p-4 text-xs text-muted dark:border-slate-800">Uploads and ingest run separately. Stay on this page while files transfer; links open in a new tab while uploads are active.</p>
             </div>
           ) : null}
-          <details className="text-xs text-slate-500 dark:text-slate-400">
+          <details className="text-xs text-muted dark:text-slate-400">
             <summary className="cursor-pointer font-semibold">About collection artifacts</summary>
             <p className="mt-2">Collection credentials stay on the collector host. SharePoint artifacts contain metadata and collection context; document content is not downloaded.</p>
           </details>

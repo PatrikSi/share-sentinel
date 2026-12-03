@@ -19,14 +19,18 @@ export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>("system");
 
   useEffect(() => {
-    const saved = (localStorage.getItem("share_sentinel_theme") as Theme | null) || "system";
+    let saved: Theme = "system";
+    try {
+      const value = localStorage.getItem("share_sentinel_theme");
+      if (THEMES.includes(value as Theme)) saved = value as Theme;
+    } catch { /* Browser storage is optional. */ }
     setTheme(saved);
     applyTheme(saved);
   }, []);
 
   async function updateTheme(next: Theme) {
     setTheme(next);
-    localStorage.setItem("share_sentinel_theme", next);
+    try { localStorage.setItem("share_sentinel_theme", next); } catch { /* Keep the in-memory preference. */ }
     applyTheme(next);
     try {
       await apiFetch("/auth/me/theme", {

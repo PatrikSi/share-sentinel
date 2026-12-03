@@ -2442,7 +2442,7 @@ export function ProjectInventoryPage() {
           ) : null}
 
           <button
-            aria-label={`Use ${density === "compact" ? "comfortable" : "compact"} table density`}
+            aria-label={`${density === "compact" ? "Compact" : "Comfortable"} density; switch to ${density === "compact" ? "comfortable" : "compact"} table density`}
             className="inventory-toolbar-button"
             onClick={() => setDensity((current) => (current === "compact" ? "comfortable" : "compact"))}
             title="Change row density"

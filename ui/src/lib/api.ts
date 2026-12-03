@@ -1,4 +1,4 @@
-import { markSessionAnonymous, refreshSession } from "@/lib/auth";
+import { markSessionAnonymous, refreshSession, sessionGeneration, sessionIsAnonymous } from "@/lib/auth";
 import {
   BLOB_REQUEST_TIMEOUT_MS,
   boundedFetch,
@@ -20,12 +20,28 @@ export class ApiError extends Error {
   }
 }
 
+function sessionChangedError(): Error {
+  return new Error("The browser session changed before this request could be confirmed. Automatic retries were stopped. Review current state before trying again.");
+}
+
+function requireCurrentSession(generation: number): void {
+  if (generation !== sessionGeneration()) throw sessionChangedError();
+}
+
 function loginRedirectPath(): string {
   const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (!next || next === "/") {
     return "/";
   }
   return `/?next=${encodeURIComponent(next)}`;
+}
+
+function handleUnauthorized(): void {
+  const alreadyAnonymous = sessionIsAnonymous();
+  markSessionAnonymous();
+  // A late response from the previous authenticated screen must not reload the
+  // login page and discard its confirmed account-security outcome.
+  if (!alreadyAnonymous && window.location.pathname !== "/") window.location.href = loginRedirectPath();
 }
 
 function parseResponseText(contentType: string, body: string) {
@@ -58,6 +74,7 @@ async function refreshAccessToken(): Promise<boolean> {
 }
 
 export async function apiFetch(path: string, init: RequestInit = {}, allowRefresh = true) {
+  const generation = sessionGeneration();
   const headers = new Headers(init.headers || {});
   const method = (init.method || "GET").toUpperCase();
 
@@ -81,15 +98,16 @@ export async function apiFetch(path: string, init: RequestInit = {}, allowRefres
     { ...init, headers, credentials: "include" },
     DEFAULT_REQUEST_TIMEOUT_MS,
   );
+  requireCurrentSession(generation);
   if (response.status === 401) {
-    if (allowRefresh) {
+    if (allowRefresh && !sessionIsAnonymous()) {
       const refreshed = await refreshAccessToken();
-      if (refreshed) {
+      requireCurrentSession(generation);
+      if (refreshed && !sessionIsAnonymous()) {
         return apiFetch(path, init, false);
       }
     }
-    markSessionAnonymous();
-    window.location.href = loginRedirectPath();
+    handleUnauthorized();
     throw new Error("Unauthorized");
   }
   if (!response.ok) {
@@ -97,6 +115,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, allowRefres
   }
 
   const body = await response.text();
+  requireCurrentSession(generation);
   return parseResponseBody(response, body);
 }
 
@@ -115,6 +134,7 @@ export async function apiFetchBlob(
   reportTruncated: boolean | null;
   reportSchemaVersion: string | null;
 }> {
+  const generation = sessionGeneration();
   const headers = new Headers(init.headers || {});
   const method = (init.method || "GET").toUpperCase();
 
@@ -130,23 +150,26 @@ export async function apiFetchBlob(
     { ...init, headers, credentials: "include" },
     BLOB_REQUEST_TIMEOUT_MS,
   );
+  requireCurrentSession(generation);
   if (response.status === 401) {
-    if (allowRefresh) {
+    if (allowRefresh && !sessionIsAnonymous()) {
       const refreshed = await refreshAccessToken();
-      if (refreshed) {
+      requireCurrentSession(generation);
+      if (refreshed && !sessionIsAnonymous()) {
         return apiFetchBlob(path, init, false);
       }
     }
-    markSessionAnonymous();
-    window.location.href = loginRedirectPath();
+    handleUnauthorized();
     throw new Error("Unauthorized");
   }
   if (!response.ok) {
     throw new Error(await responseErrorMessage(response));
   }
 
+  const blob = await response.blob();
+  requireCurrentSession(generation);
   return {
-    blob: await response.blob(),
+    blob,
     filename: contentDispositionFilename(response),
     contentType: response.headers.get("content-type") || "application/octet-stream",
     exportTruncated: response.headers.get("x-export-truncated")?.toLowerCase() === "true",
@@ -210,6 +233,7 @@ export async function apiFetchAllPages<T>(
   init: RequestInit = {},
   requestedLimits: Partial<PaginatedFetchLimits> = {},
 ): Promise<PaginatedFetchResult<T>> {
+  const generation = sessionGeneration();
   const limits = { ...DEFAULT_PAGINATED_FETCH_LIMITS, ...requestedLimits };
   validatePaginationLimits(limits);
 
@@ -224,7 +248,10 @@ export async function apiFetchAllPages<T>(
   const result = (
     truncated: boolean,
     limitReason: PaginatedFetchLimitReason | null,
-  ): PaginatedFetchResult<T> => ({ items, truncated, limitReason, pagesFetched });
+  ): PaginatedFetchResult<T> => {
+    requireCurrentSession(generation);
+    return { items, truncated, limitReason, pagesFetched };
+  };
 
   const abortFromCaller = () => controller.abort(callerSignal?.reason);
   if (callerSignal?.aborted) {
@@ -238,6 +265,7 @@ export async function apiFetchAllPages<T>(
 
   try {
     while (true) {
+      requireCurrentSession(generation);
       if (callerSignal?.aborted) {
         throw abortReason(callerSignal);
       }
@@ -253,8 +281,12 @@ export async function apiFetchAllPages<T>(
 
       let data;
       try {
-        data = await apiFetch(buildPath(cursor), { ...init, signal: controller.signal });
+        const path = buildPath(cursor);
+        requireCurrentSession(generation);
+        data = await apiFetch(path, { ...init, signal: controller.signal });
+        requireCurrentSession(generation);
       } catch (error) {
+        requireCurrentSession(generation);
         if (callerSignal?.aborted) {
           throw abortReason(callerSignal);
         }
@@ -265,7 +297,10 @@ export async function apiFetchAllPages<T>(
       }
 
       pagesFetched += 1;
-      const pageItems = (((data?.items as T[]) || []) as T[]);
+      if (!data || !Array.isArray(data.items) || (data.next_cursor != null && typeof data.next_cursor !== "string")) {
+        throw new Error("The API returned an invalid paginated response. Retry the read before using these results.");
+      }
+      const pageItems = data.items as T[];
       const remainingCapacity = limits.maxItems - items.length;
       if (pageItems.length > remainingCapacity) {
         items.push(...pageItems.slice(0, remainingCapacity));
@@ -301,6 +336,7 @@ export async function apiUploadArtifact(
     signal?: AbortSignal;
   },
 ) {
+  const generation = sessionGeneration();
   const method = options.method || "POST";
   if (
     options.filename.length === 0 ||
@@ -378,8 +414,12 @@ export async function apiUploadArtifact(
           ),
         );
       xhr.onload = async () => {
+        if (generation !== sessionGeneration()) {
+          rejectOnce(sessionChangedError());
+          return;
+        }
         if (xhr.status === 401) {
-          if (allowRefresh) {
+          if (allowRefresh && !sessionIsAnonymous()) {
             let refreshed = false;
             try {
               refreshed = await refreshAccessToken();
@@ -387,7 +427,11 @@ export async function apiUploadArtifact(
               rejectOnce(error instanceof Error ? error : new Error("Session refresh failed during upload."));
               return;
             }
-            if (refreshed) {
+            if (generation !== sessionGeneration()) {
+              rejectOnce(sessionChangedError());
+              return;
+            }
+            if (refreshed && !sessionIsAnonymous()) {
               if (options.signal?.aborted) {
                 rejectOnce(new DOMException("Upload cancelled.", "AbortError"));
                 return;
@@ -400,8 +444,7 @@ export async function apiUploadArtifact(
               return;
             }
           }
-          markSessionAnonymous();
-          window.location.href = loginRedirectPath();
+          handleUnauthorized();
           rejectOnce(new Error("Unauthorized"));
           return;
         }

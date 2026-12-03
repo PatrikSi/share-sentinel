@@ -131,6 +131,8 @@ export function SettingsIamPage() {
   const [newUserApproved, setNewUserApproved] = useState(false);
   const [newUserAllProjects, setNewUserAllProjects] = useState(false);
   const [newUserAllProjectsRole, setNewUserAllProjectsRole] = useState("viewer");
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
 
   async function loadProjects() {
     const data = await apiFetch("/settings/projects");
@@ -262,6 +264,9 @@ export function SettingsIamPage() {
 
   async function createUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
     setError(null);
     setInfo(null);
     try {
@@ -285,9 +290,15 @@ export function SettingsIamPage() {
       setNewUserAllProjects(false);
       setNewUserAllProjectsRole("viewer");
       setShowCreateForm(false);
-      await Promise.all([loadProjects(), loadSummary(), loadSecuritySettings(), refreshDirectory(filters, cursor)]);
+      const refreshResults = await Promise.allSettled([loadProjects(), loadSummary(), loadSecuritySettings(), refreshDirectory(filters, cursor)]);
+      if (refreshResults.some((result) => result.status === "rejected")) {
+        setError("The user was created, but administration metadata could not be refreshed. Refresh the directory before making further changes.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create user");
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
     }
   }
 
@@ -337,6 +348,7 @@ export function SettingsIamPage() {
         <div className="settings-toolbar">
           <button
             className="settings-button"
+            disabled={creating}
             onClick={() => {
               setError(null);
               setInfo(null);
@@ -416,6 +428,7 @@ export function SettingsIamPage() {
           </div>
 
           <form className="mt-4 grid gap-4" onSubmit={createUser}>
+            <fieldset className="contents" disabled={creating}>
             <div className="settings-grid-2">
               <label className="settings-field">
                 <span className="settings-label">Email</span>
@@ -479,17 +492,19 @@ export function SettingsIamPage() {
             ) : null}
 
             <div className="settings-toolbar">
-              <button className="settings-button-primary" type="submit">
-                Create User
+              <button className="settings-button-primary" disabled={creating} type="submit">
+                {creating ? "Creating user…" : "Create User"}
               </button>
               <button
                 className="settings-button"
+                disabled={creating}
                 onClick={() => setShowCreateForm(false)}
                 type="button"
               >
                 Cancel
               </button>
             </div>
+            </fieldset>
           </form>
         </section>
       ) : null}

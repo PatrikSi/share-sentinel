@@ -39,6 +39,20 @@ export function errorMessageFromBody(body: string, status: number, requestId: st
           return appendRequestId(`${detail.message}${code}`, resolvedRequestId);
         }
       }
+      if (status === 422 && Array.isArray(payload.detail)) {
+        const messages = payload.detail.slice(0, 5).flatMap((value) => {
+          if (!value || typeof value !== "object") return [];
+          const item = value as { loc?: unknown; msg?: unknown };
+          if (!Array.isArray(item.loc) || typeof item.msg !== "string") return [];
+          const field = item.loc.filter((part) => typeof part === "string" || typeof part === "number")
+            .filter((part, index) => index > 0 || !["body", "query", "path"].includes(String(part)))
+            .map(String).join(".").slice(0, 120);
+          // Do not serialize input or context: validation details may contain
+          // passwords, token values, or whole submitted documents.
+          return [`${field || "Request"}: ${item.msg.slice(0, 240)}`];
+        });
+        if (messages.length) return appendRequestId(`Check the submitted fields. ${messages.join("; ")}`, resolvedRequestId);
+      }
       if (typeof payload.error?.message === "string") {
         return appendRequestId(payload.error.message, resolvedRequestId);
       }
@@ -94,6 +108,12 @@ export async function boundedFetch(input: RequestInfo | URL, init: RequestInit =
       throw new Error(
         `API request timed out after ${seconds} seconds. The server may have completed the ${method} request; inspect current state before retrying.`,
       );
+    }
+    if (!callerSignal?.aborted && error instanceof TypeError) {
+      const guidance = RETRY_SAFE_METHODS.has(method)
+        ? "Check your connection and service availability, then retry."
+        : `The server may have completed the ${method} request; inspect current state before retrying.`;
+      throw new TypeError(`The API connection failed. ${guidance}`);
     }
     throw error;
   } finally {

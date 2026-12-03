@@ -72,8 +72,8 @@ export function TopNav() {
   return (
     <header className="app-nav">
       <div className="app-nav-inner">
-        <Link aria-label="Share Sentinel projects" className="app-nav-brand" to="/projects">
-          <span aria-hidden="true" className="app-nav-mark">S</span>
+        <Link className="app-nav-brand" to="/projects">
+          <span aria-hidden="true" className="app-nav-mark">S</span>{" "}
           <span className="app-nav-title">Share Sentinel</span>
         </Link>
 

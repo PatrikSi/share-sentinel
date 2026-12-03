@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ComparisonPage } from "@/pages/comparison-page";
@@ -30,6 +30,34 @@ describe("Connected comparison investigation", () => {
       if (path.startsWith(`${root}/item-changes?`)) return { items: [], comparison_state: "complete", algorithm_current: true, interpretation: { exact: false, limitations: ["Coverage incomplete"] } };
       throw new Error(`Unexpected path ${path}`);
     });
+  });
+
+  it.each([
+    { state: "failed", action: "Retry comparison" },
+    { state: "complete", action: "Retry finding evaluation" },
+  ])("recovers $action permission without a browser reload or an unverified write", async ({ state, action }) => {
+    const original = fetchMock.getMockImplementation()!;
+    let attempts = 0;
+    let confirm!: (value: { role: string }) => void;
+    fetchMock.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === root) return Promise.resolve({ ...comparison, state, summary: { ...comparison.summary, findings_evaluation: { state: "degraded" } } });
+      if (path === "/projects/project-1/my-role") {
+        attempts += 1;
+        return attempts === 1 ? Promise.reject(new Error("Permission service unavailable")) : new Promise((resolve) => { confirm = resolve; });
+      }
+      return original(path, init);
+    });
+    render(<MemoryRouter initialEntries={[root]}><Routes><Route path="/projects/:projectId/comparisons/:comparisonId" element={<ComparisonPage />} /></Routes></MemoryRouter>);
+    const retry = await screen.findByRole("button", { name: "Retry action permissions" });
+    expect(screen.queryByRole("button", { name: action })).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    await waitFor(() => expect(confirm).toBeTypeOf("function"));
+    expect(screen.queryByRole("button", { name: action })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    await act(async () => confirm({ role: "operator" }));
+    expect(await screen.findByRole("button", { name: action })).toBeEnabled();
+    expect(attempts).toBe(2);
+    expect(screen.queryByRole("button", { name: "Retry action permissions" })).not.toBeInTheDocument();
   });
 
   it("connects source scope, resource field evidence, item scope and reports without claiming absence", async () => {

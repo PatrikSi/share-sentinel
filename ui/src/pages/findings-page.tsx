@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { FindingAssigneePicker, KEEP_ASSIGNEE_VALUE } from "@/components/finding-assignee-picker";
@@ -31,11 +31,6 @@ const PAGE_LIMIT = 50;
 const FINDING_STATUSES: FindingStatus[] = ["open", "acknowledged", "accepted_risk", "resolved"];
 const FINDING_SEVERITIES: FindingSeverity[] = ["critical", "high", "medium", "low", "info"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function readParam(name: string): string {
-  if (typeof window === "undefined") return "";
-  return new URLSearchParams(window.location.search).get(name) || "";
-}
 
 function normalizeStatus(value: string): FindingStatus | "" {
   return FINDING_STATUSES.includes(value as FindingStatus) ? (value as FindingStatus) : "";
@@ -210,7 +205,7 @@ function FindingDetail({ canManage, permissionsReady, permissionError, finding, 
   const [note, setNote] = useState("");
   const [assignee, setAssignee] = useState("");
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!finding) return;
     setStatus(finding.status);
     setExpiry(localDateTimeValue(finding.accepted_risk_expires_at));
@@ -283,7 +278,7 @@ function FindingDetail({ canManage, permissionsReady, permissionError, finding, 
 
       <EvidenceReportDownload key={finding.id} kind="finding" path={`/projects/${encodeURIComponent(finding.project_id)}/findings/${encodeURIComponent(finding.id)}/report`} />
 
-      <FindingHistory finding={finding} />
+      <FindingHistory key={`${finding.project_id}:${finding.id}:${finding.revision}`} finding={finding} />
 
       <section aria-labelledby="finding-context-title" className="monitoring-detail-section">
         <div className="monitoring-detail-heading"><div><h3 id="finding-context-title">Investigation context</h3><p>Open the immutable run or comparison evidence that last produced this finding.</p></div></div>
@@ -316,6 +311,7 @@ function FindingDetail({ canManage, permissionsReady, permissionError, finding, 
 export function FindingsPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const readParam = (name: string) => searchParams.get(name) || "";
   const [status, setStatus] = useState<FindingStatus | "">(() => normalizeStatus(readParam("status")));
   const [severity, setSeverity] = useState<FindingSeverity | "">(() => normalizeSeverity(readParam("severity")));
   const [policyId, setPolicyId] = useState(() => readParam("policy"));
@@ -332,6 +328,7 @@ export function FindingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
+  const [loadedQueueKey, setLoadedQueueKey] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [detail, setDetail] = useState<Finding | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -340,6 +337,7 @@ export function FindingsPage() {
   const [role, setRole] = useState<string | null>(null);
   const [roleReady, setRoleReady] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [roleReloadNonce, setRoleReloadNonce] = useState(0);
   const [policies, setPolicies] = useState<FindingPolicy[]>([]);
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [mutationBusy, setMutationBusy] = useState(false);
@@ -349,7 +347,18 @@ export function FindingsPage() {
   const [bulkAssignee, setBulkAssignee] = useState(KEEP_ASSIGNEE_VALUE);
   const requestProjectRef = useRef(projectId);
   requestProjectRef.current = projectId;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const mutationPendingRef = useRef(false);
+  const mountedRef = useRef(true);
   const sourceIdInvalid = !!sourceId && !UUID_PATTERN.test(sourceId);
+  const queueKey = JSON.stringify([projectId, cursor, debouncedQuery, policyId, severity, sourceId, status]);
+  const queueConfirmed = !loading && !error && !sourceIdInvalid && loadedQueueKey === queueKey && query.trim() === debouncedQuery;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -371,6 +380,7 @@ export function FindingsPage() {
   useEffect(() => {
     if (!projectId) return;
     const controller = new AbortController();
+    setRole(null);
     setRoleReady(false);
     setRoleError(null);
     apiFetch(`/projects/${encodeURIComponent(projectId)}/my-role`, { signal: controller.signal })
@@ -382,7 +392,7 @@ export function FindingsPage() {
       })
       .finally(() => !controller.signal.aborted && setRoleReady(true));
     return () => controller.abort();
-  }, [projectId]);
+  }, [projectId, roleReloadNonce]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -396,6 +406,10 @@ export function FindingsPage() {
 
   useEffect(() => {
     if (!projectId) return;
+    setSelectedIds(new Set());
+    setNextCursor(null);
+    setSummary(null);
+    setLoadedQueueKey(null);
     if (sourceIdInvalid) {
       setFindings([]);
       setSummary(null);
@@ -417,12 +431,14 @@ export function FindingsPage() {
     apiFetch(`/projects/${encodeURIComponent(projectId)}/findings?${params.toString()}`, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted || requestProjectRef.current !== projectId) return;
-        const rows = Array.isArray(data?.items) ? data.items as Finding[] : [];
+        if (!Array.isArray(data?.items)) throw new Error("Findings returned an invalid response. Retry the queue before selecting findings.");
+        const rows = data.items as Finding[];
         setFindings(rows);
         setSummary((data?.summary || null) as FindingSummary | null);
         setNextCursor(typeof data?.next_cursor === "string" ? data.next_cursor : null);
         setSelectedIds(new Set());
         setLastLoadedAt(new Date());
+        setLoadedQueueKey(queueKey);
       })
       .catch((caught) => {
         if (!controller.signal.aborted && !isAbortError(caught)) setError(caught instanceof Error ? caught.message : "Findings could not be loaded.");
@@ -440,8 +456,13 @@ export function FindingsPage() {
     const controller = new AbortController();
     setDetailLoading(true);
     setDetailError(null);
+    setDetail(null);
     apiFetch(`/projects/${encodeURIComponent(projectId)}/findings/${encodeURIComponent(selectedId)}`, { signal: controller.signal })
-      .then((data) => !controller.signal.aborted && setDetail(data as Finding))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data?.id !== selectedId || data?.project_id !== projectId) throw new Error("Finding response did not match the selected project and finding.");
+        setDetail(data as Finding);
+      })
       .catch((caught) => {
         if (!controller.signal.aborted && !isAbortError(caught)) {
           setDetail(null);
@@ -466,26 +487,36 @@ export function FindingsPage() {
   }
 
   async function updateFinding(payload: Record<string, unknown>) {
-    if (!projectId || !detail) return;
+    if (!projectId || !detail || detail.id !== selectedId || !roleReady || !canManageFindings(role) || mutationPendingRef.current) return;
+    const target = detail;
+    const targetProject = projectId;
+    mutationPendingRef.current = true;
     setMutationBusy(true);
     setMutationError(null);
     setMutationInfo(null);
     try {
-      const updated = await apiFetch(`/projects/${encodeURIComponent(projectId)}/findings/${encodeURIComponent(detail.id)}`, { method: "PATCH", body: JSON.stringify(payload) }) as Finding;
-      setDetail(updated);
+      const updated = await apiFetch(`/projects/${encodeURIComponent(targetProject)}/findings/${encodeURIComponent(target.id)}`, { method: "PATCH", body: JSON.stringify(payload) }) as Finding;
+      if (!mountedRef.current || requestProjectRef.current !== targetProject) return;
+      if (updated?.id !== target.id || updated?.project_id !== targetProject) throw new Error("The update response did not match this finding. Inspect its current state before retrying.");
+      if (selectedIdRef.current === target.id) setDetail(updated);
       setFindings((rows) => rows.map((row) => row.id === updated.id ? updated : row));
-      setMutationInfo(`Finding lifecycle and assignment saved at revision ${updated.revision}.`);
+      setMutationInfo(`${target.title}: lifecycle and assignment saved at revision ${updated.revision}.`);
       setReloadNonce((value) => value + 1);
     } catch (caught) {
-      setMutationError(`${caught instanceof Error ? caught.message : "Finding update failed."} The update was not applied. The current finding has been reloaded; review it before retrying.`);
-      setDetailNonce((value) => value + 1);
+      if (!mountedRef.current || requestProjectRef.current !== targetProject) return;
+      setMutationError(`${target.title}: ${caught instanceof Error ? caught.message : "Finding update could not be confirmed."} The server may have applied the update. Current state is being requested; review the finding and its activity before retrying.`);
+      if (selectedIdRef.current === target.id) setDetailNonce((value) => value + 1);
+      setReloadNonce((value) => value + 1);
     } finally {
-      setMutationBusy(false);
+      mutationPendingRef.current = false;
+      if (mountedRef.current) setMutationBusy(false);
     }
   }
 
   async function bulkUpdate() {
-    if (!projectId || selectedIds.size === 0 || (bulkStatus === KEEP_ASSIGNEE_VALUE && bulkAssignee === KEEP_ASSIGNEE_VALUE)) return;
+    if (!projectId || !queueConfirmed || !roleReady || !canManageFindings(role) || mutationPendingRef.current || selectedIds.size === 0 || (bulkStatus === KEEP_ASSIGNEE_VALUE && bulkAssignee === KEEP_ASSIGNEE_VALUE)) return;
+    const targetProject = projectId;
+    const targetCount = selectedIds.size;
     setMutationError(null);
     setMutationInfo(null);
     let expectedRevisions: Record<string, number>;
@@ -497,6 +528,7 @@ export function FindingsPage() {
       setReloadNonce((value) => value + 1);
       return;
     }
+    mutationPendingRef.current = true;
     setMutationBusy(true);
     try {
       const payload: Record<string, unknown> = { finding_ids: [...selectedIds], expected_revisions: expectedRevisions };
@@ -506,24 +538,27 @@ export function FindingsPage() {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      setMutationInfo(`${Number(data?.updated_count || selectedIds.size).toLocaleString()} selected finding${selectedIds.size === 1 ? "" : "s"} updated.`);
+      if (!mountedRef.current || requestProjectRef.current !== targetProject) return;
+      setMutationInfo(`${Number(data?.updated_count ?? targetCount).toLocaleString()} selected finding${targetCount === 1 ? "" : "s"} updated.`);
       setSelectedIds(new Set());
       setBulkStatus(KEEP_ASSIGNEE_VALUE);
       setBulkAssignee(KEEP_ASSIGNEE_VALUE);
       setReloadNonce((value) => value + 1);
       if (selectedId) setDetailNonce((value) => value + 1);
     } catch (caught) {
-      setMutationError(`${caught instanceof Error ? caught.message : "Bulk finding update failed."} The operation is atomic. The queue has been refreshed; review current revisions before selecting findings again.`);
+      if (!mountedRef.current || requestProjectRef.current !== targetProject) return;
+      setMutationError(`${caught instanceof Error ? caught.message : "Bulk finding update could not be confirmed."} The server may have applied the atomic update. Current state is being requested; review the findings and their activity before selecting them again.`);
       setSelectedIds(new Set());
       setReloadNonce((value) => value + 1);
       if (selectedId) setDetailNonce((value) => value + 1);
     } finally {
-      setMutationBusy(false);
+      mutationPendingRef.current = false;
+      if (mountedRef.current) setMutationBusy(false);
     }
   }
 
   const allPageSelected = findings.length > 0 && findings.every((finding) => selectedIds.has(finding.id));
-  const canManage = canManageFindings(role);
+  const canManage = roleReady && !roleError && canManageFindings(role);
   const statusCounts = useMemo(() => FINDING_STATUSES.map((value) => ({ value, count: summary?.[value] || 0 })), [summary]);
 
   return (
@@ -534,8 +569,8 @@ export function FindingsPage() {
       </header>
 
       <section aria-label="Finding status summary" className="monitoring-summary-strip">
-        {statusCounts.map(({ value, count }) => <button aria-pressed={status === value} className={status === value ? "is-active" : ""} key={value} onClick={() => { setStatus(status === value ? "" : value); resetPage(); }} type="button"><span>{humanizeMonitoringValue(value)}</span><strong>{count.toLocaleString()}</strong></button>)}
-        <div><span>Total</span><strong>{(summary?.total || 0).toLocaleString()}</strong></div>
+        {statusCounts.map(({ value, count }) => <button aria-pressed={status === value} className={status === value ? "is-active" : ""} key={value} onClick={() => { setStatus(status === value ? "" : value); resetPage(); }} type="button"><span>{humanizeMonitoringValue(value)}</span><strong>{summary ? count.toLocaleString() : "—"}</strong></button>)}
+        <div><span>Total</span><strong>{summary ? summary.total.toLocaleString() : "—"}</strong></div>
       </section>
 
       <section aria-label="Finding filters" className="monitoring-filter-bar">
@@ -551,11 +586,12 @@ export function FindingsPage() {
 
       {mutationError ? <StatusBanner tone="error" title="Finding action failed"><p>{mutationError}</p></StatusBanner> : null}
       {mutationInfo ? <StatusBanner tone="success" title="Finding updated"><p>{mutationInfo}</p></StatusBanner> : null}
+      {roleError ? <StatusBanner tone="warning" title="Action permission check failed"><p>{roleError} Finding evidence remains available. Retry this read to verify which actions are allowed.</p><button className="inventory-button-secondary mt-2" onClick={() => setRoleReloadNonce((value) => value + 1)} type="button">Retry action permissions</button></StatusBanner> : null}
 
       <div className="monitoring-split-layout">
         <section aria-busy={loading} aria-labelledby="findings-queue-title" className="monitoring-queue">
           <header className="monitoring-queue-header"><div><h2 id="findings-queue-title">Analyst queue</h2><p>Selection applies only to the {findings.length.toLocaleString()} rows on this page.</p></div><span>Page {cursorHistory.length + 1}</span></header>
-          {canManage && projectId && selectedIds.size > 0 ? (
+          {canManage && queueConfirmed && projectId && selectedIds.size > 0 ? (
             <div className="monitoring-bulk-bar" role="region" aria-label="Bulk finding actions">
               <strong>{selectedIds.size.toLocaleString()} selected on this page</strong>
               <label className="monitoring-bulk-status">Status
@@ -580,8 +616,8 @@ export function FindingsPage() {
             <div className="monitoring-table-scroll">
               <table className="monitoring-table">
                 <caption className="sr-only">Security findings for this project</caption>
-                <thead><tr>{canManage ? <th><input aria-label="Select all findings on this page" checked={allPageSelected} onChange={() => setSelectedIds(allPageSelected ? new Set() : new Set(findings.map((finding) => finding.id)))} type="checkbox" /></th> : null}<th>Severity</th><th>Finding</th><th>Status</th><th>Resource</th><th>Evidence</th><th>Last seen</th></tr></thead>
-                <tbody>{findings.map((finding) => <tr className={selectedId === finding.id ? "is-selected" : ""} key={finding.id}>{canManage ? <td><input aria-label={`Select ${finding.title}`} checked={selectedIds.has(finding.id)} onChange={() => toggleSelected(finding.id)} type="checkbox" /></td> : null}<td><span className={`finding-severity is-${findingTone(finding.severity)}`}>{humanizeMonitoringValue(finding.severity)}</span></td><td><button className="monitoring-row-title" onClick={() => setSelectedId(finding.id)} type="button"><strong>{finding.title}</strong><span>{finding.policy_id} · {finding.occurrence_count.toLocaleString()} occurrence{finding.occurrence_count === 1 ? "" : "s"}</span></button></td><td><span className={`finding-status is-${finding.status}`}>{humanizeMonitoringValue(finding.status)}</span></td><td><span className="monitoring-resource-name" title={finding.resource_name || finding.resource_identity_key || undefined}>{finding.resource_name || finding.resource_identity_key || "Not recorded"}</span><ProviderBadge provider={finding.provider || "unknown"} /></td><td><span className={`evidence-state is-${finding.evidence?.state || "indeterminate"}`}>{humanizeMonitoringValue(finding.evidence?.state || "indeterminate")}</span></td><td>{formatMonitoringTimestamp(finding.last_seen_at)}</td></tr>)}</tbody>
+                <thead><tr>{canManage ? <th><input aria-label="Select all findings on this page" disabled={mutationBusy || !queueConfirmed} checked={allPageSelected} onChange={() => setSelectedIds(allPageSelected ? new Set() : new Set(findings.map((finding) => finding.id)))} type="checkbox" /></th> : null}<th>Severity</th><th>Finding</th><th>Status</th><th>Resource</th><th>Evidence</th><th>Last seen</th></tr></thead>
+                <tbody>{findings.map((finding) => <tr className={selectedId === finding.id ? "is-selected" : ""} key={finding.id}>{canManage ? <td><input aria-label={`Select ${finding.title}`} disabled={mutationBusy || !queueConfirmed} checked={selectedIds.has(finding.id)} onChange={() => toggleSelected(finding.id)} type="checkbox" /></td> : null}<td><span className={`finding-severity is-${findingTone(finding.severity)}`}>{humanizeMonitoringValue(finding.severity)}</span></td><td><button className="monitoring-row-title" onClick={() => setSelectedId(finding.id)} type="button"><strong>{finding.title}</strong><span>{finding.policy_id} · {finding.occurrence_count.toLocaleString()} occurrence{finding.occurrence_count === 1 ? "" : "s"}</span></button></td><td><span className={`finding-status is-${finding.status}`}>{humanizeMonitoringValue(finding.status)}</span></td><td><span className="monitoring-resource-name" title={finding.resource_name || finding.resource_identity_key || undefined}>{finding.resource_name || finding.resource_identity_key || "Not recorded"}</span><ProviderBadge provider={finding.provider || "unknown"} /></td><td><span className={`evidence-state is-${finding.evidence?.state || "indeterminate"}`}>{humanizeMonitoringValue(finding.evidence?.state || "indeterminate")}</span></td><td>{formatMonitoringTimestamp(finding.last_seen_at)}</td></tr>)}</tbody>
               </table>
             </div>
           ) : null}
@@ -589,7 +625,7 @@ export function FindingsPage() {
         </section>
 
         <aside aria-label="Selected finding details" className="monitoring-detail-pane">
-          <FindingDetail busy={mutationBusy} canManage={canManage} error={detailError} finding={detail} loading={detailLoading} onReload={() => setDetailNonce((value) => value + 1)} onUpdate={updateFinding} permissionError={roleError} permissionsReady={roleReady} />
+          <FindingDetail key={selectedId} busy={mutationBusy} canManage={canManage} error={detailError} finding={detail?.id === selectedId ? detail : null} loading={detailLoading} onReload={() => setDetailNonce((value) => value + 1)} onUpdate={updateFinding} permissionError={roleError} permissionsReady={roleReady} />
         </aside>
       </div>
     </section>

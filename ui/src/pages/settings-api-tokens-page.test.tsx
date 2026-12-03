@@ -87,6 +87,13 @@ describe("SettingsApiTokensPage request ordering", () => {
 
     expect(await screen.findByText("New collector token")).toBeInTheDocument();
     expect(capturedRequest.signal?.aborted).toBe(true);
+    expect(screen.getByText("secret-value")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Issue Token" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Rotate" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "I stored this secret securely." }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.getByRole("button", { name: "Issue Token" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Rotate" })).toBeEnabled();
 
     await act(async () => {
       firstInventory.resolve({ items: [tokenRecord("token-old", "Old snapshot token")], next_cursor: null });

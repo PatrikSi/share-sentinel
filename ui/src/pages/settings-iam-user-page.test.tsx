@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -55,6 +55,47 @@ describe("SettingsIamUserPage external identity recovery", () => {
     apiFetchMock.mockReset();
     apiFetchAllPagesMock.mockReset();
     apiFetchAllPagesMock.mockResolvedValue({ items: [], truncated: false });
+  });
+
+  it("serializes privileged changes while the initial mutation is pending", async () => {
+    let finish!: (value: unknown) => void;
+    apiFetchMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === `/users/${targetUser.id}` && init?.method === "PATCH") return new Promise((resolve) => { finish = resolve; });
+      if (path === `/users/${targetUser.id}`) return targetUser;
+      if (path === "/settings/projects" || path.endsWith("/external-identities")) return [];
+      if (path === "/auth/security-settings") return { password_min_length: 12, sso_enabled: false };
+      throw new Error(`Unexpected request ${path}`);
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Grant Sysadmin" }));
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", { name: "Grant sysadmin" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(apiFetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+    expect(confirm).toBeDisabled();
+    await act(async () => finish({ ...targetUser, is_sysadmin: true }));
+    expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
+  });
+
+  it("removes stale actionable user details after a failed refresh", async () => {
+    let unavailable = false;
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path === `/users/${targetUser.id}`) {
+        if (unavailable) throw new Error("User details unavailable");
+        return targetUser;
+      }
+      if (path === "/settings/projects" || path.endsWith("/external-identities")) return [];
+      if (path === "/auth/security-settings") return { password_min_length: 12, sso_enabled: false };
+      throw new Error(`Unexpected request ${path}`);
+    });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Grant Sysadmin" })).toBeInTheDocument();
+    unavailable = true;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("button", { name: "Retry user details" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Grant Sysadmin" })).not.toBeInTheDocument();
+    expect(screen.getByText(/User details unavailable/)).toBeInTheDocument();
   });
 
   it("pre-binds and unlinks an exact provider subject with explicit confirmation", async () => {

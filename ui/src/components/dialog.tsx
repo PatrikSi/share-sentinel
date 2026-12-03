@@ -1,5 +1,7 @@
 import { ReactNode, useEffect, useId, useRef } from "react";
 
+import { activateModal } from "@/lib/modal-focus";
+
 type DialogProps = {
   open: boolean;
   title: string;
@@ -16,21 +18,6 @@ const SIZE_CLASSES: Record<NonNullable<DialogProps["size"]>, string> = {
   lg: "max-w-4xl",
 };
 
-const FOCUSABLE_SELECTOR = [
-  "a[href]",
-  "area[href]",
-  "button:not([disabled])",
-  "input:not([disabled]):not([type='hidden'])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(", ");
-
-function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
-  if (!container) return [];
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((element) => !element.hasAttribute("disabled"));
-}
-
 export function Dialog({ open, title, description, onClose, children, footer, size = "md" }: DialogProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -42,54 +29,8 @@ export function Dialog({ open, title, description, onClose, children, footer, si
   }, [onClose]);
 
   useEffect(() => {
-    if (!open) return;
-
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const focusTimer = window.setTimeout(() => {
-      const dialog = dialogRef.current;
-      const focusable = getFocusableElements(dialog);
-      (focusable[0] || dialog)?.focus();
-    }, 0);
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab") {
-        return;
-      }
-
-      const dialog = dialogRef.current;
-      const focusable = getFocusableElements(dialog);
-      if (!dialog || focusable.length === 0) {
-        event.preventDefault();
-        dialog?.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", handleKeyDown);
-      previousFocus?.focus();
-    };
+    if (!open || !dialogRef.current) return;
+    return activateModal(dialogRef.current, () => onCloseRef.current());
   }, [open]);
 
   if (!open) return null;

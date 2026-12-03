@@ -90,6 +90,22 @@ export function SettingsIamUserPage() {
   const [externalIdentityBusy, setExternalIdentityBusy] = useState(false);
   const [identityToUnlink, setIdentityToUnlink] = useState<ExternalIdentity | null>(null);
   const [externalUnlinkConfirmEmail, setExternalUnlinkConfirmEmail] = useState("");
+  const [mutationBusy, setMutationBusy] = useState(false);
+  const mutationRef = useRef<symbol | null>(null);
+
+  function beginMutation(targetUserId: string): symbol | null {
+    if (mutationRef.current || !isCurrentUser(targetUserId)) return null;
+    const operation = Symbol();
+    mutationRef.current = operation;
+    setMutationBusy(true);
+    return operation;
+  }
+
+  function endMutation(operation: symbol) {
+    if (mutationRef.current !== operation) return;
+    mutationRef.current = null;
+    setMutationBusy(false);
+  }
 
   function isCurrentUser(targetUserId: string, signal?: AbortSignal): boolean {
     return !signal?.aborted && userIdRef.current === targetUserId;
@@ -128,6 +144,11 @@ export function SettingsIamUserPage() {
       setExternalIdentityError(identityResult.error);
     } catch (err) {
       if (!isCurrentUser(targetUserId, signal) || isAbortError(err)) return;
+      setUser(null);
+      setProjects([]);
+      setMemberships([]);
+      setSecuritySettings(null);
+      setExternalIdentities([]);
       setError(err instanceof Error ? err.message : "Failed to load user details");
     } finally {
       if (isCurrentUser(targetUserId, signal)) setLoading(false);
@@ -135,6 +156,8 @@ export function SettingsIamUserPage() {
   }
 
   useLayoutEffect(() => {
+    mutationRef.current = null;
+    setMutationBusy(false);
     setUser(null);
     setProjects([]);
     setMemberships([]);
@@ -192,6 +215,8 @@ export function SettingsIamUserPage() {
   async function patchUser(payload: Record<string, unknown>, successMessage: string): Promise<boolean> {
     const targetUserId = user?.id;
     if (!targetUserId || targetUserId !== userIdRef.current) return false;
+    const operation = beginMutation(targetUserId);
+    if (!operation) return false;
     setError(null);
     setInfo(null);
     try {
@@ -207,6 +232,8 @@ export function SettingsIamUserPage() {
       if (!isCurrentUser(targetUserId)) return false;
       setError(err instanceof Error ? err.message : "Failed to update user");
       return false;
+    } finally {
+      endMutation(operation);
     }
   }
 
@@ -240,6 +267,8 @@ export function SettingsIamUserPage() {
       setError("The current OIDC issuer is unavailable. Refresh this page before binding an identity.");
       return;
     }
+    const operation = beginMutation(targetUserId);
+    if (!operation) return;
     setExternalIdentityBusy(true);
     setError(null);
     setInfo(null);
@@ -268,6 +297,7 @@ export function SettingsIamUserPage() {
       setError(err instanceof Error ? err.message : "Failed to bind external identity");
     } finally {
       if (isCurrentUser(targetUserId)) setExternalIdentityBusy(false);
+      endMutation(operation);
     }
   }
 
@@ -279,6 +309,8 @@ export function SettingsIamUserPage() {
       setError(`Type ${user.email} to confirm unlinking this identity.`);
       return;
     }
+    const operation = beginMutation(targetUserId);
+    if (!operation) return;
     setExternalIdentityBusy(true);
     setError(null);
     setInfo(null);
@@ -297,12 +329,15 @@ export function SettingsIamUserPage() {
       setError(err instanceof Error ? err.message : "Failed to unlink external identity");
     } finally {
       if (isCurrentUser(targetUserId)) setExternalIdentityBusy(false);
+      endMutation(operation);
     }
   }
 
   async function upsertMembership(projectId: string, role: string, successMessage: string) {
     const targetUserId = user?.id;
     if (!targetUserId || targetUserId !== userIdRef.current) return;
+    const operation = beginMutation(targetUserId);
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
@@ -316,12 +351,16 @@ export function SettingsIamUserPage() {
     } catch (err) {
       if (!isCurrentUser(targetUserId)) return;
       setError(err instanceof Error ? err.message : "Failed to update project access");
+    } finally {
+      endMutation(operation);
     }
   }
 
   async function removeMembership(membership: Membership) {
     const targetUserId = user?.id;
     if (!targetUserId || targetUserId !== userIdRef.current || membership.user_id !== targetUserId) return;
+    const operation = beginMutation(targetUserId);
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
@@ -333,12 +372,16 @@ export function SettingsIamUserPage() {
     } catch (err) {
       if (!isCurrentUser(targetUserId)) return;
       setError(err instanceof Error ? err.message : "Failed to remove project access");
+    } finally {
+      endMutation(operation);
     }
   }
 
   async function assignAllProjects() {
     const targetUserId = user?.id;
     if (!targetUserId || targetUserId !== userIdRef.current) return;
+    const operation = beginMutation(targetUserId);
+    if (!operation) return;
     setError(null);
     setInfo(null);
     try {
@@ -359,6 +402,8 @@ export function SettingsIamUserPage() {
     } catch (err) {
       if (!isCurrentUser(targetUserId)) return;
       setError(err instanceof Error ? err.message : "Failed to apply project baseline");
+    } finally {
+      endMutation(operation);
     }
   }
 
@@ -454,7 +499,7 @@ export function SettingsIamUserPage() {
           </button>
         }
         title="User Details Unavailable"
-        description={`${error} No user changes were made.`}
+        description={`${error} User details are not currently confirmed. Retry this read before making further changes.`}
         tone="error"
       />
     ) : (
@@ -466,6 +511,8 @@ export function SettingsIamUserPage() {
 
   return (
     <div className="settings-page">
+      <fieldset aria-label="User administration" className="contents" disabled={mutationBusy}>
+      {mutationBusy ? <p className="settings-meta" role="status">Saving changes for {user.email}…</p> : null}
       <div className="settings-page-header">
         <div>
           <Link className="settings-meta underline" to="/settings/users">
@@ -1005,6 +1052,7 @@ export function SettingsIamUserPage() {
           )}
         </div>
       </Dialog>
+      </fieldset>
     </div>
   );
 }

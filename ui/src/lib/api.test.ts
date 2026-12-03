@@ -1,13 +1,142 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiFetch, apiFetchBlob, apiUploadArtifact } from "@/lib/api";
+import { ApiError, apiFetch, apiFetchAllPages, apiFetchBlob, apiUploadArtifact } from "@/lib/api";
 import { API_BASE } from "@/lib/runtime-config";
+import { bootstrapSession, markSessionAnonymous, markSessionAuthenticated, resetSession, type SessionUser } from "@/lib/auth";
 
 afterEach(() => {
+  resetSession();
   vi.unstubAllGlobals();
 });
 
+const sessionUser: SessionUser = {
+  id: "synthetic-user", email: "synthetic@example.com", is_active: true, is_sysadmin: false,
+  is_approved: true, approved_at: null, approved_by_user_id: null, ui_theme: "system",
+};
+
+function captureLoginRedirects() {
+  const redirects: string[] = [];
+  vi.stubGlobal("window", { location: {
+    pathname: "/account", search: "", hash: "",
+    set href(value: string) { redirects.push(value); },
+  } });
+  return redirects;
+}
+
+describe("Late unauthorized responses after confirmed sign-out", () => {
+  it("rejects a paginated collection when login changes between pages instead of issuing a page under the new user", async () => {
+    markSessionAuthenticated(sessionUser);
+    let page = 0;
+    const fetchMock = vi.fn(async () => {
+      page += 1;
+      return new Response(JSON.stringify({ items: [page === 1 ? "User A evidence" : "User B evidence"], next_cursor: page === 1 ? "second-page" : null }), {
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = apiFetchAllPages<string>((cursor) => {
+      if (cursor) {
+        // Controlled boundary between the completed page and the next request.
+        markSessionAnonymous();
+        markSessionAuthenticated({ ...sessionUser, id: "second-user" });
+      }
+      return cursor ? `/evidence?cursor=${cursor}` : "/evidence";
+    });
+    await expect(pending).rejects.toThrow("browser session changed");
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect((await bootstrapSession()).user?.id).toBe("second-user");
+  });
+
+  it.each([apiFetch, apiFetchBlob])("does not refresh or reload after an already-anonymous transition", async (request) => {
+    const redirects = captureLoginRedirects();
+    markSessionAuthenticated(sessionUser);
+    let respond!: (value: Response) => void;
+    const fetchMock = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { respond = resolve; }))
+      .mockImplementation(async () => new Response("{}", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = request("/late-background-read").catch((error: unknown) => error);
+    markSessionAnonymous("sessions_revoked");
+    respond(new Response("{}", { status: 401 }));
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(redirects).toEqual([]);
+  });
+
+  it.each([apiFetch, apiFetchBlob])("does not replay a request when sign-out occurs during refresh", async (request) => {
+    const redirects = captureLoginRedirects();
+    markSessionAuthenticated(sessionUser);
+    let completeRefresh!: (value: Response) => void;
+    let refreshing!: () => void;
+    const refreshStarted = new Promise<void>((resolve) => { refreshing = resolve; });
+    const fetchMock = vi.fn().mockImplementationOnce(async () => new Response("{}", { status: 401 }))
+      .mockImplementationOnce(() => { refreshing(); return new Promise((resolve) => { completeRefresh = resolve; }); });
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = request("/late-background-read").catch((error: unknown) => error);
+    await refreshStarted;
+    markSessionAnonymous("password_changed");
+    completeRefresh(new Response("{}", { status: 200 }));
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(redirects).toEqual([]);
+  });
+
+  it.each([apiFetch, apiFetchBlob])("does not replay an old operation or sign out a newly authenticated identity", async (request) => {
+    const redirects = captureLoginRedirects();
+    markSessionAuthenticated(sessionUser);
+    let respond!: (value: Response) => void;
+    const fetchMock = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { respond = resolve; }))
+      .mockImplementation(async () => new Response("{}", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = request("/prior-identity-operation", { method: "PATCH", body: "{}" }).catch((error: unknown) => error);
+    markSessionAnonymous();
+    markSessionAuthenticated({ ...sessionUser, id: "second-user", email: "second@example.com" });
+    respond(new Response("{}", { status: 401 }));
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect((await bootstrapSession()).user?.id).toBe("second-user");
+    expect(redirects).toEqual([]);
+  });
+
+  it.each([apiFetch, apiFetchBlob])("rejects responses from an earlier login even when the same user signs in again", async (request) => {
+    const redirects = captureLoginRedirects();
+    markSessionAuthenticated(sessionUser);
+    let respond!: (value: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { respond = resolve; })));
+    const pending = request("/prior-login-read").catch((error: unknown) => error);
+    markSessionAnonymous();
+    markSessionAuthenticated(sessionUser);
+    respond(new Response("{}", { headers: { "content-type": "application/json" } }));
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect((await bootstrapSession()).user?.id).toBe(sessionUser.id);
+    expect(redirects).toEqual([]);
+  });
+
+  it.each([apiFetch, apiFetchBlob])("does not replay an operation if a different user signs in while its refresh is pending", async (request) => {
+    const redirects = captureLoginRedirects();
+    markSessionAuthenticated(sessionUser);
+    let completeRefresh!: (value: Response) => void;
+    let refreshing!: () => void;
+    const started = new Promise<void>((resolve) => { refreshing = resolve; });
+    const fetchMock = vi.fn().mockImplementationOnce(async () => new Response("{}", { status: 401 }))
+      .mockImplementationOnce(() => { refreshing(); return new Promise((resolve) => { completeRefresh = resolve; }); });
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = request("/prior-user-operation", { method: "PATCH", body: "{}" }).catch((error: unknown) => error);
+    await started;
+    markSessionAnonymous();
+    markSessionAuthenticated({ ...sessionUser, id: "second-user" });
+    completeRefresh(new Response("{}"));
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((await bootstrapSession()).user?.id).toBe("second-user");
+    expect(redirects).toEqual([]);
+  });
+});
+
 describe("apiFetch HTTP errors", () => {
+  it.each([{}, { items: "invalid" }, { items: [], next_cursor: 42 }])("rejects malformed paginated data instead of treating it as an empty complete collection", async (body) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })));
+    await expect(apiFetchAllPages(() => "/settings/users")).rejects.toThrow("invalid paginated response");
+  });
   it.each([404, 409, 412, 503])("retains status %s and the server's actionable message", async (status) => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "Inspect the existing run." }), {
       status,
@@ -26,8 +155,10 @@ describe("apiFetch HTTP errors", () => {
     const networkError = new TypeError("Failed to fetch");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(networkError));
 
-    await expect(apiFetch("/projects/p/runs/r")).rejects.toBe(networkError);
-    expect(networkError).not.toBeInstanceOf(ApiError);
+    const error = await apiFetch("/projects/p/runs/r").catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect((error as Error).message).toContain("Check your connection");
   });
 });
 
@@ -74,6 +205,63 @@ function mockArtifactTransport() {
 }
 
 describe("apiUploadArtifact create-only transport", () => {
+  it("does not refresh or reload for a late unauthorized upload after confirmed sign-out", async () => {
+    const redirects = captureLoginRedirects();
+    markSessionAuthenticated(sessionUser);
+    mockArtifactTransport();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = apiUploadArtifact("/projects/p/runs/r/artifact", new Blob(["{}"]), {
+      filename: "artifact.json", contentType: "application/json", createOnly: true,
+    }).catch((error: unknown) => error);
+    markSessionAnonymous("sessions_revoked");
+    MockUploadRequest.requests[0].respond(401, {});
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(redirects).toEqual([]);
+  });
+
+  it.each(["second-user", sessionUser.id])("does not replay an old upload or sign out a later login for %s", async (id) => {
+    const redirects = captureLoginRedirects();
+    markSessionAuthenticated(sessionUser);
+    mockArtifactTransport();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = apiUploadArtifact("/projects/p/runs/r/artifact", new Blob(["{}"]), {
+      filename: "artifact.json", contentType: "application/json", createOnly: true,
+    }).catch((error: unknown) => error);
+    markSessionAnonymous();
+    markSessionAuthenticated({ ...sessionUser, id });
+    MockUploadRequest.requests[0].respond(401, {});
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(MockUploadRequest.requests).toHaveLength(1);
+    expect((await bootstrapSession()).user?.id).toBe(id);
+    expect(redirects).toEqual([]);
+  });
+
+  it("does not replay an upload when another user signs in during token refresh", async () => {
+    const redirects = captureLoginRedirects();
+    markSessionAuthenticated(sessionUser);
+    mockArtifactTransport();
+    let completeRefresh!: (value: Response) => void;
+    let refreshing!: () => void;
+    const started = new Promise<void>((resolve) => { refreshing = resolve; });
+    vi.stubGlobal("fetch", vi.fn(() => { refreshing(); return new Promise((resolve) => { completeRefresh = resolve; }); }));
+    const pending = apiUploadArtifact("/projects/p/runs/r/artifact", new Blob(["{}"]), {
+      filename: "artifact.json", contentType: "application/json", createOnly: true,
+    }).catch((error: unknown) => error);
+    MockUploadRequest.requests[0].respond(401, {});
+    await started;
+    markSessionAnonymous();
+    markSessionAuthenticated({ ...sessionUser, id: "second-user" });
+    completeRefresh(new Response("{}"));
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect(MockUploadRequest.requests).toHaveLength(1);
+    expect((await bootstrapSession()).user?.id).toBe("second-user");
+    expect(redirects).toEqual([]);
+  });
+
   it.each([
     { createOnly: true, expectedHeader: "*" },
     { createOnly: undefined, expectedHeader: null },

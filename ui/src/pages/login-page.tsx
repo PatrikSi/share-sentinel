@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { StatusBanner } from "@/components/status-banner";
@@ -67,6 +67,12 @@ export function oidcErrorMessage(code: string | null): string | null {
   return messages[code] || "Single sign-on could not be completed. Start sign-in again or contact an administrator.";
 }
 
+export function securityChangeMessage(code: string | null): string | null {
+  if (code === "password_changed") return "Your password was updated and all sessions were revoked. Sign in with your new password to continue.";
+  if (code === "sessions_revoked") return "All sessions were revoked, including this browser. Sign in again to continue.";
+  return null;
+}
+
 export function LoginPage() {
   const session = useSession();
   const location = useLocation();
@@ -78,11 +84,16 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
   const [registerMode, setRegisterMode] = useState(false);
   const [registrationSettings, setRegistrationSettings] = useState<RegistrationSettings | null>(null);
   const [registrationWarning, setRegistrationWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(() => oidcErrorMessage(oidcError));
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(() => securityChangeMessage(session.securityChange || null));
+
+  useEffect(() => {
+    if (session.status === "anonymous" && session.securityChange) setInfo(securityChangeMessage(session.securityChange));
+  }, [session.securityChange, session.status]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -124,6 +135,8 @@ export function LoginPage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setLoading(true);
     setError(null);
     setInfo(null);
@@ -159,12 +172,13 @@ export function LoginPage() {
         const data = await response.json();
         const user = data.user as SessionUser;
         markSessionAuthenticated(user);
-        localStorage.setItem("share_sentinel_theme", user.ui_theme);
+        try { localStorage.setItem("share_sentinel_theme", user.ui_theme); } catch { /* Browser storage is optional. */ }
         navigate(nextPath, { replace: true });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   }
@@ -179,6 +193,7 @@ export function LoginPage() {
           <button
             className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700 underline underline-offset-4 dark:text-emerald-300"
             type="button"
+            disabled={loading}
             onClick={() => {
               setRegisterMode((current) => !current);
               setError(null);
@@ -228,6 +243,7 @@ export function LoginPage() {
             <input
               className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="analyst@example.com"
@@ -239,6 +255,7 @@ export function LoginPage() {
             <input
               className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               type="password"
+              autoComplete={registerMode ? "new-password" : "current-password"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               required
@@ -250,6 +267,7 @@ export function LoginPage() {
               <input
                 className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 type="password"
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 required

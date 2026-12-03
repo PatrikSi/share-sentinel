@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { ProviderBadge } from "@/components/provider-context";
@@ -31,11 +31,6 @@ const PROVIDERS = [
   { value: "nfs", label: "NFS (including mixed network scans)" },
   { value: "nfs+smb", label: "NFS + SMB only" },
 ];
-
-function readParam(name: string): string {
-  if (typeof window === "undefined") return "";
-  return new URLSearchParams(window.location.search).get(name) || "";
-}
 
 function normalizeHealth(value: string): SourceHealth | "" {
   return SOURCE_HEALTH.includes(value as SourceHealth) ? value as SourceHealth : "";
@@ -72,7 +67,7 @@ function SourceDetail({ source, loading, error, canManage, canRetryFindings, per
     setServerConfigurationChanged(false);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!source) return;
     if (!draftBase || draftBase.id !== source.id) {
       loadSourceDraft(source);
@@ -216,6 +211,7 @@ function SourceDetail({ source, loading, error, canManage, canRetryFindings, per
 export function SourcesPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const readParam = (name: string) => searchParams.get(name) || "";
   const [provider, setProvider] = useState(() => readParam("provider").toLowerCase());
   const [health, setHealth] = useState<SourceHealth | "">(() => normalizeHealth(readParam("health")));
   const [query, setQuery] = useState(() => readParam("q"));
@@ -236,9 +232,19 @@ export function SourcesPage() {
   const [role, setRole] = useState<string | null>(null);
   const [roleReady, setRoleReady] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [roleReloadNonce, setRoleReloadNonce] = useState(0);
   const [mutationBusy, setMutationBusy] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationInfo, setMutationInfo] = useState<string | null>(null);
+  const mutationPendingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const currentScope = useRef({ projectId, selectedId });
+  currentScope.current = { projectId, selectedId };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => { const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300); return () => window.clearTimeout(timer); }, [query]);
 
@@ -255,11 +261,12 @@ export function SourcesPage() {
   useEffect(() => {
     if (!projectId) return;
     const controller = new AbortController();
+    setRole(null);
     setRoleReady(false);
     setRoleError(null);
     apiFetch(`/projects/${encodeURIComponent(projectId)}/my-role`, { signal: controller.signal }).then((data) => !controller.signal.aborted && setRole(typeof data?.role === "string" ? data.role : null)).catch((caught) => { if (!controller.signal.aborted) { setRole(null); setRoleError(caught instanceof Error ? caught.message : "Project role could not be verified."); } }).finally(() => !controller.signal.aborted && setRoleReady(true));
     return () => controller.abort();
-  }, [projectId]);
+  }, [projectId, roleReloadNonce]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -271,9 +278,11 @@ export function SourcesPage() {
     if (cursor) params.set("cursor", cursor);
     setLoading(true);
     setError(null);
+    setNextCursor(null);
     apiFetch(`/projects/${encodeURIComponent(projectId)}/sources?${params.toString()}`, { signal: controller.signal }).then((data) => {
       if (controller.signal.aborted) return;
-      setSources(Array.isArray(data?.items) ? data.items as MonitoringSource[] : []);
+      if (!Array.isArray(data?.items)) throw new Error("Sources returned an invalid response. Retry to confirm source health.");
+      setSources(data.items as MonitoringSource[]);
       setNextCursor(typeof data?.next_cursor === "string" ? data.next_cursor : null);
       setLastLoadedAt(new Date());
     }).catch((caught) => { if (!controller.signal.aborted && !isAbortError(caught)) setError(caught instanceof Error ? caught.message : "Sources could not be loaded."); }).finally(() => !controller.signal.aborted && setLoading(false));
@@ -285,7 +294,11 @@ export function SourcesPage() {
     const controller = new AbortController();
     setDetailLoading(true);
     setDetailError(null);
-    apiFetch(`/projects/${encodeURIComponent(projectId)}/sources/${encodeURIComponent(selectedId)}`, { signal: controller.signal }).then((data) => !controller.signal.aborted && setDetail(data as MonitoringSource)).catch((caught) => { if (!controller.signal.aborted && !isAbortError(caught)) { setDetailError(caught instanceof Error ? caught.message : "Source detail could not be loaded."); } }).finally(() => !controller.signal.aborted && setDetailLoading(false));
+    apiFetch(`/projects/${encodeURIComponent(projectId)}/sources/${encodeURIComponent(selectedId)}`, { signal: controller.signal }).then((data) => {
+      if (controller.signal.aborted) return;
+      if (data?.id !== selectedId || data?.project_id !== projectId) throw new Error("Source response did not match the selected project and source.");
+      setDetail(data as MonitoringSource);
+    }).catch((caught) => { if (!controller.signal.aborted && !isAbortError(caught)) { setDetailError(caught instanceof Error ? caught.message : "Source detail could not be loaded."); } }).finally(() => !controller.signal.aborted && setDetailLoading(false));
     return () => controller.abort();
   }, [detailNonce, projectId, selectedId]);
 
@@ -313,39 +326,54 @@ export function SourcesPage() {
   function resetPage() { setCursor(null); setCursorHistory([]); }
 
   async function updateSource(payload: Record<string, unknown>): Promise<MonitoringSource | null> {
-    if (!projectId || !detail) return null;
+    if (!projectId || !detail || detail.id !== selectedId || !roleReady || !canManageSources(role) || mutationPendingRef.current) return null;
+    const target = detail;
+    const targetProject = projectId;
+    mutationPendingRef.current = true;
     setMutationBusy(true); setMutationError(null); setMutationInfo(null);
     try {
-      const updated = await apiFetch(`/projects/${encodeURIComponent(projectId)}/sources/${encodeURIComponent(detail.id)}`, { method: "PATCH", body: JSON.stringify(payload) }) as MonitoringSource;
-      setDetail(updated);
+      const updated = await apiFetch(`/projects/${encodeURIComponent(targetProject)}/sources/${encodeURIComponent(target.id)}`, { method: "PATCH", body: JSON.stringify(payload) }) as MonitoringSource;
+      if (!mountedRef.current || currentScope.current.projectId !== targetProject) return null;
+      if (updated?.id !== target.id || updated?.project_id !== targetProject) throw new Error("The update response did not match this source. Inspect its current state before retrying.");
+      if (currentScope.current.selectedId === target.id) setDetail(updated);
       setSources((rows) => rows.map((row) => row.id === updated.id ? updated : row));
-      setMutationInfo("Source monitoring settings saved. Automatic monitoring behavior was updated without changing collector scheduling or credentials.");
+      setMutationInfo(`${target.display_name}: monitoring settings saved. Automatic monitoring behavior was updated without changing collector scheduling or credentials.`);
       setReloadNonce((value) => value + 1);
-      return updated;
+      return currentScope.current.selectedId === target.id ? updated : null;
     } catch (caught) {
-      setMutationError(caught instanceof Error ? caught.message : "Source settings could not be saved.");
-      setDetailNonce((value) => value + 1);
+      if (!mountedRef.current || currentScope.current.projectId !== targetProject) return null;
+      setMutationError(`${target.display_name}: ${caught instanceof Error ? caught.message : "Source settings could not be confirmed."} The server may have applied the update; review current settings before retrying.`);
+      if (currentScope.current.selectedId === target.id) setDetailNonce((value) => value + 1);
+      setReloadNonce((value) => value + 1);
       return null;
-    } finally { setMutationBusy(false); }
+    } finally { mutationPendingRef.current = false; if (mountedRef.current) setMutationBusy(false); }
   }
 
   async function retryFindingEvaluation() {
     const runId = detail?.coverage?.monitoring_findings?.run_id;
-    if (!projectId || !detail || !runId || !canRetrySourceMonitoring(detail, role)) return;
+    if (!projectId || !detail || detail.id !== selectedId || !roleReady || !runId || !canRetrySourceMonitoring(detail, role) || mutationPendingRef.current) return;
+    const target = detail;
+    const targetProject = projectId;
+    mutationPendingRef.current = true;
     setMutationBusy(true); setMutationError(null); setMutationInfo(null);
     try {
       const response = await apiFetch(
         `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/monitoring/retry`,
         { method: "POST" },
       );
+      if (!mountedRef.current || currentScope.current.projectId !== targetProject) return;
       const state = typeof response?.state === "string" ? humanizeMonitoringValue(response.state) : "Queued";
-      setMutationInfo(`Finding evaluation recovery is ${state.toLowerCase()}. Source health will refresh automatically.`);
+      setMutationInfo(`${target.display_name}: finding evaluation recovery is ${state.toLowerCase()}. Source health will refresh automatically.`);
     } catch (caught) {
+      if (!mountedRef.current || currentScope.current.projectId !== targetProject) return;
       setMutationError(caught instanceof Error ? caught.message : "Finding evaluation recovery could not be requested.");
     } finally {
-      setMutationBusy(false);
-      setDetailNonce((value) => value + 1);
-      setReloadNonce((value) => value + 1);
+      mutationPendingRef.current = false;
+      if (mountedRef.current && currentScope.current.projectId === targetProject) {
+        setMutationBusy(false);
+        if (currentScope.current.selectedId === target.id) setDetailNonce((value) => value + 1);
+        setReloadNonce((value) => value + 1);
+      }
     }
   }
 
@@ -357,6 +385,7 @@ export function SourcesPage() {
 
       {mutationError ? <StatusBanner tone="error" title="Source action failed"><p>{mutationError} Current source state is being reloaded before another action is attempted.</p></StatusBanner> : null}
       {mutationInfo ? <StatusBanner tone="success" title="Source monitoring updated"><p>{mutationInfo}</p></StatusBanner> : null}
+      {roleError ? <StatusBanner tone="warning" title="Action permission check failed"><p>{roleError} Source evidence remains available. Retry this read to verify which actions are allowed.</p><button className="inventory-button-secondary mt-2" onClick={() => setRoleReloadNonce((value) => value + 1)} type="button">Retry action permissions</button></StatusBanner> : null}
 
       <div className="monitoring-split-layout">
         <section aria-busy={loading} aria-labelledby="source-list-title" className="monitoring-queue"><header className="monitoring-queue-header"><div><h2 id="source-list-title">Registered sources</h2><p>Source identity is derived from normalized provider, target scope, and assessed identity context.</p></div><span>Page {cursorHistory.length + 1}</span></header>
@@ -366,7 +395,7 @@ export function SourcesPage() {
           {!loading && !error && sources.length > 0 ? <div className="monitoring-table-scroll"><table className="monitoring-table"><caption className="sr-only">Registered collection sources</caption><thead><tr><th>Health</th><th>Source</th><th>Provider</th><th>Coverage</th><th>Freshness</th><th>Last success</th></tr></thead><tbody>{sources.map((source) => <tr className={selectedId === source.id ? "is-selected" : ""} key={source.id}><td><span className={`source-health is-${source.health_status}`}>{humanizeMonitoringValue(source.health_status)}</span></td><td><button className="monitoring-row-title" onClick={() => setSelectedId(source.id)} type="button"><strong>{source.display_name}</strong><span title={source.source_key}>{source.assessed_identity || source.source_key}</span></button></td><td><ProviderBadge provider={source.provider} /></td><td><span className={`evidence-state is-${source.coverage?.state === "complete" ? "exact" : source.coverage?.state === "partial" ? "bounded" : "indeterminate"}`}>{humanizeMonitoringValue(source.coverage?.state)}</span></td><td><span className={`source-freshness is-${source.freshness?.state}`}>{humanizeMonitoringValue(source.freshness?.state)}</span><small>Age {formatDuration(source.freshness?.age_seconds)}</small></td><td>{formatMonitoringTimestamp(source.last_success_at)}</td></tr>)}</tbody></table></div> : null}
           <footer className="monitoring-pagination"><span>{sources.length.toLocaleString()} source{sources.length === 1 ? "" : "s"} loaded on this page.</span><nav aria-label="Source pages"><button disabled={cursorHistory.length === 0 || loading} onClick={() => { const previous = cursorHistory[cursorHistory.length - 1] ?? null; setCursorHistory((values) => values.slice(0, -1)); setCursor(previous); }} type="button">Previous</button><strong aria-current="page">{cursorHistory.length + 1}</strong><button disabled={!nextCursor || loading} onClick={() => { setCursorHistory((values) => [...values, cursor]); setCursor(nextCursor); }} type="button">Next</button></nav></footer>
         </section>
-        <aside aria-label="Selected source details" className="monitoring-detail-pane"><SourceDetail busy={mutationBusy} canManage={canManageSources(role)} canRetryFindings={canRetrySourceMonitoring(detail, role)} error={detailError} loading={detailLoading} onReload={() => setDetailNonce((value) => value + 1)} onRetryFindings={retryFindingEvaluation} onUpdate={updateSource} permissionError={roleError} permissionsReady={roleReady} source={detail} /></aside>
+        <aside aria-label="Selected source details" className="monitoring-detail-pane"><SourceDetail key={selectedId} busy={mutationBusy} canManage={roleReady && !roleError && canManageSources(role)} canRetryFindings={roleReady && !roleError && canRetrySourceMonitoring(detail, role)} error={detailError} loading={detailLoading} onReload={() => setDetailNonce((value) => value + 1)} onRetryFindings={retryFindingEvaluation} onUpdate={updateSource} permissionError={roleError} permissionsReady={roleReady} source={detail?.id === selectedId ? detail : null} /></aside>
       </div>
     </section>
   );

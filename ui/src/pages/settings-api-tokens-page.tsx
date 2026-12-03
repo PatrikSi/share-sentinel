@@ -226,7 +226,7 @@ export function SettingsApiTokensPage() {
 
   async function createToken(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (createSubmitting) return;
+    if (tokenMutationBusy || secretReveal) return;
     if (!ownerSelectionConfirmed || !createProjectId) {
       setError("Select a confirmed owner and a project before issuing a token.");
       return;
@@ -299,7 +299,7 @@ export function SettingsApiTokensPage() {
   }
 
   async function confirmPendingAction() {
-    if (!pendingAction || pendingActionSubmitting) return;
+    if (!pendingAction || tokenMutationBusy || !tokenInventoryScopeConfirmed || tokenInventoryQuery.state.status !== "ready" || (pendingAction.kind === "rotate" && secretReveal)) return;
     setError(null);
     setInfo(null);
     setPendingActionSubmitting(true);
@@ -374,6 +374,7 @@ export function SettingsApiTokensPage() {
         <div className="settings-toolbar">
           <button
             className="settings-button"
+            disabled={!!secretReveal || tokenMutationBusy}
             onClick={() => {
               setError(null);
               setInfo(null);
@@ -401,7 +402,8 @@ export function SettingsApiTokensPage() {
       ) : null}
       {secretReveal ? (
         <div className="settings-panel">
-          <SecretReveal label={secretReveal.label} secret={secretReveal.secret} onDismiss={() => setSecretReveal(null)} />
+          <SecretReveal key={secretReveal.secret} label={secretReveal.label} secret={secretReveal.secret} onDismiss={() => setSecretReveal(null)} />
+          <p className="mt-2 settings-meta">Store and dismiss this secret before issuing or rotating another token.</p>
         </div>
       ) : null}
 
@@ -541,7 +543,7 @@ export function SettingsApiTokensPage() {
             </div>
 
             <div className="settings-toolbar">
-              <button className="settings-button-primary" disabled={createSubmitting || !ownerSelectionConfirmed || !createProjectId} type="submit">
+              <button className="settings-button-primary" disabled={tokenMutationBusy || !!secretReveal || !ownerSelectionConfirmed || !createProjectId} type="submit">
                 {createSubmitting ? "Issuing..." : "Issue Token"}
               </button>
               <button className="settings-button" onClick={() => setShowCreateForm(false)} type="button">
@@ -658,7 +660,7 @@ export function SettingsApiTokensPage() {
                             </button>
                           ) : null}
                           {!token.revoked_at ? (
-                            <button className="settings-button" disabled={!tokenActionsEnabled} onClick={() => setPendingAction({ kind: "rotate", token })} type="button">
+                            <button className="settings-button" disabled={!tokenActionsEnabled || !!secretReveal} onClick={() => setPendingAction({ kind: "rotate", token })} type="button">
                               Rotate
                             </button>
                           ) : null}

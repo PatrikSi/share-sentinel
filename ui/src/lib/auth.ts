@@ -18,6 +18,7 @@ export type SessionSnapshot = {
   status: "unknown" | "authenticated" | "anonymous" | "error";
   user: SessionUser | null;
   error: string | null;
+  securityChange?: "password_changed" | "sessions_revoked" | null;
 };
 
 type Listener = () => void;
@@ -25,9 +26,13 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 let snapshot: SessionSnapshot = { status: "unknown", user: null, error: null };
 let bootstrapPromise: Promise<SessionSnapshot> | null = null;
+let bootstrapGeneration: number | null = null;
 let refreshPromise: Promise<boolean> | null = null;
+let refreshGeneration: number | null = null;
+let authGeneration = 0;
 
-function emit(next: SessionSnapshot): void {
+function emit(next: SessionSnapshot, invalidate = false): void {
+  if (invalidate || snapshot.user?.id !== next.user?.id || snapshot.status !== next.status) authGeneration += 1;
   snapshot = next;
   listeners.forEach((listener) => listener());
 }
@@ -78,25 +83,35 @@ async function refreshSessionOnce(): Promise<boolean> {
 }
 
 export async function refreshSession(): Promise<boolean> {
-  if (!refreshPromise) {
-    refreshPromise = refreshSessionOnce().finally(() => {
-      refreshPromise = null;
+  const generation = authGeneration;
+  if (!refreshPromise || refreshGeneration !== generation) {
+    const promise = refreshSessionOnce().then((refreshed) => generation === authGeneration && refreshed).finally(() => {
+      if (refreshPromise === promise) {
+        refreshPromise = null;
+        refreshGeneration = null;
+      }
     });
+    refreshPromise = promise;
+    refreshGeneration = generation;
   }
   return refreshPromise;
 }
 
 export async function bootstrapSession(): Promise<SessionSnapshot> {
   if (snapshot.status !== "unknown") return snapshot;
-  if (bootstrapPromise) return bootstrapPromise;
+  const generation = authGeneration;
+  if (bootstrapPromise && bootstrapGeneration === generation) return bootstrapPromise;
 
   const promise = (async () => {
     try {
       let user = await fetchCurrentUser();
+      if (generation !== authGeneration) return snapshot;
       if (!user && getCookieValue(CSRF_COOKIE_NAME)) {
         const refreshed = await refreshSession();
+        if (generation !== authGeneration) return snapshot;
         if (refreshed) {
           user = await fetchCurrentUser();
+          if (generation !== authGeneration) return snapshot;
         }
       }
       if (user) {
@@ -105,14 +120,18 @@ export async function bootstrapSession(): Promise<SessionSnapshot> {
         markSessionAnonymous();
       }
     } catch (error) {
-      markSessionError(error instanceof Error ? error.message : "The session service is unavailable.");
+      if (generation === authGeneration) markSessionError(error instanceof Error ? error.message : "The session service is unavailable.");
     }
     return snapshot;
   })().finally(() => {
-    bootstrapPromise = null;
+    if (bootstrapPromise === promise) {
+      bootstrapPromise = null;
+      bootstrapGeneration = null;
+    }
   });
 
   bootstrapPromise = promise;
+  bootstrapGeneration = generation;
   return promise;
 }
 
@@ -120,12 +139,26 @@ export function useSession(): SessionSnapshot {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+export function sessionIsAnonymous(): boolean {
+  return snapshot.status === "anonymous";
+}
+
+/** Changes at authentication boundaries, including logout followed by the same user. */
+export function sessionGeneration(): number {
+  return authGeneration;
+}
+
 export function markSessionAuthenticated(user: SessionUser): void {
   emit({ status: "authenticated", user, error: null });
 }
 
-export function markSessionAnonymous(): void {
-  emit({ status: "anonymous", user: null, error: null });
+export function markSessionAnonymous(securityChange: SessionSnapshot["securityChange"] = null): void {
+  emit({
+    status: "anonymous", user: null, error: null,
+    // Keep a confirmed account-security outcome through anonymous redirects or
+    // late unauthorized responses. A new authenticated session clears it.
+    securityChange: securityChange || (snapshot.status === "anonymous" ? snapshot.securityChange : null),
+  });
 }
 
 export function markSessionError(message: string): void {
@@ -133,6 +166,7 @@ export function markSessionError(message: string): void {
 }
 
 export async function logoutSession(): Promise<void> {
+  const generation = authGeneration;
   const headers = new Headers();
   const csrfToken = getCookieValue(CSRF_COOKIE_NAME);
   if (csrfToken) {
@@ -143,10 +177,11 @@ export async function logoutSession(): Promise<void> {
     credentials: "include",
     headers,
   });
+  if (generation !== authGeneration) throw new Error("The browser session changed while sign-out was pending. Check the current sign-in state before trying again.");
   if (response.ok || response.status === 401) return;
   throw new Error(await responseErrorMessage(response));
 }
 
 export function resetSession(): void {
-  emit({ status: "unknown", user: null, error: null });
+  emit({ status: "unknown", user: null, error: null }, true);
 }

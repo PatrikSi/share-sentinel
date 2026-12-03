@@ -1,8 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { errorMessageFromBody } from "@/lib/bounded-fetch";
+import { boundedFetch, errorMessageFromBody } from "@/lib/bounded-fetch";
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("API problem detail presentation", () => {
+  it("identifies invalid fields without rendering submitted secrets or validation context", () => {
+    const message = errorMessageFromBody(JSON.stringify({
+      detail: [{ loc: ["body", "password"], msg: "String should have at least 12 characters", input: "private-value", ctx: { token: "private-context" } }],
+      error: { message: "Request validation failed", request_id: "validation-123" },
+    }), 422);
+    expect(message).toContain("password: String should have at least 12 characters");
+    expect(message).toContain("validation-123");
+    expect(message).not.toContain("private-value");
+    expect(message).not.toContain("private-context");
+  });
+
+  it.each(["POST", "PATCH", "DELETE"])("does not describe a failed %s connection as a confirmed rejection", async (method) => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(boundedFetch("/api/change", { method })).rejects.toThrow(`The server may have completed the ${method} request`);
+  });
+
   it("preserves actionable structured conflict messages", () => {
     const message = errorMessageFromBody(JSON.stringify({
       detail: {

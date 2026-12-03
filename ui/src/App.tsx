@@ -152,7 +152,8 @@ export function App() {
   }, [session.status]);
 
   useEffect(() => {
-    const saved = localStorage.getItem("share_sentinel_theme") || "system";
+    let saved = "system";
+    try { saved = localStorage.getItem("share_sentinel_theme") || "system"; } catch { /* Browser storage is optional. */ }
     const root = document.documentElement;
     if (saved === "system") {
       const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
