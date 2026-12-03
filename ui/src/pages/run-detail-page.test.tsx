@@ -78,7 +78,7 @@ describe("Run diagnostics", () => {
     expect(screen.queryByText("Recorded Collection Issues")).not.toBeInTheDocument();
     expect(screen.queryByText(/completed cleanly/)).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Diagnostics" })).toBeInTheDocument();
-    expect(await screen.findByText(/65,536 diagnostic records/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/65,536 diagnostic records/)).toBeInTheDocument());
     expect(diagnosticRequests()).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "View connection observations" }));

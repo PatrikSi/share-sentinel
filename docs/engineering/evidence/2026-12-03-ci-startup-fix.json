@@ -54,7 +54,7 @@
       "sha256": "c3d8354b853aecc3f24df8acbf68e6de25c73a2c13cf061e93f604efe5ae29ce"
     }
   ],
-  "local_evidence_root": "/tmp/share-sentinel-cicd-20261203",
+  "local_evidence_root": "/tmp/share-sentinel-cicd-20261203/repro-3b8b083",
   "limitations": [
     "Initial remote run failed and did not publish images. Replacement remote CI/CD must pass on the fix commit.",
     "Local stack uses synthetic data and separate temporary source/env/project; existing .env and deployments untouched.",
