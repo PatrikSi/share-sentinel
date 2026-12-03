@@ -4,7 +4,7 @@
 
 Share Sentinel is a self-hostable workspace for ingesting SMB, NFS, and SharePoint Online collection artifacts, tracking project-scoped inventory, monitoring recurring sources, and turning evidence-backed changes into an analyst findings workflow.
 
-The current development line builds on 1.3.0 with normalized SMB and SharePoint permission evidence, recurring-source monitoring, actionable findings, durable resource/item history, evidence-bounded effective-access explanations, optional OpenID Connect (OIDC) login, and expanded collector hardening. Application-native MFA, SCIM, HA operation, and turnkey internet-facing deployment remain intentionally outside the current support boundary.
+The 2.0.0 release candidate adds normalized SMB and SharePoint permission evidence, recurring-source monitoring, actionable findings, durable resource/item history, evidence-bounded effective-access explanations, optional OpenID Connect (OIDC) login, and expanded collector hardening. Application-native MFA, SCIM, HA operation, and turnkey internet-facing deployment remain intentionally outside the current support boundary.
 
 It is built around one repeatable loop:
 

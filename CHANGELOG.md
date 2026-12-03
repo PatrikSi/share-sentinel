@@ -10,6 +10,15 @@ The project follows a simple release-first workflow:
 
 ## Unreleased
 
+## [2.0.0] - 2026-12-03
+
+### Compatibility and upgrade requirements
+
+- This major release changes the saved-investigation API contract. PATCH requests must include the last-read, timezone-aware `expected_updated_at` in the JSON body; DELETE requests must supply it as a query parameter. A stale revision returns `409`; refresh before retrying. Mutations require the project operator role or higher. Deploy the matching API and UI together and update external clients.
+- Saved-investigation definitions can be unavailable (`definition=null`) with explicit trust/availability metadata, and incomplete inventory totals can be `null`. Clients must preserve these unknown states rather than treating them as empty definitions or zero counts.
+- Existing PostgreSQL 16 installations must migrate into a new PostgreSQL 19 volume before starting this revision. Preserve matching database, artifact, Redis persistence, and deployment-configuration backups; follow the [migration and rollback runbook](docs/postgresql-19-upgrade.md). Native Windows collectors use Python 3.14; Linux images use Python 3.15.
+- Existing SharePoint automation using `--max-sites 0`, `--max-libraries 0`, or `--max-items 0` must use the corresponding explicit `--unlimited-*` switch. Read the operator notes below for schema, token scopes, and comparison compatibility.
+
 ### Runtime and image upgrades
 
 - Pin current released images by digest: Traefik 3.8.0, PostgreSQL 19.0, Redis 8.12.0, Python 3.15.2 slim, Node.js 26.14.0 Alpine, Nginx 1.31.10 Alpine (mainline), and Trivy 0.77.0. Refresh Python build tools and the native psycopg, Pydantic, orjson, and ijson dependencies needed for Python 3.15.
@@ -55,7 +64,7 @@ The project follows a simple release-first workflow:
 - Source configuration uses explicit value preconditions for name, enabled state, and cadence, so cadence-only edits and nullable cadence clears remain safe while background health updates continue.
 - Monitoring recovery now commits terminal run state, current-source coverage, and audit evidence atomically; superseded runs cannot republish stale coverage, and missing derived-evaluation state remains degraded rather than failing open to healthy.
 - SharePoint count guards no longer overload `0` as an implicit unlimited value. Existing automation using `--max-sites 0`, `--max-libraries 0`, or `--max-items 0` must migrate to the corresponding explicit `--unlimited-*` switch.
-- Audit export batching now records distinct completed, failed, and interrupted terminal outcomes; CI and tag releases exercise the attribution DDL, triggers, rename/delete retention, and restart-safe backfill against PostgreSQL 16.
+- Audit export batching now records distinct completed, failed, and interrupted terminal outcomes; CI and tag releases exercise the attribution DDL, triggers, rename/delete retention, and restart-safe backfill against PostgreSQL 19.
 - The reference gateway now bounds ordinary API concurrency and uses an explicit finite read deadline compatible with large artifact uploads; the API image also suppresses query-bearing Uvicorn access logs so OIDC callback codes and state are not retained in container logs.
 
 ### Operator notes

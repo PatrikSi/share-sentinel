@@ -4,7 +4,7 @@
 
 The checked-in Compose stack is the supported reference topology for a single-host, initial deployment. It pulls application images from GitHub Container Registry (GHCR), can sit behind a separately managed TLS reverse proxy, and is not a turnkey HA design, Kubernetes manifest, or unattended internet-facing appliance.
 
-`docker-compose.dev.yml` is the separate local-development override. It builds API, worker, UI, and collector images from the checkout while preserving the production service topology. Upstream images and Dockerfile bases use explicit version tags rather than digest pins; deployments that require immutable inputs should resolve and enforce registry digests outside this reference file.
+`docker-compose.dev.yml` is the separate local-development override. It builds API, worker, UI, and collector images from the checkout while preserving the production service topology. Upstream service images and Dockerfile bases use explicit version tags with immutable registry digests. Application deployments should select one exact release or commit tag across all four GHCR packages; the publication workflows verify their revision and refuse to replace an existing exact tag with a different runnable image.
 
 ## Prerequisites
 
@@ -44,7 +44,7 @@ At minimum, set:
 COMPOSE_FILE=docker-compose.yml
 APP_ENV=production
 APP_HOST=sentinel.example.com
-SHARE_SENTINEL_IMAGE_TAG=v1.3.0
+SHARE_SENTINEL_IMAGE_TAG=v2.0.0
 GATEWAY_BIND_ADDRESS=127.0.0.1
 GATEWAY_HTTP_PORT=8080
 AUTH_COOKIE_SECURE=true
@@ -64,7 +64,7 @@ The bootstrap script can create this contract without placing secrets in shell h
 ./bootstrap.sh \
   --production sentinel.example.com \
   --admin-email admin@example.com \
-  --image-tag v1.3.0
+  --image-tag v2.0.0
 ```
 
 It defaults to `latest` when `--image-tag` is omitted. Use an exact `vX.Y.Z` or `sha-<full-commit>` tag for a repeatable production rollout. If the GHCR packages are private, authenticate the deployment host with a read-only package token before pulling:

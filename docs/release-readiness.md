@@ -2,6 +2,23 @@
 
 Use this checklist before publishing a public release of the current tree. It is split between items already present in the repository and maintainer-run checks that should happen for each tagged release.
 
+## 2026-12-03 candidate assessment
+
+The prepared version is **2.0.0**, because saved-investigation PATCH/DELETE now require an optimistic-concurrency timestamp and operator privileges. The changelog explains client and database upgrade requirements. This assessment starts at `de2ef0f`; earlier full tests and image scans are recorded in the [image review](reviews/2026-12-03-latest-images.md). A version-only change does not turn earlier evidence into a new full runtime certification.
+
+| Requirement | Status | Evidence / next step |
+|---|---|---|
+| Application behavior and image compatibility | verified-in-scope | 1,881 tests, isolated migrations, final image gates and smokes at `de2ef0f`; documented upstream limitations remain. |
+| Aligned release metadata and client upgrade notes | verified-in-scope | `check-release.py --tag v2.0.0`, wrong-tag rejection, 200 exact Node 26 UI tests and production build, 85 focused collector tests on host Python 3.12, unchanged dependency graph. |
+| Source integration into `main` | verified-in-scope | Fetched remote `main` is `8effeb4`, an ancestor of `dev`; a fast-forward is possible. No merge or push was performed during assessment. |
+| CI and four SHA images for the final release commit | implemented-unverified | The successful remote CI run covers old main `8effeb4`, not this candidate. After an authorized main push, wait for the full CI/publication workflow and verify all four exact SHA images before tagging. |
+| Private security reporting | absent | GitHub read-only API reports `enabled=false`. A maintainer must enable it before marking the public-release checklist item complete. No repository setting was changed. |
+| Package visibility and anonymous availability | implemented-unverified | GitHub package metadata returned `403` for missing `read:packages`; manifest inspection with an empty Docker configuration returned `unauthorized` for all four existing `latest` references. Confirm intended visibility/authenticated deployment access before release; no package setting was changed. |
+| Remaining public-release exercises | partial | Representative capacity measurements, the checklist's live recovery/conflict exercises, and `doctor.sh` against the latest stack lack current release evidence. No performance/fault campaign was run during this assessment. |
+| Intended production deployment and all-stack advisory gate | partial | Upstream Traefik/PostgreSQL/Redis advisories remain; intended-deployment restore, migration, TLS and sizing acceptance remain required. These are not Git fast-forward failures. |
+
+Pushing `main` is publication-capable: successful CI automatically publishes verified commit images and advances `latest`. Pushing `v*` additionally promotes versioned images and publishes GitHub release archives/checksums. Do not push both refs together; the exact main commit must finish its required gates before a release tag is pushed. Existing deployments should use exact image tags and the PostgreSQL 19 migration runbook.
+
 ## Already present in the current tree
 
 - [x] Top-level project documentation: `README.md`, `docs/README.md`, and subsystem READMEs
