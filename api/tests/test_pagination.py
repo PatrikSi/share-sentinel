@@ -72,10 +72,19 @@ def test_parse_keyset_cursor_rejects_malformed_or_oversized_tokens(cursor: str) 
     assert getattr(exc_info.value, "status_code", None) == 400
 
 
-@pytest.mark.parametrize("value", [True, -1, 2**63, "not-an-integer"])
+@pytest.mark.parametrize("value", [True, -1, 2**63, "not-an-integer", 1.5, 1.0, float("inf"), float("-inf"), float("nan")])
 def test_parse_int_cursor_value_rejects_invalid_bigint_values(value) -> None:
     with pytest.raises(ValueError):
         parse_int_cursor_value(value)
+
+
+@pytest.mark.parametrize("raw", [b'{"id":Infinity}', b'{"id":-Infinity}', b'{"id":1e9999}', b'{"id":1.5}'])
+def test_keyset_cursor_rejects_non_integer_json_numbers_without_server_error(raw) -> None:
+    specs = (KeysetColumn("id", "id", parser=parse_int_cursor_value),)
+    cursor = base64.urlsafe_b64encode(raw).decode("ascii")
+    with pytest.raises(Exception) as exc:
+        parse_keyset_cursor(cursor, specs)
+    assert getattr(exc.value, "status_code", None) == 400
 
 
 def test_parse_datetime_cursor_value_requires_timezone() -> None:

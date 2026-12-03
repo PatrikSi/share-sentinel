@@ -28,6 +28,7 @@ from app.deps import (
     require_project_role,
     require_session_user,
     require_token_scopes,
+    revalidate_auth_context,
 )
 from app.enums import ProjectRole, RunStatus
 from app.locking import advisory_xact_lock
@@ -1419,9 +1420,13 @@ def _load_inventory_export_batch_in_new_session(
     include_deleted: bool,
     high_watermark: int,
     after_id: int,
+    auth: AuthContext,
 ) -> list:
     batch_db = SessionLocal()
     try:
+        current_auth = revalidate_auth_context(auth, batch_db)
+        require_token_scopes(SCOPE_READ_INVENTORY)(current_auth)
+        require_project_role(project_id, ProjectRole.VIEWER, current_auth, batch_db)
         return _inventory_export_batch(
             batch_db,
             project_id,
@@ -1572,6 +1577,7 @@ def _inventory_csv_stream(
                 include_deleted=include_deleted,
                 high_watermark=high_watermark,
                 after_id=last_id,
+                auth=auth,
             )
             ensure_lease()
             if not batch:

@@ -6,9 +6,16 @@ from typing import Any
 
 import pytest
 from app import deps as deps_module
-from app.deps import get_auth_context, require_observability_access, require_session_user, require_sysadmin
+from app.deps import (
+    AuthContext,
+    get_auth_context,
+    require_observability_access,
+    require_session_user,
+    require_sysadmin,
+    revalidate_auth_context,
+)
 from app.enums import ProjectRole
-from app.models import ProjectMember, RefreshToken, User
+from app.models import ApiToken, ProjectMember, RefreshToken, User
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from starlette.requests import Request
@@ -52,6 +59,88 @@ def _request() -> Request:
         "server": ("testserver", 80),
     }
     return Request(scope)
+
+
+def _upload_token_authorization():
+    user_id, project_id, token_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    token = SimpleNamespace(
+        id=token_id, user_id=user_id, project_id=project_id, role=ProjectRole.OPERATOR,
+        scopes=["write:runs"], revoked_at=None, expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
+    )
+    user = SimpleNamespace(id=user_id, is_active=True, is_approved=True)
+    membership = SimpleNamespace(role=ProjectRole.OPERATOR)
+    db = _FakeDb(token_row=None)
+    db.get_map[(User, user_id)] = user
+    db.get_map[(ApiToken, token_id)] = token
+    membership_key = (ProjectMember, tuple(sorted({"project_id": project_id, "user_id": user_id}.items())))
+    db.get_map[membership_key] = membership
+    auth = AuthContext(user_id, token_id, project_id, ProjectRole.OPERATOR, ["write:runs"])
+    return auth, db, token, user, membership, membership_key
+
+
+@pytest.mark.parametrize("change", ["revoked", "expired", "disabled", "unapproved", "removed", "downgraded", "deleted"])
+def test_upload_auth_revalidation_rejects_credential_changes(change) -> None:
+    auth, db, token, user, membership, membership_key = _upload_token_authorization()
+    if change == "revoked":
+        token.revoked_at = datetime.now(tz=UTC)
+    elif change == "expired":
+        token.expires_at = datetime.now(tz=UTC) - timedelta(seconds=1)
+    elif change == "disabled":
+        user.is_active = False
+    elif change == "unapproved":
+        user.is_approved = False
+    elif change == "removed":
+        db.get_map.pop(membership_key)
+    elif change == "downgraded":
+        membership.role = ProjectRole.VIEWER
+    else:
+        db.get_map.pop((ApiToken, token.id))
+
+    with pytest.raises(HTTPException) as exc:
+        revalidate_auth_context(auth, db)
+    assert exc.value.status_code == 401
+
+
+def test_upload_auth_revalidation_refreshes_token_scopes_and_role() -> None:
+    auth, db, token, *_ = _upload_token_authorization()
+    token.scopes = ["read:runs"]
+    token.role = ProjectRole.VIEWER
+    current = revalidate_auth_context(auth, db)
+    assert current.token_role == ProjectRole.VIEWER
+    assert current.token_scopes == ["read:runs"]
+    with pytest.raises(HTTPException) as exc:
+        deps_module.require_token_scopes("write:runs")(current)
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.parametrize("change", ["version", "session_revoked", "session_expired", "session_deleted"])
+def test_upload_auth_revalidation_checks_session_revocation(change) -> None:
+    user_id, session_id = uuid.uuid4(), uuid.uuid4()
+    auth = AuthContext(user_id, None, None, None, None, session_version=1, session_id=session_id)
+    db = _FakeDb(token_row=None)
+    user = SimpleNamespace(id=user_id, is_active=True, is_approved=True, session_version=1)
+    refresh = SimpleNamespace(user_id=user_id, revoked_at=None, expires_at=datetime.now(tz=UTC) + timedelta(hours=1))
+    db.get_map[(User, user_id)] = user
+    db.get_map[(RefreshToken, session_id)] = refresh
+    if change == "version":
+        user.session_version = 2
+    elif change == "session_revoked":
+        refresh.revoked_at = datetime.now(tz=UTC)
+    elif change == "session_expired":
+        refresh.expires_at = datetime.now(tz=UTC) - timedelta(seconds=1)
+    else:
+        db.get_map.pop((RefreshToken, session_id))
+    with pytest.raises(HTTPException) as exc:
+        revalidate_auth_context(auth, db)
+    assert exc.value.status_code == 401
+
+
+def test_upload_auth_revalidation_accepts_current_session() -> None:
+    user_id = uuid.uuid4()
+    auth = AuthContext(user_id, None, None, None, None, session_version=2)
+    db = _FakeDb(token_row=None)
+    db.get_map[(User, user_id)] = SimpleNamespace(is_active=True, is_approved=True, session_version=2)
+    assert revalidate_auth_context(auth, db) is auth
 
 
 def test_api_token_auth_rejects_missing_project_membership() -> None:
@@ -179,6 +268,20 @@ def test_access_token_auth_rejects_revoked_refresh_session(monkeypatch) -> None:
 
     assert exc.value.status_code == 401
     assert exc.value.detail == "session revoked"
+
+
+def test_access_token_auth_preserves_session_identity_for_later_revalidation(monkeypatch) -> None:
+    user_id, session_id = uuid.uuid4(), uuid.uuid4()
+    db = _FakeDb(token_row=None)
+    db.get_map[(User, user_id)] = SimpleNamespace(is_active=True, is_approved=True, session_version=3)
+    db.get_map[(RefreshToken, session_id)] = SimpleNamespace(
+        user_id=user_id, revoked_at=None, expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
+    )
+    monkeypatch.setattr(deps_module, "decode_access_token", lambda _: {"sub": str(user_id), "sv": 3, "sid": str(session_id)})
+    auth = get_auth_context(_request(), HTTPAuthorizationCredentials(scheme="Bearer", credentials="a.b.c"), db)
+    assert auth.session_version == 3
+    assert auth.session_id == session_id
+    assert revalidate_auth_context(auth, db) is auth
 
 
 def test_require_session_user_rejects_api_token_auth() -> None:

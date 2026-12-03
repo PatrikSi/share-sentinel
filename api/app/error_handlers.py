@@ -1,4 +1,5 @@
 import logging
+import math
 from http import HTTPStatus
 from typing import Any
 
@@ -124,7 +125,14 @@ def _error_response(
                     "message": response_message,
                     "request_id": request_id,
                 },
-            }
+            },
+            # Validation errors can retain the original non-finite JSON
+            # number or invalid UTF-8 body. Their diagnostic values must not
+            # make the error response itself fail serialization.
+            custom_encoder={
+                float: lambda value: value if math.isfinite(value) else str(value),
+                bytes: lambda value: value.decode("utf-8", errors="replace"),
+            },
         ),
         headers=response_headers,
     )

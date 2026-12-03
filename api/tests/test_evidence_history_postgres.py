@@ -12,6 +12,7 @@ from app.db import Base
 from app.deps import AuthContext
 from app.enums import AccessLevel, ProjectRole, ResourceType, RunStatus
 from app.models import (
+    ApiToken,
     AuditEvent,
     CollectionSource,
     ComparisonItemChange,
@@ -28,6 +29,7 @@ from app.models import (
     User,
 )
 from app.routers import comparisons, reports, source_history
+from app.routers import runs as runs_router
 from app.services import evidence_reports
 from app.services.source_coverage import load_run_coverage_snapshots
 from fastapi import HTTPException
@@ -109,6 +111,60 @@ def evidence(pg_engine, monkeypatch):
         auth = AuthContext(user_id=user.id, token_id=None, token_project_id=None, token_role=None, token_scopes=None)
         yield SimpleNamespace(db=db, project=project, outsider=outsider, source=source, runs=runs,
                               comparison=comparison, finding=finding, auth=auth, engine=pg_engine)
+
+
+@pytest.mark.parametrize("change, expected_status", [("unchanged", None), ("revoked", 401), ("scope_removed", 403), ("member_removed", 401)])
+def test_upload_commit_rechecks_database_authorization_after_streaming(evidence, monkeypatch, change, expected_status):
+    e = evidence
+    member = e.db.get(ProjectMember, {"project_id": e.project.id, "user_id": e.auth.user_id})
+    member.role = ProjectRole.OPERATOR
+    token = ApiToken(
+        user_id=e.auth.user_id, project_id=e.project.id, name="Synthetic uploader", role=ProjectRole.OPERATOR,
+        scopes=["write:runs"], token_hash=uuid.uuid4().hex,
+    )
+    run = ScanRun(project_id=e.project.id, name="Synthetic pending upload", status=RunStatus.PENDING_UPLOAD)
+    e.db.add_all([token, run])
+    e.db.commit()
+    auth = AuthContext(e.auth.user_id, token.id, e.project.id, ProjectRole.OPERATOR, ["write:runs"])
+    run_id = run.id
+
+    # Authentication precedes a long stream. An administrator changes the
+    # authorization in another transaction before the pointer is committed.
+    with Session(e.engine) as concurrent:
+        if change == "revoked":
+            concurrent.execute(update(ApiToken).where(ApiToken.id == token.id).values(revoked_at=datetime.now(tz=UTC)))
+        elif change == "scope_removed":
+            concurrent.execute(update(ApiToken).where(ApiToken.id == token.id).values(scopes=["read:runs"]))
+        elif change == "member_removed":
+            concurrent.execute(delete(ProjectMember).where(ProjectMember.project_id == e.project.id, ProjectMember.user_id == e.auth.user_id))
+        concurrent.commit()
+    e.db.rollback()
+    deleted = []
+    monkeypatch.setattr(runs_router, "SessionLocal", sessionmaker(bind=e.engine))
+    monkeypatch.setattr(runs_router, "_delete_artifact_quietly", deleted.append)
+    def commit_upload():
+        runs_router._commit_uploaded_artifact(
+            e.project.id, run_id, auth, "synthetic-unselected-artifact.ndjson", 20, "a" * 64,
+            "application/x-ndjson", 100, {},
+        )
+    if expected_status is not None:
+        with pytest.raises(HTTPException) as exc:
+            commit_upload()
+        assert exc.value.status_code == expected_status
+    else:
+        commit_upload()
+    with Session(e.engine) as check:
+        retained = check.get(ScanRun, run_id)
+        event = check.execute(select(AuditEvent).where(AuditEvent.object_id == str(run_id))).scalar_one_or_none()
+        if expected_status is None:
+            assert retained.status == RunStatus.UPLOADED
+            assert retained.artifact_key == "synthetic-unselected-artifact.ndjson"
+            assert event.action == "ARTIFACT_UPLOADED"
+        else:
+            assert retained.status == RunStatus.PENDING_UPLOAD
+            assert retained.artifact_key is None
+            assert event is None
+    assert deleted == (["synthetic-unselected-artifact.ndjson"] if expected_status is not None else [])
 
 
 def test_retained_history_pages_and_deltas_do_not_assert_access_removal(evidence):

@@ -18,7 +18,14 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
 from app.db import SessionLocal, escape_like, get_db
-from app.deps import AuthContext, get_auth_context, request_meta, require_project_role, require_token_scopes
+from app.deps import (
+    AuthContext,
+    get_auth_context,
+    request_meta,
+    require_project_role,
+    require_token_scopes,
+    revalidate_auth_context,
+)
 from app.enums import ErrorSeverity, ProjectRole, RunStatus
 from app.locking import lock_project_admin_guard
 from app.models import (
@@ -1160,6 +1167,8 @@ def _commit_uploaded_artifact(
         # project-before-run ordering used by delete_project so concurrent
         # upload, deletion, and worker activity cannot form a lock cycle.
         lock_project_admin_guard(db, project_id)
+        auth = revalidate_auth_context(auth, db)
+        require_token_scopes(SCOPE_WRITE_RUNS)(auth)
         require_project_role(project_id, ProjectRole.OPERATOR, auth, db)
         run = _get_run(db, project_id, run_id)
         if not _try_lock_run_for_mutation(db, run.id):

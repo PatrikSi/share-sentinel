@@ -1,3 +1,4 @@
+import pytest
 from app.main import app
 from fastapi import HTTPException, Query
 from fastapi.testclient import TestClient
@@ -61,6 +62,26 @@ def test_validation_errors_are_structured_without_removing_fastapi_detail() -> N
     assert payload["error"]["code"] == "validation_error"
     assert payload["error"]["message"] == "Request validation failed"
     assert payload["error"]["request_id"] == response.headers["x-request-id"]
+
+
+@pytest.mark.parametrize(
+    "body, content_type",
+    [
+        (b'{"email":"user@example.com","password":Infinity}', "application/json"),
+        (b'{"email":"user@example.com","password":NaN}', "application/json"),
+        (b'{"email":"user@example.com","password":1e9999}', "application/json"),
+        (b"\xff", "application/octet-stream"),
+    ],
+)
+def test_invalid_body_values_cannot_break_validation_error_serialization(body, content_type) -> None:
+    response = TestClient(app, raise_server_exceptions=False).post(
+        "/auth/login", content=body, headers={"Content-Type": content_type},
+    )
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["error"]["code"] == "validation_error"
+    assert payload["error"]["message"] == "Request validation failed"
+    assert isinstance(payload["detail"], list)
 
 
 def test_database_pool_saturation_is_retriable_and_does_not_leak_exception_text() -> None:

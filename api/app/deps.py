@@ -35,6 +35,8 @@ class AuthContext:
     token_project_id: uuid.UUID | None
     token_role: ProjectRole | None
     token_scopes: list[str] | None
+    session_version: int | None = None
+    session_id: uuid.UUID | None = None
 
 
 def _unauthorized(message: str = "unauthorized") -> HTTPException:
@@ -77,6 +79,7 @@ def get_auth_context(
             if session_version_value(payload.get("sv")) != session_version_value(getattr(user, "session_version", 1)):
                 raise _unauthorized("session revoked")
             session_id = payload.get("sid")
+            refresh_token_id = None
             if session_id is not None:
                 try:
                     refresh_token_id = uuid.UUID(str(session_id))
@@ -87,7 +90,10 @@ def get_auth_context(
                     raise _unauthorized("session revoked")
                 if _coerce_utc(refresh_token.expires_at) < datetime.now(tz=UTC):
                     raise _unauthorized("session revoked")
-            return AuthContext(user_id=user_id, token_id=None, token_project_id=None, token_role=None, token_scopes=None)
+            return AuthContext(
+                user_id=user_id, token_id=None, token_project_id=None, token_role=None, token_scopes=None,
+                session_version=session_version_value(payload.get("sv")), session_id=refresh_token_id,
+            )
         except InvalidTokenError:
             # Fallback to API token lookup for token strings that resemble JWTs.
             pass
@@ -128,6 +134,47 @@ def get_auth_context(
         token_project_id=api_token.project_id,
         token_role=api_token.role,
         token_scopes=token_scopes,
+    )
+
+
+def revalidate_auth_context(auth: AuthContext, db: Session) -> AuthContext:
+    """Refresh mutable credentials when a long request opens a new DB phase.
+
+    Initial authentication must not authorize later artifact publication or
+    export batches after an administrator revokes that identity.
+    """
+    user = db.get(User, auth.user_id) if auth.user_id is not None else None
+    if user is None or not user.is_active or not user.is_approved:
+        raise _unauthorized("identity no longer active")
+    if auth.token_id is None:
+        if auth.session_version != session_version_value(getattr(user, "session_version", 1)):
+            raise _unauthorized("session revoked")
+        if auth.session_id is not None:
+            refresh_token = db.get(RefreshToken, auth.session_id)
+            if (
+                refresh_token is None
+                or refresh_token.user_id != auth.user_id
+                or refresh_token.revoked_at is not None
+                or _coerce_utc(refresh_token.expires_at) <= datetime.now(tz=UTC)
+            ):
+                raise _unauthorized("session revoked")
+        return auth
+
+    token = db.get(ApiToken, auth.token_id)
+    if (
+        token is None
+        or token.user_id != auth.user_id
+        or token.project_id != auth.token_project_id
+        or token.revoked_at is not None
+        or (token.expires_at is not None and _coerce_utc(token.expires_at) <= datetime.now(tz=UTC))
+    ):
+        raise _unauthorized("api token no longer valid")
+    membership = db.get(ProjectMember, {"project_id": token.project_id, "user_id": token.user_id})
+    if membership is None or ROLE_ORDER[membership.role] < ROLE_ORDER[token.role]:
+        raise _unauthorized("api token no longer valid")
+    return AuthContext(
+        user_id=token.user_id, token_id=token.id, token_project_id=token.project_id,
+        token_role=token.role, token_scopes=normalize_token_scopes(token.scopes),
     )
 
 

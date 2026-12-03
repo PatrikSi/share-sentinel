@@ -13,6 +13,7 @@ def _stub_project_admin_guard(monkeypatch):
     """Unit fakes do not implement PostgreSQL advisory locks by default."""
 
     monkeypatch.setattr(runs_router, "lock_project_admin_guard", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(runs_router, "revalidate_auth_context", lambda auth, _db: auth)
 
 
 class _FakeFileReader:
@@ -578,6 +579,55 @@ def test_upload_pointer_rejects_locked_run_and_deletes_uncommitted_object(monkey
     assert exc.value.status_code == 409
     assert exc.value.detail == "run is currently ingesting"
     assert events == ["rollback", "delete:new-artifact.ndjson", "close"]
+
+
+def test_upload_pointer_revalidates_identity_before_selecting_artifact(monkeypatch) -> None:
+    events = []
+
+    class _Db:
+        def rollback(self):
+            events.append("rollback")
+
+        def close(self):
+            events.append("close")
+
+    def _revoked(_auth, _db):
+        raise runs_router.HTTPException(status_code=401, detail="api token no longer valid")
+
+    monkeypatch.setattr(runs_router, "SessionLocal", _Db)
+    monkeypatch.setattr(runs_router, "revalidate_auth_context", _revoked)
+    monkeypatch.setattr(runs_router, "_get_run", lambda *_: pytest.fail("revoked actor reached artifact selection"))
+    monkeypatch.setattr(runs_router, "_delete_artifact_quietly", lambda key: events.append(f"delete:{key}"))
+    auth = SimpleNamespace(user_id=uuid.uuid4(), token_id=uuid.uuid4())
+    with pytest.raises(runs_router.HTTPException) as exc:
+        runs_router._commit_uploaded_artifact(
+            uuid.uuid4(), uuid.uuid4(), auth, "new-artifact.ndjson", 24, "a" * 64,
+            "application/x-ndjson", 12, {},
+        )
+    assert exc.value.status_code == 401
+    assert events == ["rollback", "delete:new-artifact.ndjson", "close"]
+
+
+def test_upload_pointer_rechecks_current_token_scope(monkeypatch) -> None:
+    class _Db:
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    auth = runs_router.AuthContext(uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), runs_router.ProjectRole.OPERATOR, ["read:runs"])
+    monkeypatch.setattr(runs_router, "SessionLocal", _Db)
+    monkeypatch.setattr(runs_router, "_get_run", lambda *_: pytest.fail("token without write scope reached artifact selection"))
+    deleted = []
+    monkeypatch.setattr(runs_router, "_delete_artifact_quietly", deleted.append)
+    with pytest.raises(runs_router.HTTPException) as exc:
+        runs_router._commit_uploaded_artifact(
+            auth.token_project_id, uuid.uuid4(), auth, "new-artifact.ndjson", 24, "a" * 64,
+            "application/x-ndjson", 12, {},
+        )
+    assert exc.value.status_code == 403
+    assert deleted == ["new-artifact.ndjson"]
 
 
 def test_upload_pointer_rechecks_status_after_lock(monkeypatch) -> None:

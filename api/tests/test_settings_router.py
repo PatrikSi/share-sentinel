@@ -103,7 +103,7 @@ def _client_for_db(fake_db: _FakeDb, actor_user_id: uuid.UUID | None = None) -> 
     user_id = actor_user_id or uuid.uuid4()
 
     def _override_auth():
-        return AuthContext(user_id=user_id, token_id=None, token_project_id=None, token_role=None, token_scopes=None)
+        return AuthContext(user_id=user_id, token_id=None, token_project_id=None, token_role=None, token_scopes=None, session_version=1)
 
     app.dependency_overrides[get_db] = lambda: fake_db
     app.dependency_overrides[get_auth_context] = _override_auth
@@ -569,6 +569,8 @@ def test_settings_audit_retains_snapshot_attribution_after_parent_deletion() -> 
 
 def test_settings_audit_export_streams_formula_safe_csv_attachment(monkeypatch) -> None:
     fake_db = _FakeDb()
+    actor_id = uuid.uuid4()
+    fake_db.get_map[(User, actor_id)] = SimpleNamespace(is_active=True, is_approved=True, is_sysadmin=True, session_version=1)
     event = SimpleNamespace(
         id=43,
         ts=datetime.now(tz=UTC),
@@ -591,7 +593,7 @@ def test_settings_audit_export_streams_formula_safe_csv_attachment(monkeypatch) 
     )
     monkeypatch.setattr(settings_router, "SessionLocal", lambda: fake_db)
 
-    client = _client_for_db(fake_db)
+    client = _client_for_db(fake_db, actor_id)
     try:
         response = client.get("/settings/audit/export?format=csv&q=run")
     finally:
@@ -619,6 +621,8 @@ def test_settings_audit_export_streams_formula_safe_csv_attachment(monkeypatch) 
 
 def test_settings_audit_export_streams_bounded_json_across_batches(monkeypatch) -> None:
     fake_db = _FakeDb()
+    actor_id = uuid.uuid4()
+    fake_db.get_map[(User, actor_id)] = SimpleNamespace(is_active=True, is_approved=True, is_sysadmin=True, session_version=1)
     now = datetime.now(tz=UTC)
     rows = []
     for event_id in (44, 43):
@@ -652,7 +656,7 @@ def test_settings_audit_export_streams_bounded_json_across_batches(monkeypatch) 
     monkeypatch.setattr(settings_router, "AUDIT_EXPORT_BATCH_SIZE", 1)
     monkeypatch.setattr(settings_router, "SessionLocal", lambda: fake_db)
 
-    client = _client_for_db(fake_db)
+    client = _client_for_db(fake_db, actor_id)
     try:
         response = client.get("/settings/audit/export?format=json&max_rows=2")
     finally:
@@ -744,6 +748,28 @@ def test_audit_export_generator_records_batch_failure(monkeypatch) -> None:
             },
         )
     ]
+
+
+@pytest.mark.parametrize("change, expected_status", [("revoked", 401), ("demoted", 403), ("disabled", 401)])
+def test_audit_export_batch_rechecks_current_sysadmin_authorization(monkeypatch, change, expected_status) -> None:
+    user_id = uuid.uuid4()
+    user = SimpleNamespace(is_active=True, is_approved=True, is_sysadmin=True, session_version=1)
+    if change == "revoked":
+        user.session_version = 2
+    elif change == "demoted":
+        user.is_sysadmin = False
+    else:
+        user.is_active = False
+    db = _FakeDb()
+    db.get_map[(User, user_id)] = user
+    monkeypatch.setattr(settings_router, "SessionLocal", lambda: db)
+    with pytest.raises(settings_router.HTTPException) as exc:
+        settings_router._load_audit_export_batch(
+            q=None, project_id=None, snapshot_id=100, before_ts=None, before_id=None, limit=200,
+            auth=AuthContext(user_id, None, None, None, None, session_version=1),
+        )
+    assert exc.value.status_code == expected_status
+    assert db.executed_statements == []
 
 
 def test_audit_export_generator_records_client_interruption(monkeypatch) -> None:

@@ -18,7 +18,14 @@ from starlette.types import Receive, Scope, Send
 from app.config import get_settings
 from app.csv_utils import spreadsheet_safe_csv_value
 from app.db import SessionLocal, escape_like, get_db
-from app.deps import AuthContext, get_auth_context, request_meta, require_sysadmin, require_token_scopes
+from app.deps import (
+    AuthContext,
+    get_auth_context,
+    request_meta,
+    require_sysadmin,
+    require_token_scopes,
+    revalidate_auth_context,
+)
 from app.enums import ProjectRole, RunStatus
 from app.locking import lock_project_admin_guard
 from app.models import ApiToken, AuditEvent, Project, ProjectMember, ScanRun, User
@@ -331,9 +338,12 @@ def _load_audit_export_batch(
     before_ts: datetime | None,
     before_id: int | None,
     limit: int,
+    auth: AuthContext,
 ) -> tuple[list[dict], datetime | None, int | None]:
     db = SessionLocal()
     try:
+        current_auth = revalidate_auth_context(auth, db)
+        require_sysadmin(current_auth, db.get(User, current_auth.user_id))
         stmt = _global_audit_stmt(q, project_id=project_id).where(AuditEvent.id <= snapshot_id)
         if before_ts is not None and before_id is not None:
             stmt = stmt.where(
@@ -399,6 +409,7 @@ def _audit_export_chunks(
                 before_ts=before_ts,
                 before_id=before_id,
                 limit=batch_limit,
+                auth=auth,
             )
             if not items:
                 break

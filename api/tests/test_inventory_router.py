@@ -1311,6 +1311,8 @@ def test_inventory_csv_stream_midstream_failure_audits_and_closes_batch_session(
     terminal_audits: list[dict[str, Any]] = []
     monkeypatch.setattr(inventory_router, "INVENTORY_EXPORT_BATCH_SIZE", 1)
     monkeypatch.setattr(inventory_router, "SessionLocal", lambda: batch_session)
+    monkeypatch.setattr(inventory_router, "revalidate_auth_context", lambda auth, _db: auth)
+    monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args: None)
     monkeypatch.setattr(
         inventory_router,
         "_record_inventory_export_terminal_audit",
@@ -1360,6 +1362,54 @@ def test_inventory_csv_stream_midstream_failure_audits_and_closes_batch_session(
     assert terminal_audits[0]["metadata"]["result_count"] == 1
     assert terminal_audits[0]["metadata"]["batch_count"] == 1
     assert terminal_audits[0]["metadata"]["failure_type"] == "RuntimeError"
+
+
+def test_inventory_export_batch_rechecks_authorization_before_reading(monkeypatch) -> None:
+    events = []
+
+    class _Db:
+        def rollback(self):
+            events.append("rollback")
+
+        def close(self):
+            events.append("close")
+
+    def _revoked(_auth, _db):
+        raise inventory_router.HTTPException(status_code=401, detail="session revoked")
+
+    monkeypatch.setattr(inventory_router, "SessionLocal", _Db)
+    monkeypatch.setattr(inventory_router, "revalidate_auth_context", _revoked)
+    monkeypatch.setattr(inventory_router, "_inventory_export_batch", lambda *_args, **_kwargs: pytest.fail("revoked actor read another batch"))
+    with pytest.raises(inventory_router.HTTPException) as exc:
+        inventory_router._load_inventory_export_batch_in_new_session(
+            uuid.uuid4(), "items", [], [], include_deleted=False, high_watermark=100, after_id=50,
+            auth=AuthContext(uuid.uuid4(), None, None, None, None, session_version=1),
+        )
+    assert exc.value.status_code == 401
+    assert events == ["rollback", "close"]
+
+
+def test_inventory_export_batch_checks_current_project_membership(monkeypatch) -> None:
+    class _Db:
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    def _removed(*_args):
+        raise inventory_router.HTTPException(status_code=403, detail="not a project member")
+
+    monkeypatch.setattr(inventory_router, "SessionLocal", _Db)
+    monkeypatch.setattr(inventory_router, "revalidate_auth_context", lambda auth, _db: auth)
+    monkeypatch.setattr(inventory_router, "require_project_role", _removed)
+    monkeypatch.setattr(inventory_router, "_inventory_export_batch", lambda *_args, **_kwargs: pytest.fail("removed member read another batch"))
+    with pytest.raises(inventory_router.HTTPException) as exc:
+        inventory_router._load_inventory_export_batch_in_new_session(
+            uuid.uuid4(), "items", [], [], include_deleted=False, high_watermark=100, after_id=50,
+            auth=AuthContext(uuid.uuid4(), None, None, None, None, session_version=1),
+        )
+    assert exc.value.status_code == 403
 
 
 def test_inventory_csv_terminal_audit_failure_is_best_effort_and_closes_session(monkeypatch) -> None:

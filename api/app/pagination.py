@@ -37,7 +37,7 @@ def parse_datetime_cursor_value(raw: Any) -> datetime:
 
 
 def parse_int_cursor_value(raw: Any) -> int:
-    if isinstance(raw, bool):
+    if isinstance(raw, bool) or not isinstance(raw, (int, str)):
         raise ValueError("expected integer")
     parsed = int(raw)
     if parsed < 0 or parsed > MAX_BIGINT_CURSOR_VALUE:
