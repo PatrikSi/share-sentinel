@@ -98,6 +98,8 @@ Opaque-token rotation creates a new isolated state scope and a safe full sync. S
 
 Useful safety controls include `--max-sites`, `--max-libraries`, `--max-items`, `--max-pages`, `--graph-concurrency`, bounded response size, request timeouts, and bounded retry delay. Site, library, and item limits must be positive; use the corresponding explicit `--unlimited-sites`, `--unlimited-libraries`, or `--unlimited-items` switch when a reviewed collection intentionally removes one of those count guards. Graph `Retry-After` is respected; a delay beyond the configured budget fails that library as retriable/partial instead of retrying too early.
 
+MSAL-managed application and delegated sessions renew tokens near expiry and retry one Graph 401 with a fresh token. Imported tokens remain non-refreshable. A refreshed token must retain the original tenant, application, user, and permission context. Graph HTTP redirects fail without being followed, so a response cannot silently move collection outside the selected cloud or API path.
+
 Progress goes to stderr: the default emits start, periodic, and final summaries; `-v` adds per-library detail, repeated `-v` adds more request context, `--progress-interval 0` disables periodic summaries, and `--quiet` suppresses progress. Terminal failures still return a non-zero status and an actionable error.
 
 SharePoint exposure labels are evidence-based. A delegated result is `USER_VISIBLE`, meaning only that the collector enumerated its metadata in the assessed identity's Graph context. App-only inventory is `UNKNOWN` unless direct permission evidence provides stronger evidence. Opt-in `--permissions library_roots` checks library roots; `--permissions all_items` checks roots and every materialized file/folder. Only an explicit anonymous or organization link scope can strengthen an object to `ANONYMOUS` or `BROAD_INTERNAL`. Empty, partial, specific-people, and principal results never become guessed `RESTRICTED` or `EXTERNAL` conclusions.
@@ -268,6 +270,8 @@ python share_sentinel_collector.py \
 
 Create a project-scoped token with `write:runs`; the token role must be at least `operator`. The API treats `write:runs` as including run-read access. An explicit `read:runs` scope is also compatible, and ambiguous upload responses are reconciled through the run read endpoint before the collector reports success.
 
+Uploads are create-only: retries preserve an already accepted artifact and confirm its SHA-256 through the run endpoint. Reusing a run ID with different bytes fails rather than replacing evidence. API HTTP redirects are refused; configure `--api-base` with the final API URL, including `/api` for the bundled gateway.
+
 ## Operational notes
 
 ### Progress, verbosity, and shell output
@@ -338,6 +342,8 @@ If Ctrl-C arrives while a file artifact is being finalized, the collector
 keeps the disk spool, makes one atomic finalization retry, skips upload, and
 exits `130`; a prior destination is never replaced by a partial file. Stdout
 cannot be rewound safely, so an interrupted stdout finalization is not replayed.
+
+The NFSv4 NULL probe uses one `--timeout` budget for its request and response after connection setup. Partial reads and RPC fragments share that deadline, so a peer sending occasional bytes cannot keep a target active indefinitely.
 
 ### Capacity levers
 

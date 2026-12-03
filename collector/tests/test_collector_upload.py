@@ -99,6 +99,47 @@ def test_upload_filename_header_is_safe_and_preserves_exact_suffix() -> None:
     assert len(filename) <= 255
 
 
+def test_redirect_does_not_forward_artifact_bytes_to_another_endpoint(monkeypatch, tmp_path) -> None:
+    collector = _load_collector_module()
+    artifact = tmp_path / "artifact.ndjson"
+    artifact.write_bytes(b"inventory-evidence")
+
+    class RedirectAdapter(requests.adapters.BaseAdapter):
+        def __init__(self):
+            self.urls = []
+
+        def send(self, request, **_kwargs):
+            self.urls.append(request.url)
+            response = requests.Response()
+            response.request = request
+            response.url = request.url
+            response._content = b"{}"
+            response._content_consumed = True
+            response.status_code = 307 if len(self.urls) == 1 else 200
+            response.headers["Location"] = "https://untrusted.example/inventory"
+            return response
+
+        def close(self):
+            pass
+
+    adapter = RedirectAdapter()
+    session = requests.Session()
+    session.mount("https://", adapter)
+    monkeypatch.setattr(collector.requests, "post", session.post)
+
+    with pytest.raises(RuntimeError, match="redirect.*--api-base"):
+        collector._post_with_retries(
+            lambda: collector._upload_artifact_once(
+                "https://api.example/projects/project/runs/run/artifact",
+                {"Authorization": "Bearer token"},
+                "application/x-ndjson",
+                str(artifact),
+            )
+        )
+
+    assert adapter.urls == ["https://api.example/projects/project/runs/run/artifact"]
+
+
 def test_upload_artifact_selects_gzip_contract_for_compact_gzip(monkeypatch, tmp_path) -> None:
     collector = _load_collector_module()
     artifact = tmp_path / "artifact.json.gz"
@@ -190,9 +231,74 @@ def test_upload_artifact_reconciles_ambiguous_conflict_by_status_and_digest(monk
     assert result == "recovered"
 
 
-def test_upload_artifact_reconciles_final_connection_error_by_status_and_digest(
-    monkeypatch, tmp_path
-) -> None:
+def test_lost_upload_response_retry_preserves_first_accepted_artifact(monkeypatch, tmp_path) -> None:
+    collector = _load_collector_module()
+    artifact = tmp_path / "artifact.ndjson"
+    artifact.write_text('{"type":"run_meta"}\n', encoding="utf-8")
+    artifact_sha256 = collector._sha256_file(str(artifact))
+    args = SimpleNamespace(
+        upload=True,
+        api_base="http://api",
+        project_id="project-id",
+        api_token="token-value",
+        run_name="run-name",
+        cidr=[],
+        upload_attempts=2,
+    )
+    accepted_uploads: list[bytes] = []
+    artifact_headers: list[dict[str, str]] = []
+
+    def _post(url, **kwargs):
+        if not url.endswith("/artifact"):
+            return _FakeResponse(200, {})
+        artifact_headers.append(kwargs["headers"])
+        if accepted_uploads and kwargs["headers"].get("If-None-Match") == "*":
+            return _FakeResponse(412, {"detail": "run already has an uploaded artifact"})
+        accepted_uploads.append(kwargs["data"].read())
+        if len(accepted_uploads) == 1:
+            raise requests.Timeout("acceptance response lost")
+        return _FakeResponse(200, {"queued": True, "artifact_sha256": artifact_sha256})
+
+    monkeypatch.setattr(collector.requests, "post", _post)
+    monkeypatch.setattr(
+        collector.requests,
+        "get",
+        lambda *_args, **_kwargs: _FakeResponse(200, {"status": "UPLOADED", "artifact_sha256": artifact_sha256}),
+    )
+    monkeypatch.setattr(collector.time, "sleep", lambda _delay: None)
+
+    assert collector.upload_artifact(args, "run-id", str(artifact), hosts=[]) == "recovered"
+    assert accepted_uploads == [artifact.read_bytes()]
+    assert len(artifact_headers) == 2
+    assert all(headers["If-None-Match"] == "*" for headers in artifact_headers)
+
+
+def test_existing_artifact_precondition_never_confirms_a_different_digest(monkeypatch, tmp_path) -> None:
+    collector = _load_collector_module()
+    artifact = tmp_path / "artifact.ndjson"
+    artifact.write_text('{"type":"run_meta"}\n', encoding="utf-8")
+    args = SimpleNamespace(
+        upload=True,
+        api_base="http://api",
+        project_id="project-id",
+        api_token="token-value",
+        run_name="run-name",
+        cidr=[],
+    )
+    responses = [
+        _FakeResponse(409, {"detail": "run already exists"}),
+        _FakeResponse(412, {"detail": "run already has an uploaded artifact"}),
+        _FakeResponse(200, {"status": "UPLOADED", "artifact_sha256": "0" * 64}),
+    ]
+    monkeypatch.setattr(collector, "_post_with_retries", lambda _request_fn, **_kwargs: responses.pop(0))
+
+    with pytest.raises(RuntimeError, match="sha256_match=False"):
+        collector.upload_artifact(args, "run-id", str(artifact), hosts=[])
+
+    assert responses == []
+
+
+def test_upload_artifact_reconciles_final_connection_error_by_status_and_digest(monkeypatch, tmp_path) -> None:
     collector = _load_collector_module()
     artifact = tmp_path / "artifact.ndjson"
     artifact.write_text('{"type":"run_meta"}\n', encoding="utf-8")
@@ -333,9 +439,7 @@ def test_upload_artifact_reports_ambiguous_outcome_when_final_transient_http_dig
     assert outcomes == []
 
 
-def test_upload_artifact_reports_ambiguous_outcome_when_reconciliation_is_unavailable(
-    monkeypatch, tmp_path
-) -> None:
+def test_upload_artifact_reports_ambiguous_outcome_when_reconciliation_is_unavailable(monkeypatch, tmp_path) -> None:
     collector = _load_collector_module()
     artifact = tmp_path / "artifact.ndjson"
     artifact.write_text('{"type":"run_meta"}\n', encoding="utf-8")
@@ -374,9 +478,7 @@ def test_upload_artifact_reports_ambiguous_outcome_when_reconciliation_is_unavai
     assert outcomes == []
 
 
-def test_upload_artifact_reports_ambiguous_outcome_when_final_error_digest_differs(
-    monkeypatch, tmp_path
-) -> None:
+def test_upload_artifact_reports_ambiguous_outcome_when_final_error_digest_differs(monkeypatch, tmp_path) -> None:
     collector = _load_collector_module()
     artifact = tmp_path / "artifact.ndjson"
     artifact.write_text('{"type":"run_meta"}\n', encoding="utf-8")

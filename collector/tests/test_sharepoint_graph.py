@@ -27,7 +27,7 @@ class StaticProvider:
             expires_at=datetime.now(tz=UTC) + timedelta(hours=1),
         )
 
-    def acquire_token(self) -> GraphTokenContext:
+    def acquire_token(self, *, force_refresh: bool = False) -> GraphTokenContext:
         self.calls += 1
         return self.context
 
@@ -110,6 +110,65 @@ def test_graph_pagination_follows_absolute_next_links() -> None:
 
     assert [value["id"] for value in values] == ["1", "2", "3"]
     assert len(session.calls) == 3
+
+
+@pytest.mark.parametrize(
+    "redirect_url",
+    [
+        "https://untrusted.example/collect?token=opaque-continuation",
+        "https://graph.microsoft.com/beta/sites?token=opaque-continuation",
+    ],
+)
+def test_http_redirect_cannot_bypass_graph_boundary_or_attempt_budget(redirect_url: str) -> None:
+    class RedirectAdapter(requests.adapters.BaseAdapter):
+        def __init__(self) -> None:
+            self.urls: list[str] = []
+
+        def send(self, request, **_kwargs):
+            self.urls.append(request.url)
+            response = requests.Response()
+            response.request = request
+            response.url = request.url
+            response._content = b'{"value":[]}'
+            response._content_consumed = True
+            response.status_code = 302 if len(self.urls) == 1 else 200
+            if response.status_code == 302:
+                response.headers["Location"] = redirect_url
+            return response
+
+        def close(self) -> None:
+            pass
+
+    adapter = RedirectAdapter()
+    session = requests.Session()
+    session.mount("https://", adapter)
+    budget = AttemptBudget(1)
+    client = GraphClient(StaticProvider(), session=session, attempt_budget=budget)
+
+    with pytest.raises(GraphProtocolError) as exc:
+        client.get("sites")
+
+    assert exc.value.code == "unexpected_redirect"
+    assert exc.value.retryable is False
+    assert "opaque-continuation" not in str(exc.value)
+    assert adapter.urls == ["https://graph.microsoft.com/v1.0/sites"]
+    assert budget.used == 1
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_http_redirect_is_terminal_and_closes_response(status: int) -> None:
+    response = FakeResponse(status, headers={"Location": "https://untrusted.example/collect"})
+    session = FakeSession([response])
+    sleeps: list[float] = []
+    client = GraphClient(StaticProvider(), session=session, sleep=sleeps.append)
+
+    with pytest.raises(GraphProtocolError, match="unexpected_redirect"):
+        client.get("sites")
+
+    assert response.closed is True
+    assert len(session.calls) == 1
+    assert session.calls[0]["allow_redirects"] is False
+    assert sleeps == []
 
 
 def test_national_cloud_client_uses_only_its_selected_graph_boundary() -> None:
@@ -498,7 +557,7 @@ def test_refreshed_token_cannot_change_assessment_context(changes: dict[str, obj
         def __init__(self) -> None:
             self.calls = 0
 
-        def acquire_token(self) -> GraphTokenContext:
+        def acquire_token(self, *, force_refresh: bool = False) -> GraphTokenContext:
             self.calls += 1
             return refreshed
 

@@ -856,6 +856,63 @@ def test_smb_artifact_write_failure_aborts_instead_of_becoming_share_failure(mon
     assert not any(record.get("code") == "SMB_SHARE_ASSESSMENT_FAILED" for record in writer.records)
 
 
+@pytest.mark.parametrize("fragmented", [False, True])
+def test_nfs_rpc_slow_response_obeys_one_exchange_deadline(monkeypatch, fragmented) -> None:
+    collector = _load_collector_module()
+    clock = [0.0]
+    xid = 123
+    payload = collector.struct.pack("!6I", xid, 1, 0, 0, 0, 0)
+    if fragmented:
+        response = (
+            collector.struct.pack("!I", 4)
+            + payload[:4]
+            + collector.struct.pack("!I", 0x80000000 | (len(payload) - 4))
+            + payload[4:]
+        )
+    else:
+        response = collector.struct.pack("!I", 0x80000000 | len(payload)) + payload
+
+    class Connection:
+        closed = False
+        reads = 0
+        offset = 0
+
+        def __init__(self):
+            self.timeouts = []
+
+        def settimeout(self, value):
+            self.timeouts.append(value)
+
+        def sendall(self, _request):
+            pass
+
+        def recv(self, remaining):
+            # Each individual read is timely, but the complete RPC exchange
+            # exceeds --timeout unless the collector tracks a shared deadline.
+            clock[0] += 0.4
+            size = remaining if fragmented else 1
+            chunk = response[self.offset : self.offset + size]
+            self.offset += len(chunk)
+            self.reads += 1
+            return chunk
+
+        def close(self):
+            self.closed = True
+
+    connection = Connection()
+    monkeypatch.setattr(collector.socket, "create_connection", lambda *_args, **_kwargs: connection)
+    monkeypatch.setattr(collector.random, "getrandbits", lambda _bits: xid)
+    monkeypatch.setattr(collector.time, "monotonic", lambda: clock[0])
+
+    result = collector._probe_nfs_v4_null("nfs.example", 1.0)
+
+    assert result.status == "response_timeout"
+    assert result.service_status == "indeterminate"
+    assert connection.reads == 3
+    assert connection.closed is True
+    assert connection.timeouts[-1] == pytest.approx(0.2)
+
+
 def test_nfs_advertised_export_does_not_overstate_access(monkeypatch) -> None:
     collector = _load_collector_module()
 

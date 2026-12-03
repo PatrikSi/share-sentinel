@@ -167,7 +167,7 @@ class GraphTokenContext:
 class GraphAuthProvider(Protocol):
     supports_refresh: bool
 
-    def acquire_token(self) -> GraphTokenContext: ...
+    def acquire_token(self, *, force_refresh: bool = False) -> GraphTokenContext: ...
 
 
 def _decode_jwt_segment(segment: str) -> dict[str, object]:
@@ -322,7 +322,7 @@ class AppCredentialAuthProvider:
         self._application = None
         self._lock = threading.Lock()
 
-    def acquire_token(self) -> GraphTokenContext:
+    def acquire_token(self, *, force_refresh: bool = False) -> GraphTokenContext:
         _require_msal()
         try:
             with self._lock:
@@ -333,6 +333,10 @@ class AppCredentialAuthProvider:
                         client_credential=self._client_secret,
                         enable_pii_log=False,
                     )
+                if force_refresh:
+                    # acquire_token_for_client otherwise reuses its access
+                    # token cache, including a token Graph has just rejected.
+                    self._application.remove_tokens_for_client()
                 result = self._application.acquire_token_for_client(scopes=list(self.cloud_profile.app_scope))
         except Exception as exc:
             raise TokenAcquisitionError("Microsoft app authentication could not be completed") from exc
@@ -437,7 +441,7 @@ class CertificateCredentialAuthProvider:
         self._application = None
         self._lock = threading.Lock()
 
-    def acquire_token(self) -> GraphTokenContext:
+    def acquire_token(self, *, force_refresh: bool = False) -> GraphTokenContext:
         _require_msal()
         try:
             with self._lock:
@@ -448,6 +452,8 @@ class CertificateCredentialAuthProvider:
                         client_credential=self._client_credential,
                         enable_pii_log=False,
                     )
+                if force_refresh:
+                    self._application.remove_tokens_for_client()
                 result = self._application.acquire_token_for_client(scopes=list(self.cloud_profile.app_scope))
         except Exception as exc:
             raise TokenAcquisitionError("Microsoft certificate authentication could not be completed") from exc
@@ -506,7 +512,7 @@ class PublicClientAuthProvider:
                 ) from exc
             raise TokenAcquisitionError("MSAL public-client initialization failed") from exc
 
-    def acquire_token(self) -> GraphTokenContext:
+    def acquire_token(self, *, force_refresh: bool = False) -> GraphTokenContext:
         try:
             with self._lock:
                 if self._application is None:
@@ -515,7 +521,9 @@ class PublicClientAuthProvider:
                 result = None
                 accounts = app.get_accounts(username=self.login_hint)
                 if accounts:
-                    result = app.acquire_token_silent(list(self.scopes), account=accounts[0])
+                    result = app.acquire_token_silent(
+                        list(self.scopes), account=accounts[0], force_refresh=force_refresh
+                    )
                 if not result:
                     if self.auth_mode == "iwa":
                         if not self.login_hint:
@@ -569,7 +577,9 @@ class ExistingTokenAuthProvider:
         self.assessed_identity = str(assessed_identity or "").strip() or None
         self.cloud_profile = resolve_graph_cloud(cloud)
 
-    def acquire_token(self) -> GraphTokenContext:
+    def acquire_token(self, *, force_refresh: bool = False) -> GraphTokenContext:
+        if force_refresh:
+            raise TokenAcquisitionError("imported Microsoft Graph access tokens cannot be refreshed")
         raw_token = self._reader()
         normalized = str(raw_token or "").strip()
         if normalized.count(".") == 2:

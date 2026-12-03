@@ -278,6 +278,93 @@ def test_certificate_provider_uses_selected_cloud_authority_and_scope(monkeypatc
     assert captured["enable_pii_log"] is False
 
 
+@pytest.mark.parametrize("auth_mode", ["app", "app_certificate", "interactive"])
+@pytest.mark.parametrize("refresh_trigger", ["unauthorized", "expiring"])
+def test_graph_refresh_bypasses_msal_access_token_cache(monkeypatch, auth_mode, refresh_trigger) -> None:
+    from sharepoint.graph import GraphClient
+
+    claims = {**_base_claims(), "roles": ["Sites.Read.All"]}
+    if auth_mode == "interactive":
+        claims.pop("roles")
+        claims.update({"scp": "Sites.Read.All", "oid": "user-1"})
+    if refresh_trigger == "expiring":
+        claims["exp"] = int((datetime.now(tz=UTC) + timedelta(seconds=60)).timestamp())
+    cached_token = _jwt(claims)
+    renewed_token = _jwt({**claims, "exp": int((datetime.now(tz=UTC) + timedelta(hours=2)).timestamp())})
+
+    class Application:
+        current_token = cached_token
+        refreshes = 0
+
+        def acquire_token_for_client(self, *, scopes):
+            return {"access_token": self.current_token}
+
+        def remove_tokens_for_client(self):
+            self.refreshes += 1
+            self.current_token = renewed_token
+
+        def get_accounts(self, **_kwargs):
+            return [{"username": "alice@example.com"}]
+
+        def acquire_token_silent(self, _scopes, *, account, force_refresh=False):
+            if force_refresh:
+                self.refreshes += 1
+                self.current_token = renewed_token
+            return {"access_token": self.current_token}
+
+    application = Application()
+
+    class Msal:
+        @staticmethod
+        def ConfidentialClientApplication(*_args, **_kwargs):
+            return application
+
+        @staticmethod
+        def PublicClientApplication(*_args, **_kwargs):
+            return application
+
+    monkeypatch.setattr(auth, "msal", Msal())
+    if auth_mode == "app":
+        provider = auth.AppCredentialAuthProvider(
+            tenant_id="tenant.example", client_id="client-id", client_secret="secret"
+        )
+    elif auth_mode == "app_certificate":
+        provider = auth.CertificateCredentialAuthProvider(
+            tenant_id="tenant.example", client_id="client-id", client_credential={"private_key": "private"}
+        )
+    else:
+        provider = auth.PublicClientAuthProvider(
+            auth_mode="interactive", tenant_id="organizations", client_id="client-id"
+        )
+
+    class Response:
+        headers = {}
+
+        def __init__(self, status):
+            self.status_code = status
+
+        def iter_content(self, **_kwargs):
+            yield b'{"error":{"code":"InvalidAuthenticationToken"}}' if self.status_code == 401 else b'{"value":[]}'
+
+        def close(self):
+            pass
+
+    sent_tokens = []
+
+    class Session:
+        def request(self, _method, _url, **kwargs):
+            authorization = kwargs["headers"]["Authorization"]
+            sent_tokens.append(authorization)
+            return Response(200 if authorization == f"Bearer {renewed_token}" else 401)
+
+    client = GraphClient(provider, session=Session(), initial_token_context=provider.acquire_token())
+
+    assert client.get("sites") == {"value": []}
+    assert sent_tokens[-1] == f"Bearer {renewed_token}"
+    assert len(sent_tokens) == (2 if refresh_trigger == "unauthorized" else 1)
+    assert application.refreshes == 1
+
+
 def test_no_ropc_or_password_provider_is_exposed() -> None:
     source = open(auth.__file__, encoding="utf-8").read()
     assert "acquire_token_by_username_password" not in source

@@ -322,7 +322,7 @@ class GraphClient:
                     )
                 return context
 
-            self._accept_token_context(self.auth_provider.acquire_token())
+            self._accept_token_context(self.auth_provider.acquire_token(force_refresh=True))
             context = self._token_context
             assert context is not None
             if context.is_expiring():
@@ -447,6 +447,7 @@ class GraphClient:
                     json=json_body,
                     timeout=(self.connect_timeout, self.read_timeout),
                     stream=True,
+                    allow_redirects=False,
                 )
                 last_transport_error = False
             except requests.RequestException as exc:
@@ -464,6 +465,15 @@ class GraphClient:
                 str(response.headers.get("request-id") or response.headers.get("client-request-id") or "").strip()[:128]
                 or None
             )
+            if 300 <= response.status_code < 400:
+                # Automatic redirects would cross the validated cloud/path
+                # boundary and issue extra requests outside the attempt budget.
+                self._close_response(response)
+                raise GraphProtocolError(
+                    status_code=response.status_code,
+                    code="unexpected_redirect",
+                    request_id=request_id,
+                )
             if response.status_code in RETRIABLE_STATUSES:
                 if attempt < self.max_attempts:
                     retry_after = _retry_after_seconds(

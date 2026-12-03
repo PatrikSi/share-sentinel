@@ -3882,10 +3882,16 @@ class _NFSRPCProtocolError(RuntimeError):
     pass
 
 
-def _recv_exact(connection: object, size: int) -> bytes:
+def _recv_exact(connection: object, size: int, *, deadline: float) -> bytes:
     chunks: list[bytes] = []
     remaining = size
     while remaining:
+        remaining_timeout = deadline - time.monotonic()
+        if remaining_timeout <= 0:
+            raise TimeoutError("NFS RPC exchange deadline reached")
+        settimeout = getattr(connection, "settimeout", None)
+        if callable(settimeout):
+            settimeout(remaining_timeout)
         chunk = connection.recv(remaining)  # type: ignore[attr-defined]
         if not chunk:
             raise _NFSRPCProtocolError("rpc_connection_closed")
@@ -3894,15 +3900,15 @@ def _recv_exact(connection: object, size: int) -> bytes:
     return b"".join(chunks)
 
 
-def _recv_rpc_record(connection: object) -> bytes:
+def _recv_rpc_record(connection: object, *, deadline: float) -> bytes:
     payload = bytearray()
     for _fragment in range(NFS_RPC_MAX_FRAGMENTS):
-        marker = struct.unpack("!I", _recv_exact(connection, 4))[0]
+        marker = struct.unpack("!I", _recv_exact(connection, 4, deadline=deadline))[0]
         final_fragment = bool(marker & 0x80000000)
         fragment_size = marker & 0x7FFFFFFF
         if fragment_size > NFS_RPC_MAX_RECORD_BYTES or len(payload) + fragment_size > NFS_RPC_MAX_RECORD_BYTES:
             raise _NFSRPCProtocolError("rpc_response_too_large")
-        payload.extend(_recv_exact(connection, fragment_size))
+        payload.extend(_recv_exact(connection, fragment_size, deadline=deadline))
         if final_fragment:
             return bytes(payload)
     raise _NFSRPCProtocolError("rpc_fragment_limit_reached")
@@ -3969,6 +3975,7 @@ def _probe_nfs_v4_null(host: str, timeout_seconds: float) -> NFSV4NullProbe:
 
     connection = socket.create_connection((host, 2049), timeout=timeout_seconds)
     try:
+        deadline = time.monotonic() + timeout_seconds
         settimeout = getattr(connection, "settimeout", None)
         if callable(settimeout):
             settimeout(timeout_seconds)
@@ -3989,7 +3996,7 @@ def _probe_nfs_v4_null(host: str, timeout_seconds: float) -> NFSV4NullProbe:
         record = struct.pack("!I", 0x80000000 | len(call)) + call
         try:
             connection.sendall(record)
-            payload = _recv_rpc_record(connection)
+            payload = _recv_rpc_record(connection, deadline=deadline)
             return _parse_nfs_v4_null_reply(payload, expected_xid=xid)
         except (socket.timeout, TimeoutError):
             return NFSV4NullProbe("reachable", "indeterminate", "response_timeout")
@@ -5728,7 +5735,9 @@ def upload_artifact(
 
     _report_detail(args, "upload: creating or resuming API run", level=1)
     create_resp = _post_with_retries(
-        lambda: requests.post(create_url, json=create_payload, headers=headers, timeout=request_timeout),
+        lambda: requests.post(
+            create_url, json=create_payload, headers=headers, timeout=request_timeout, allow_redirects=False
+        ),
         max_attempts=upload_attempts,
         on_retry=_report_retry,
     )
@@ -5791,7 +5800,8 @@ def upload_artifact(
         "run is currently ingesting",
         "run state does not accept upload",
     }
-    if upload_resp.status_code == 409 and upload_detail in accepted_conflict_details:
+    existing_artifact = upload_resp.status_code == 412 and upload_detail == "run already has an uploaded artifact"
+    if existing_artifact or (upload_resp.status_code == 409 and upload_detail in accepted_conflict_details):
         return _reconcile_uploaded_artifact(
             args=args,
             base=base,
@@ -5800,7 +5810,7 @@ def upload_artifact(
             upload_attempts=upload_attempts,
             local_artifact_sha256=local_artifact_sha256,
             run_id=run_id,
-            context=f"the artifact endpoint returned HTTP 409 ({upload_detail})",
+            context=f"the artifact endpoint returned HTTP {upload_resp.status_code} ({upload_detail})",
         )
 
     if upload_resp.status_code == 409:
@@ -5849,12 +5859,12 @@ def _reconcile_uploaded_artifact(
     run_url = f"{base}/projects/{args.project_id}/runs/{run_id}"
     try:
         run_resp = _post_with_retries(
-            lambda: requests.get(run_url, headers=headers, timeout=request_timeout),
+            lambda: requests.get(run_url, headers=headers, timeout=request_timeout, allow_redirects=False),
             max_attempts=upload_attempts,
             on_retry=_report_retry,
         )
         run_resp.raise_for_status()
-    except requests.RequestException as exc:
+    except (requests.RequestException, RuntimeError) as exc:
         raise RuntimeError(
             f"upload outcome is ambiguous: {context}; run reconciliation failed ({_error_detail(exc)})"
         ) from exc
@@ -5904,8 +5914,10 @@ def _upload_artifact_once(
                 **headers,
                 "Content-Type": content_type,
                 "X-Artifact-Filename": _artifact_upload_filename(artifact_path),
+                "If-None-Match": "*",
             },
             timeout=timeout,
+            allow_redirects=False,
         )
 
 
@@ -5959,6 +5971,14 @@ def _post_with_retries(
             if attempt + 1 >= max_attempts:
                 raise
         else:
+            if 300 <= response.status_code < 400:
+                close_response = getattr(response, "close", None)
+                if callable(close_response):
+                    close_response()
+                raise RuntimeError(
+                    f"Share Sentinel API returned HTTP {response.status_code} redirect; "
+                    "set --api-base to the intended final API URL before retrying"
+                )
             if response.status_code not in UPLOAD_RETRIABLE_STATUSES or attempt + 1 >= max_attempts:
                 return response
             retry_reason = f"HTTP {response.status_code}"
