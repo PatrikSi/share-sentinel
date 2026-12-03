@@ -48,6 +48,10 @@ Legacy redirects that still exist:
 - successful login lands on the dashboard
 - deep links are preserved through the `next` query parameter
 
+Changing a password or revoking all sessions also revokes the current browser session. Confirmed success returns to sign-in with a fixed confirmation message. Failed or ambiguous mutations retain error guidance rather than claiming the operation was rolled back. Browser theme storage is optional.
+
+Requests belong to the authentication generation that started them. Late responses from a previous login cannot refresh/replay an operation or replace the current session after logout or another sign-in.
+
 ## Dashboard
 
 The dashboard is the project landing page after login.
@@ -205,6 +209,10 @@ Global API token administration with:
 Global audit search and bounded CSV/JSON export. When `X-Export-Truncated: true` is returned, the page keeps the completed download but shows a persistent warning with the planned row count and directs the administrator to narrow the active filters or use the archival pipeline.
 
 ## Shared UI patterns
+
+Pending finding/source updates remain tied to their original project and record. Bulk finding actions require a confirmed current queue page; filter changes and failed reads clear the selection. Failed action-permission reads expose a dedicated retry and keep writes unavailable until permissions are confirmed. User administration serializes pending changes, and token issuance/rotation preserves an undiscarded one-time secret.
+
+Dialogs and evidence sheets share focus containment, skip hidden/disabled controls, keep disclosure summaries reachable, restore their opener, and retain scroll locking while another modal remains open. Only the foremost modal handles Escape.
 
 - `StatePanel` for loading, empty, and error states
 - `StatusBanner` for inline workflow feedback

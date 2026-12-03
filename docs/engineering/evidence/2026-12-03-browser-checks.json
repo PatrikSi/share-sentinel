@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "label": "login",
+      "violations": []
+    },
+    {
+      "label": "import",
+      "violations": []
+    },
+    {
+      "label": "inventory",
+      "violations": []
+    },
+    {
+      "label": "findings",
+      "violations": []
+    },
+    {
+      "label": "sources",
+      "violations": []
+    },
+    {
+      "label": "changes",
+      "violations": []
+    },
+    {
+      "label": "inventory-mobile",
+      "violations": []
+    },
+    {
+      "label": "account-dialog",
+      "violations": []
+    }
+  ],
+  "pageErrors": [],
+  "imports": [
+    {
+      "name": "browser-current.ndjson",
+      "status": "COMPLETE"
+    },
+    {
+      "name": "browser-baseline.ndjson",
+      "status": "COMPLETE"
+    }
+  ],
+  "sessionRevocation": "passed"
+}

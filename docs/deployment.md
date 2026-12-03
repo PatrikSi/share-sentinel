@@ -227,6 +227,10 @@ Each upload attempt is stored under a new immutable artifact key before Postgres
 
 ## Upgrades
 
+The December 2026 review updates the bundled gateway to Traefik 3.7.20, PostgreSQL to 16.16, and Redis to 7.4.12. PostgreSQL remains on the existing major version and Debian image family. Back up first and read the [16.15](https://www.postgresql.org/docs/release/16.15/) and [16.16](https://www.postgresql.org/docs/release/16.16/) upgrade notes, including conditions requiring reindexing. A fresh synthetic migration/ingest test does not validate the indexes in an existing deployment. Application images must also be rebuilt to receive the dependency fixes.
+
+Current upstream service images retain scanner advisories in OS packages and the PostgreSQL entrypoint helper. See the [review record](reviews/2026-12-03-comprehensive-code-review.md) for exact versions, scan scope, and remaining gates; an application-image scan is not an all-stack security pass. Production bootstrap normalizes accepted DNS hostnames to lowercase. UI runtime API settings require a same-origin path and reject protocol-relative URLs.
+
 1. Read `CHANGELOG.md` for migrations, environment changes, and caveats.
 2. Back up Postgres and artifacts.
 3. Pull or check out the intended tag.

@@ -12,6 +12,8 @@ Requests are checked in this order:
 
 Cookie-authenticated unsafe methods also go through CSRF checks when CSRF protection is enabled.
 
+Long artifact uploads revalidate the account, session or API token, current scopes, and project role before selecting the stored artifact. Inventory CSV exports revalidate at each database batch; global audit exports also recheck sysadmin rights. Revocation can therefore stop a download after headers or earlier rows have been delivered. Discard an incomplete download; the terminal export audit records failure. These boundary checks cannot retract previously delivered bytes.
+
 An optional OIDC authorization-code flow can establish the same local cookie session. The callback validates one-time Redis-backed state, a browser-bound correlation cookie, PKCE, nonce, issuer, audience, authorized party, signature, signing-key intent, and token lifetime before resolving a local user. OIDC does not bypass the active-and-approved user gate.
 
 ## OpenID Connect login

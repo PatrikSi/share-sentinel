@@ -1,0 +1,39 @@
+{
+  "source_fingerprint": "495045cf333bb04430b788e75f5d7c0f3ebef876a32d036ea7329f7065ddef74",
+  "source_file_count": 321,
+  "source_scope": "code/config/tests; docs excluded",
+  "images": {
+    "api": {
+      "reference": "share-sentinel-review-api:20261203",
+      "manifest_id": "sha256:fb911557df6ee469cadd0393978e34a7452300d95d102178ede75474651a5c60",
+      "image_config_id": "sha256:f330de8fe049dc870f079623a2b6c71283f7c09c924a7b3c01742461380bd62b",
+      "scan_gate_exit_status": 0,
+      "fixable_high_critical_findings": 0,
+      "report_sha256": "3f7f7a0f1d9851d6424052774aef6198bb27133a4cb0f7d9e585512584841892"
+    },
+    "worker": {
+      "reference": "share-sentinel-review-worker:20261203",
+      "manifest_id": "sha256:844bc454187d53540aad95ab67df020cba01c2760a301b0c3224d7295eb3baed",
+      "image_config_id": "sha256:95a900c2083160b3e74c6854c5529b11e55698d9df65309cf5ac4902ded28c04",
+      "scan_gate_exit_status": 0,
+      "fixable_high_critical_findings": 0,
+      "report_sha256": "cfd6ddd11ee3962a7b8bc4bd1c5448db4de9c8b9349b05c821772204a7de1645"
+    },
+    "collector": {
+      "reference": "share-sentinel-review-collector:20261203",
+      "manifest_id": "sha256:5343c10812c60bf16f60fedb3bfc597c3e36ac806d6415c848c57583f0e2a85f",
+      "image_config_id": "sha256:1fcc055d0d447636678497f8bc88591908276ab6fdbf2a08114ccbed2475d4cd",
+      "scan_gate_exit_status": 0,
+      "fixable_high_critical_findings": 0,
+      "report_sha256": "52f72de0afc9af0725f31d72d076eba9c311817a4a1883cc7bf5738accef24dd"
+    },
+    "ui": {
+      "reference": "share-sentinel-review-ui:20261203",
+      "manifest_id": "sha256:20b1ca452f627473074d6cd6b89a5d949d314ef083a3c731a67ebad89dbbd39f",
+      "image_config_id": "sha256:65229acb56b53b37f73d829190bf1cb2b202f7d10cda28759e5c648d34354084",
+      "scan_gate_exit_status": 0,
+      "fixable_high_critical_findings": 0,
+      "report_sha256": "f964c37fb0fbcaa1cfca59c85822293bc34f39c25eea69b4ac3d0067f3c0f5a5"
+    }
+  }
+}

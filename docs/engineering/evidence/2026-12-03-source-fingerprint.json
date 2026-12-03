@@ -1,0 +1,5 @@
+{
+  "algorithm": "SHA-256 of sorted relative source/config/test paths, NUL, file bytes, NUL; documentation excluded",
+  "files": 321,
+  "sha256": "495045cf333bb04430b788e75f5d7c0f3ebef876a32d036ea7329f7065ddef74"
+}

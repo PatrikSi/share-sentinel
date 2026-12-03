@@ -31,7 +31,7 @@ Use this checklist before publishing a public release of the current tree. It is
 - [ ] Run `./scripts/smoke-sharepoint-ingest.sh http://localhost` with `SHARE_SENTINEL_SMOKE_PASSWORD` set
 - [ ] Run `./scripts/check-compose-hardening.sh` for both base and development Compose configurations
 - [ ] Generate and ingest a representative streaming capacity artifact using `scripts/generate-capacity-artifact.py`; record host sizing, ingest rate, API latency, and worker memory
-- [ ] Run API tests: `docker compose exec -T api bash -lc "pip install -q -r requirements-dev.txt && pytest -q"`
+- [ ] Run API tests from the source checkout: `cd api && pip install -r requirements-dev.txt && pytest -q -p no:cacheprovider` (bootstrap/tooling tests also need the repository files outside `api/`)
 - [ ] Run worker tests: `cd worker && pip install -r requirements-dev.txt && pytest -q`
 - [ ] Run collector tests: `cd collector && pip install -r requirements-dev.txt && pytest -q`
 - [ ] Run UI validation: `cd ui && npm ci && npm run typecheck && npm run build`
