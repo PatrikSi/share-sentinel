@@ -65,4 +65,18 @@ python -m pytest -q -p no:cacheprovider \
 
 All eight repository cases pass on native Python 3.15.3/PostgreSQL 19/Redis 8.12.2, including the real lease-expiry wait. A separate reviewer replayed the four recovery cases and original four cleanup proofs, then reviewed the final portable regression copy. [Exact files and evidence](engineering/evidence/2026-12-20-process-recovery.json).
 
-Interrupted comparison, final merged-worker backup resume and full cross-feature image validation remain open in the programme ledger. ASGI upload lost-ack/worker-redelivery security tests and operator restore rehearsals retain their own narrower evidence; they are not relabelled as TCP/proxy or production fault campaigns.
+## Interrupted comparison and durable worker boundaries
+
+`worker/tests/test_comparison_recovery_postgres.py` runs the actual comparison coordinator in an owned child, pauses immediately after a real committed resource or item checkpoint, then sends SIGKILL only to that child. A fresh process resumes the same comparison. Both phases preserve four resource-change rows, six item-change rows, the original frozen policy configuration and attempt count, exactly one completion audit and unchanged results after duplicate dispatch. The PostgreSQL session advisory lock is verified released before resumption. This is direct synthetic worker dispatch, not a production queue-outage campaign.
+
+The companion `test_comparison_batches_postgres.py` covers actual resource/item SQL equivalence, checkpoint/claim state and UUID-owned Redis pending-message reclamation. From the worker directory in the locked API+worker development union, set `WORKER_CONTRACT_TEST_DATABASE_URL` and `WORKER_CONTRACT_TEST_REDIS_URL` only to the disposable owned services (the API dependency-resilience test URLs are accepted fallbacks):
+
+```sh
+python -m pytest -q -p no:cacheprovider \
+  tests/test_comparison_batches_postgres.py \
+  tests/test_comparison_recovery_postgres.py
+```
+
+These six opt-in native cases are also selected explicitly by the strict [native gate](reference/testing.md). Independent root replay of the exact worker source passes all457 worker tests, no skips, including the six native cases. [Reviewed extraction/recovery evidence](engineering/evidence/2026-12-20-worker-boundaries.json) and [ADR0015](adr/0015-worker-processing-boundaries.md) record transaction ownership, unchanged algorithms and exact runtime scope.
+
+Final merged-worker backup resume and full cross-feature image validation remain open in the programme ledger. ASGI upload lost-ack/worker-redelivery security tests and operator restore rehearsals retain their own narrower evidence; they are not relabelled as TCP/proxy or production fault campaigns.

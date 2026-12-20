@@ -1,6 +1,5 @@
 import gzip
 import hashlib
-import hmac
 import json
 import logging
 import math
@@ -8,7 +7,6 @@ import os
 import re
 import signal
 import socket
-import stat
 import sys
 import threading
 import time
@@ -22,11 +20,102 @@ from pathlib import Path, PurePosixPath
 from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
-import ijson
 import psycopg
 import redis
 
-from worker import identity_contract, identity_ingest, monitoring
+from worker import artifact_ingest, durable_work, identity_contract, identity_ingest, monitoring
+from worker.artifact_ingest import (
+    ARTIFACT_FRAMING_ERROR as ARTIFACT_FRAMING_ERROR,
+)
+from worker.artifact_ingest import (
+    ARTIFACT_INTEGRITY_METADATA_ERROR as ARTIFACT_INTEGRITY_METADATA_ERROR,
+)
+from worker.artifact_ingest import (
+    ARTIFACT_INTEGRITY_MISMATCH_ERROR as ARTIFACT_INTEGRITY_MISMATCH_ERROR,
+)
+from worker.artifact_ingest import (
+    ARTIFACT_INTEGRITY_PROGRESS_BYTES as ARTIFACT_INTEGRITY_PROGRESS_BYTES,
+)
+from worker.artifact_ingest import (
+    ARTIFACT_INTEGRITY_READ_CHUNK_BYTES as ARTIFACT_INTEGRITY_READ_CHUNK_BYTES,
+)
+from worker.artifact_ingest import (
+    GZIP_DECOMPRESSED_LIMIT_ERROR as GZIP_DECOMPRESSED_LIMIT_ERROR,
+)
+from worker.artifact_ingest import (
+    INVALID_GZIP_ARTIFACT_ERROR as INVALID_GZIP_ARTIFACT_ERROR,
+)
+from worker.artifact_ingest import (
+    INVALID_UTF8_ARTIFACT_ERROR as INVALID_UTF8_ARTIFACT_ERROR,
+)
+from worker.artifact_ingest import (
+    JSON_COMPAT_LIMIT_ERROR as JSON_COMPAT_LIMIT_ERROR,
+)
+from worker.artifact_ingest import (
+    NDJSON_RECORD_TOO_LARGE_ERROR as NDJSON_RECORD_TOO_LARGE_ERROR,
+)
+from worker.artifact_ingest import (
+    ArtifactFramingError as ArtifactFramingError,
+)
+from worker.artifact_ingest import (
+    ArtifactIntegrityError as ArtifactIntegrityError,
+)
+from worker.artifact_ingest import (
+    _ArtifactFramingState as _ArtifactFramingState,
+)
+from worker.artifact_ingest import (
+    _ArtifactIntegrityReader as _ArtifactIntegrityReader,
+)
+from worker.artifact_ingest import (
+    _is_json_artifact as _is_json_artifact,
+)
+from worker.artifact_ingest import (
+    _LimitedReader as _LimitedReader,
+)
+from worker.artifact_ingest import (
+    _load_first_json_item as _load_first_json_item,
+)
+from worker.artifact_ingest import (
+    _read_json_compat_bytes as _read_json_compat_bytes,
+)
+from worker.artifact_ingest import (
+    _require_artifact_integrity as _require_artifact_integrity,
+)
+from worker.artifact_ingest import (
+    _validate_record_iter_framing as _validate_record_iter_framing,
+)
+from worker.comparison_batches import (
+    _comparison_batch_keys,
+    _comparison_resource_resume_state,
+    _ensure_item_candidate_resource_changes,
+    _finalize_item_candidate_resources,
+    _item_change_batch_keys,
+    _item_change_summary,
+    _item_identity_is_ambiguous,
+    _item_resource_change_by_id,
+    _mark_item_identity_indeterminate,
+    _materialize_comparison_batch,
+    _materialize_item_change_batch,
+    _next_item_resource_change,
+)
+from worker.durable_work import (
+    advisory_lock_key as advisory_lock_key,
+)
+from worker.durable_work import (
+    parse_attempt_count as parse_attempt_count,
+)
+from worker.durable_work import (
+    parse_next_retry_at as parse_next_retry_at,
+)
+from worker.durable_work import (
+    parse_offset as parse_offset,
+)
+from worker.durable_work import (
+    parse_summary as parse_summary,
+)
+from worker.durable_work import (
+    should_ack_stream_result as should_ack_stream_result,
+)
 from worker.policy_configuration import freeze_policy_snapshot
 from worker.policy_contract import POLICY_BY_ID
 
@@ -337,21 +426,6 @@ ACCESS_CAPABILITY_METADATA_BOOLEAN_FIELDS = {
 }
 FILE_ATTRIBUTE_MAX_VALUES = 32
 FILE_ATTRIBUTE_MAX_LENGTH = 64
-GZIP_DECOMPRESSED_LIMIT_ERROR = "gzip artifact exceeds decompressed size limit"
-NDJSON_RECORD_TOO_LARGE_ERROR = "NDJSON record exceeds configured size limit"
-INVALID_GZIP_ARTIFACT_ERROR = "invalid gzip artifact"
-JSON_COMPAT_LIMIT_ERROR = "JSON artifact exceeds non-streamable compatibility limit"
-INVALID_UTF8_ARTIFACT_ERROR = "artifact contains invalid UTF-8"
-ARTIFACT_INTEGRITY_METADATA_ERROR = "artifact integrity metadata is missing or invalid; upload the artifact again"
-ARTIFACT_INTEGRITY_MISMATCH_ERROR = (
-    "artifact integrity check failed; stored bytes no longer match the uploaded size and SHA-256; "
-    "upload the artifact again"
-)
-ARTIFACT_INTEGRITY_READ_CHUNK_BYTES = 1024 * 1024
-ARTIFACT_INTEGRITY_PROGRESS_BYTES = 8 * 1024 * 1024
-ARTIFACT_FRAMING_ERROR = (
-    "artifact must contain exactly one run_meta as its first record and exactly one run_end as its last record"
-)
 ENDPOINT_KEY_MAX_LENGTH = 255
 RESOURCE_NAME_MAX_LENGTH = 255
 ITEM_NAME_MAX_LENGTH = 255
@@ -645,10 +719,6 @@ def _should_log_redis_error(last_logged_at: float, now: float, interval_seconds:
     return now - last_logged_at >= interval_seconds
 
 
-def should_ack_stream_result(result: str) -> bool:
-    return result != "busy"
-
-
 def now_iso() -> str:
     return datetime.now(tz=UTC).isoformat()
 
@@ -681,201 +751,26 @@ def _restore_shutdown_signal_handlers(previous_handlers: dict[int, Any]) -> None
             logger.warning("unable to restore shutdown signal handler signal=%s", signum)
 
 
-def advisory_lock_key(run_id: str) -> int:
-    return uuid.UUID(run_id).int % (2**63 - 1)
-
-
 def _artifact_key_to_path(key: str) -> Path:
-    pure_path = PurePosixPath(str(key or ""))
-    if pure_path.is_absolute():
-        raise ValueError("artifact key must be relative")
-    parts = tuple(part for part in pure_path.parts if part not in {"", "."})
-    if not parts or any(part == ".." for part in parts):
-        raise ValueError("artifact key must remain inside artifact storage")
-    return Path(ARTIFACT_STORAGE_PATH).joinpath(*parts)
+    return artifact_ingest._artifact_key_to_path(key, storage_root=ARTIFACT_STORAGE_PATH)
 
 
 def open_artifact_stream(key: str):
-    # Resolve each path component relative to an already-open directory and
-    # refuse symlinks at every level. This closes the shared-volume TOCTOU
-    # window between validating a path and opening the artifact itself.
-    path = _artifact_key_to_path(key)
-    nofollow = getattr(os, "O_NOFOLLOW", None)
-    if nofollow is None:
-        raise OSError("artifact storage requires O_NOFOLLOW support")
-    directory_flags = os.O_RDONLY | os.O_CLOEXEC | os.O_DIRECTORY | nofollow
-    file_flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK | nofollow
-    directory_fd = os.open(Path(ARTIFACT_STORAGE_PATH), directory_flags)
-    try:
-        relative_parts = path.relative_to(Path(ARTIFACT_STORAGE_PATH)).parts
-        for part in relative_parts[:-1]:
-            next_fd = os.open(part, directory_flags, dir_fd=directory_fd)
-            os.close(directory_fd)
-            directory_fd = next_fd
-        file_fd = os.open(relative_parts[-1], file_flags, dir_fd=directory_fd)
-        try:
-            if not stat.S_ISREG(os.fstat(file_fd).st_mode):
-                raise OSError("artifact path is not a regular file")
-            return os.fdopen(file_fd, "rb")
-        except Exception:
-            os.close(file_fd)
-            raise
-    finally:
-        os.close(directory_fd)
-
-
-class ArtifactIntegrityError(RuntimeError):
-    """The persisted upload provenance cannot authenticate the stored bytes."""
-
-
-def _require_artifact_integrity(artifact_size: Any, artifact_sha256: Any) -> tuple[int, str]:
-    if isinstance(artifact_size, bool) or not isinstance(artifact_size, int) or artifact_size < 0:
-        raise ArtifactIntegrityError(ARTIFACT_INTEGRITY_METADATA_ERROR)
-    if not isinstance(artifact_sha256, str):
-        raise ArtifactIntegrityError(ARTIFACT_INTEGRITY_METADATA_ERROR)
-    digest = artifact_sha256.strip().lower()
-    if len(digest) != 64 or any(character not in "0123456789abcdef" for character in digest):
-        raise ArtifactIntegrityError(ARTIFACT_INTEGRITY_METADATA_ERROR)
-    return artifact_size, digest
-
-
-class _ArtifactIntegrityReader:
-    """Hash a raw artifact as callers stream it, then authenticate at EOF."""
-
-    def __init__(
-        self,
-        reader,
-        expected: tuple[int, str],
-        *,
-        progress_callback: Callable[[], None] | None = None,
-    ) -> None:
-        self._reader = reader
-        self._expected_size, self._expected_sha256 = expected
-        self._progress_callback = progress_callback
-        self._digest = hashlib.sha256()
-        self._size = 0
-        self._next_progress_size = ARTIFACT_INTEGRITY_PROGRESS_BYTES
-        self._verified = False
-        self._requires_full_rehash = False
-
-    def _reset_hash(self) -> None:
-        self._digest = hashlib.sha256()
-        self._size = 0
-        self._next_progress_size = ARTIFACT_INTEGRITY_PROGRESS_BYTES
-
-    def _track(self, chunk):
-        if chunk in {b"", ""}:
-            return chunk
-        if not isinstance(chunk, bytes):
-            raise ArtifactIntegrityError(ARTIFACT_INTEGRITY_MISMATCH_ERROR)
-        self._size += len(chunk)
-        if self._size > self._expected_size:
-            raise ArtifactIntegrityError(ARTIFACT_INTEGRITY_MISMATCH_ERROR)
-        self._digest.update(chunk)
-        if self._progress_callback is not None and self._size >= self._next_progress_size:
-            self._progress_callback()
-            self._next_progress_size = self._size + ARTIFACT_INTEGRITY_PROGRESS_BYTES
-        return chunk
-
-    def read(self, size: int = -1):
-        return self._track(self._reader.read(size))
-
-    def read1(self, size: int = -1):
-        read = getattr(self._reader, "read1", self._reader.read)
-        return self._track(read(size))
-
-    def readline(self, size: int = -1):
-        return self._track(self._reader.readline(size))
-
-    def readinto(self, buffer):
-        count = self._reader.readinto(buffer)
-        if count is not None and count > 0:
-            self._track(bytes(memoryview(buffer)[:count]))
-        return count
-
-    def readinto1(self, buffer):
-        readinto = getattr(self._reader, "readinto1", self._reader.readinto)
-        count = readinto(buffer)
-        if count is not None and count > 0:
-            self._track(bytes(memoryview(buffer)[:count]))
-        return count
-
-    def seek(self, offset: int, whence: int = 0):
-        position = self._reader.seek(offset, whence)
-        # Compact JSON parsing intentionally rewinds the stream for multiple
-        # bounded ijson projections. Do not count those passes cumulatively;
-        # verify() will perform one fresh bounded hash of the raw descriptor.
-        self._requires_full_rehash = True
-        self._reset_hash()
-        return position
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        line = self.readline()
-        if line == b"":
-            raise StopIteration
-        return line
-
-    def close(self) -> None:
-        # The outer open_verified_artifact_stream context owns the raw stream.
-        # Some parser adapters close their input before this reader performs
-        # its final bounded drain, so an inner close must not close it early.
-        return None
-
-    def verify(self) -> None:
-        if self._verified:
-            return
-        if self._requires_full_rehash:
-            self._reader.seek(0)
-            self._reset_hash()
-        while True:
-            chunk = self.read(ARTIFACT_INTEGRITY_READ_CHUNK_BYTES)
-            if not chunk:
-                break
-        if self._size != self._expected_size or not hmac.compare_digest(
-            self._digest.hexdigest(), self._expected_sha256
-        ):
-            raise ArtifactIntegrityError(ARTIFACT_INTEGRITY_MISMATCH_ERROR)
-        self._verified = True
-
-    def __getattr__(self, name: str):
-        return getattr(self._reader, name)
+    return artifact_ingest.open_artifact_stream(key, storage_root=ARTIFACT_STORAGE_PATH)
 
 
 @contextmanager
 def open_verified_artifact_stream(
-    key: str,
-    expected: tuple[int, str],
-    *,
-    progress_callback: Callable[[], None] | None = None,
+    key: str, expected: tuple[int, str], *, progress_callback: Callable[[], None] | None = None
 ):
-    """Yield a raw stream and authenticate bytes before returning or surfacing parse failure."""
-
-    with open_artifact_stream(key) as body:
-        reader = _ArtifactIntegrityReader(body, expected, progress_callback=progress_callback)
-        try:
-            yield reader
-        except _GracefulWorkerShutdown:
-            # Shutdown checkpoints keep the run nonterminal. A resumed worker
-            # authenticates the artifact before consuming another record.
-            raise
-        except Exception as original_error:
-            try:
-                reader.verify()
-            except ArtifactIntegrityError as integrity_error:
-                # Stored-byte mutation is the authoritative failure: it also
-                # requires deleting rows committed by an earlier checkpoint.
-                raise integrity_error from original_error
-            except Exception as verification_error:
-                # Authentication itself failed (for example, shared storage
-                # disappeared). Surface that dependency error so normal retry
-                # policy rechecks provenance before any further processing.
-                raise verification_error from original_error
-            raise
-        else:
-            reader.verify()
+    with artifact_ingest.open_verified_artifact_stream(
+        key,
+        expected,
+        stream_opener=open_artifact_stream,
+        shutdown_exception=_GracefulWorkerShutdown,
+        progress_callback=progress_callback,
+    ) as body:
+        yield body
 
 
 def verify_artifact_integrity(
@@ -4297,52 +4192,6 @@ def clear_persisted_ingest_inventory(conn: psycopg.Connection, run_id: str) -> N
     _checkpoint_worker_activity(phase="ingest_cleanup_complete", progress=False)
 
 
-def parse_summary(raw: Any) -> dict[str, int]:
-    base = {"endpoints": 0, "resources": 0, "items": 0, "errors": 0}
-    if not isinstance(raw, dict):
-        return base
-    for key in base:
-        value = raw.get(key)
-        if isinstance(value, int):
-            base[key] = value
-    return base
-
-
-def parse_offset(raw: Any) -> int:
-    if not isinstance(raw, dict):
-        return 0
-    value = raw.get("line_offset", 0)
-    try:
-        return max(0, int(value))
-    except (TypeError, ValueError):
-        return 0
-
-
-def parse_attempt_count(raw: Any) -> int:
-    if not isinstance(raw, dict):
-        return 0
-    value = raw.get("attempt_count", 0)
-    try:
-        return max(0, int(value))
-    except (TypeError, ValueError):
-        return 0
-
-
-def parse_next_retry_at(raw: Any) -> datetime | None:
-    if not isinstance(raw, dict):
-        return None
-    value = raw.get("next_retry_at")
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
-
-
 def _normalize_smb_signing(raw_smb: Any) -> str | None:
     if not isinstance(raw_smb, dict):
         return None
@@ -6341,305 +6190,46 @@ def records_from_json_document(doc: Any, run_id: str) -> list[dict[str, Any]]:
     raise ValueError("unsupported JSON artifact format")
 
 
-def _is_json_artifact(artifact_key: str, content_type: str) -> bool:
-    normalized_key = artifact_key.lower()
-    if normalized_key.endswith(".json") or normalized_key.endswith(".json.gz"):
-        return True
-    if normalized_key.endswith((".ndjson", ".ndjson.gz", ".jsonl", ".jsonl.gz")):
-        return False
-    return "json" in content_type and "ndjson" not in content_type
-
-
 def _load_json_records_from_bytes(raw_bytes: bytes, run_id: str) -> list[dict[str, Any]] | None:
-    try:
-        decoded = raw_bytes.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError(INVALID_UTF8_ARTIFACT_ERROR) from exc
-    try:
-        json_doc = json.loads(decoded)
-    except (TypeError, ValueError):
-        return None
-    return records_from_json_document(json_doc, run_id)
-
-
-def _load_first_json_item(fp, prefix: str) -> Any:
-    fp.seek(0)
-    iterator = ijson.items(fp, prefix)
-    try:
-        return next(iterator)
-    except StopIteration:
-        return None
+    return artifact_ingest._load_json_records_from_bytes(
+        raw_bytes, run_id, records_from_document=records_from_json_document
+    )
 
 
 def _iter_records_from_streamable_json_file(fp, run_id: str):
-    meta_raw = _load_first_json_item(fp, "meta")
-    run_raw = _load_first_json_item(fp, "run")
-    collection_raw = _load_first_json_item(fp, "collection")
-    collection_context_raw = _load_first_json_item(fp, "collection_context")
-    summary_raw = _load_first_json_item(fp, "summary")
-    schema_version = _load_first_json_item(fp, "schema_version")
-    artifact_features = _load_first_json_item(fp, "artifact_features")
-    first_issue = _load_first_json_item(fp, "issue_summary.item")
-    first_endpoint = _load_first_json_item(fp, "endpoints.item")
-    started_at = (meta_raw or {}).get("started_at") if isinstance(meta_raw, dict) else None
-    started_at = started_at or ((run_raw or {}).get("created_at") if isinstance(run_raw, dict) else None) or now_iso()
-    finished_at = (meta_raw or {}).get("finished_at") if isinstance(meta_raw, dict) else None
-    finished_at = finished_at or now_iso()
-
-    recognized = (
-        isinstance(meta_raw, dict)
-        or isinstance(run_raw, dict)
-        or isinstance(collection_raw, dict)
-        or isinstance(collection_context_raw, dict)
-        or isinstance(summary_raw, dict)
-        or isinstance(first_issue, dict)
-        or isinstance(first_endpoint, dict)
-    )
-    if recognized:
-        yield {
-            "type": "run_meta",
-            "schema_version": int(schema_version) if isinstance(schema_version, int) else 1,
-            "tool": (meta_raw or {}).get("tool") if isinstance(meta_raw, dict) else "share-sentinel-import",
-            "tool_version": (meta_raw or {}).get("tool_version") if isinstance(meta_raw, dict) else "unknown",
-            "run_id": (meta_raw or {}).get("run_id") if isinstance(meta_raw, dict) else None,
-            "started_at": started_at,
-            "operator_label": (meta_raw or {}).get("operator_label") if isinstance(meta_raw, dict) else None,
-            "collection": collection_raw if isinstance(collection_raw, dict) else None,
-            "auth": (meta_raw or {}).get("auth")
-            if isinstance(meta_raw, dict) and isinstance((meta_raw or {}).get("auth"), dict)
-            else None,
-            "auth_context": (meta_raw or {}).get("auth_context")
-            if isinstance(meta_raw, dict) and isinstance((meta_raw or {}).get("auth_context"), dict)
-            else None,
-            "collection_context": collection_context_raw if isinstance(collection_context_raw, dict) else None,
-            "source": (meta_raw or {}).get("source") if isinstance(meta_raw, dict) else None,
-            "provider": (meta_raw or {}).get("provider") if isinstance(meta_raw, dict) else None,
-            "collection_mode": (meta_raw or {}).get("collection_mode") if isinstance(meta_raw, dict) else None,
-            "assessed_identity": (meta_raw or {}).get("assessed_identity") if isinstance(meta_raw, dict) else None,
-            "collection_status": (meta_raw or {}).get("collection_status") if isinstance(meta_raw, dict) else None,
-            "partial": (meta_raw or {}).get("partial") if isinstance(meta_raw, dict) else None,
-            "metadata": (meta_raw or {}).get("metadata") if isinstance(meta_raw, dict) else None,
-            "artifact_features": artifact_features
-            if isinstance(artifact_features, list)
-            else ((meta_raw or {}).get("artifact_features") if isinstance(meta_raw, dict) else None),
-        }
-
-    issue_seen = False
-    fp.seek(0)
-    for issue in ijson.items(fp, "issue_summary.item"):
-        if not isinstance(issue, dict):
-            continue
-        issue_seen = True
-        yield {
-            "type": "error",
-            "run_id": run_id,
-            "severity": issue.get("severity", "error"),
-            "code": issue.get("code", "UNKNOWN"),
-            "message": issue.get("sample_message") or issue.get("message") or "issue summary entry",
-            "hint": issue.get("sample_hint") or issue.get("hint"),
-        }
-
-    endpoint_seen = False
-    fp.seek(0)
-    for raw_endpoint in ijson.items(fp, "endpoints.item"):
-        if not isinstance(raw_endpoint, dict):
-            continue
-        endpoint_seen = True
-        for record in _records_from_endpoint_payload(raw_endpoint, run_id):
-            yield record
-
-    if recognized:
-        yield {
-            "type": "run_end",
-            "run_id": run_id,
-            "finished_at": finished_at,
-            "stats": summary_raw if isinstance(summary_raw, dict) else {},
-        }
-
-    if not recognized and not endpoint_seen and not issue_seen:
-        raise ValueError("unsupported JSON artifact format")
-
-
-def _read_json_compat_bytes(body, gzip_input: bool, max_bytes: int) -> bytes:
-    reader = gzip.GzipFile(fileobj=body) if gzip_input else body
-    total = 0
-    buffer = bytearray()
-    try:
-        while True:
-            chunk = reader.read(1024 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError(JSON_COMPAT_LIMIT_ERROR)
-            buffer.extend(chunk)
-    finally:
-        if gzip_input:
-            reader.close()
-
-    return bytes(buffer)
+    return artifact_ingest._iter_records_from_streamable_json_file(fp, run_id, adapters=_artifact_adapters())
 
 
 def _gzip_decompressed_limit(artifact_size: int | None) -> int:
-    if isinstance(artifact_size, int) and artifact_size > 0:
-        return min(GZIP_DECOMPRESSED_MAX_BYTES, max(JSON_COMPAT_MAX_BYTES, artifact_size * GZIP_DECOMPRESSED_MAX_RATIO))
-    return GZIP_DECOMPRESSED_MAX_BYTES
-
-
-class _LimitedReader:
-    def __init__(self, reader, max_bytes: int, error_message: str):
-        self._reader = reader
-        self._max_bytes = max_bytes
-        self._error_message = error_message
-        self._max_position = 0
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        self.close()
-        return False
-
-    def _track(self, size: int) -> None:
-        try:
-            position = int(self._reader.tell())
-        except (AttributeError, OSError, TypeError, ValueError):
-            position = self._max_position + max(0, size)
-        self._max_position = max(self._max_position, position)
-        if self._max_position > self._max_bytes:
-            raise ValueError(self._error_message)
-
-    def read(self, size: int = -1):
-        chunk = self._reader.read(size)
-        self._track(len(chunk or b""))
-        return chunk
-
-    def read1(self, size: int = -1):
-        if hasattr(self._reader, "read1"):
-            chunk = self._reader.read1(size)
-        else:
-            chunk = self._reader.read(size)
-        self._track(len(chunk or b""))
-        return chunk
-
-    def readline(self, size: int = -1):
-        line = self._reader.readline(size)
-        self._track(len(line or b""))
-        return line
-
-    def readinto(self, b):
-        count = self._reader.readinto(b)
-        if count is not None:
-            self._track(count)
-        return count
-
-    def seek(self, offset: int, whence: int = 0):
-        position = self._reader.seek(offset, whence)
-        self._track(0)
-        return position
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        line = self.readline()
-        if line in {b"", ""}:
-            raise StopIteration
-        return line
-
-    def close(self):
-        return self._reader.close()
-
-    def __getattr__(self, name: str):
-        return getattr(self._reader, name)
+    return artifact_ingest._gzip_decompressed_limit(artifact_size, limits=_artifact_limits())
 
 
 def _iter_bounded_ndjson_lines(reader, max_record_bytes: int | None = None):
-    record_limit = INGEST_MAX_RECORD_BYTES if max_record_bytes is None else max_record_bytes
-    while True:
-        raw_line = reader.readline(record_limit + 1)
-        if raw_line in {b"", ""}:
-            return
-        if len(raw_line) > record_limit:
-            raise ValueError(NDJSON_RECORD_TOO_LARGE_ERROR)
-        yield raw_line
+    return artifact_ingest._iter_bounded_ndjson_lines(
+        reader, INGEST_MAX_RECORD_BYTES if max_record_bytes is None else max_record_bytes
+    )
 
 
-class ArtifactFramingError(ValueError):
-    """The artifact does not have the required schema-v1 outer framing."""
+def _validate_ndjson_framing(reader, *, progress_callback: Callable[[], None] | None = None) -> None:
+    artifact_ingest._validate_ndjson_framing(reader, limits=_artifact_limits(), progress_callback=progress_callback)
 
 
-class _ArtifactFramingState:
-    def __init__(self) -> None:
-        self.record_count = 0
-        self.run_meta_count = 0
-        self.run_end_count = 0
-        self.run_end_seen = False
-
-    def observe(self, record_type: object) -> None:
-        if self.run_end_seen:
-            raise ArtifactFramingError(f"{ARTIFACT_FRAMING_ERROR}; records follow run_end")
-        if self.record_count == 0 and record_type != "run_meta":
-            raise ArtifactFramingError(f"{ARTIFACT_FRAMING_ERROR}; first record is not run_meta")
-        if record_type == "run_meta":
-            self.run_meta_count += 1
-            if self.run_meta_count > 1:
-                raise ArtifactFramingError(f"{ARTIFACT_FRAMING_ERROR}; duplicate run_meta")
-        elif record_type == "run_end":
-            self.run_end_count += 1
-            if self.run_end_count > 1:
-                raise ArtifactFramingError(f"{ARTIFACT_FRAMING_ERROR}; duplicate run_end")
-            self.run_end_seen = True
-        self.record_count += 1
-
-    def finish(self) -> None:
-        if self.run_meta_count != 1 or self.run_end_count != 1:
-            raise ArtifactFramingError(ARTIFACT_FRAMING_ERROR)
+def _artifact_limits() -> artifact_ingest.ArtifactLimits:
+    return artifact_ingest.ArtifactLimits(
+        record_bytes=INGEST_MAX_RECORD_BYTES,
+        json_compat_bytes=JSON_COMPAT_MAX_BYTES,
+        gzip_max_bytes=GZIP_DECOMPRESSED_MAX_BYTES,
+        gzip_max_ratio=GZIP_DECOMPRESSED_MAX_RATIO,
+    )
 
 
-def _validate_record_iter_framing(
-    records,
-    *,
-    progress_callback: Callable[[], None] | None = None,
-) -> None:
-    framing = _ArtifactFramingState()
-    if progress_callback is not None:
-        progress_callback()
-    for record in records:
-        if progress_callback is not None:
-            progress_callback()
-        record_type = record.get("type") if isinstance(record, dict) else None
-        framing.observe(record_type)
-    framing.finish()
-
-
-def _validate_ndjson_framing(
-    reader,
-    *,
-    progress_callback: Callable[[], None] | None = None,
-) -> None:
-    framing = _ArtifactFramingState()
-    if progress_callback is not None:
-        progress_callback()
-    for raw_line in _iter_bounded_ndjson_lines(reader):
-        if progress_callback is not None:
-            progress_callback()
-        try:
-            line = raw_line.decode("utf-8").strip() if isinstance(raw_line, bytes) else str(raw_line).strip()
-        except UnicodeDecodeError:
-            line = "<invalid-utf8>"
-            record_type = None
-        else:
-            if not line:
-                continue
-            try:
-                record = json.loads(line)
-            except (TypeError, ValueError):
-                record_type = None
-            else:
-                record_type = record.get("type") if isinstance(record, dict) else None
-        framing.observe(record_type)
-    framing.finish()
+def _artifact_adapters() -> artifact_ingest.ArtifactAdapters:
+    return artifact_ingest.ArtifactAdapters(
+        verified_stream=open_verified_artifact_stream,
+        compact_records=records_from_json_document,
+        endpoint_records=_records_from_endpoint_payload,
+        timestamp=now_iso,
+    )
 
 
 def _validate_artifact_framing(
@@ -6651,72 +6241,16 @@ def _validate_artifact_framing(
     *,
     progress_callback: Callable[[], None] | None = None,
 ) -> None:
-    """Validate framing and stored-byte provenance before inventory writes."""
-
-    json_candidate = _is_json_artifact(artifact_key, content_type)
-    gzip_input = artifact_key.endswith(".gz")
-    if not json_candidate:
-        with open_verified_artifact_stream(
-            artifact_key,
-            artifact_integrity,
-            progress_callback=progress_callback,
-        ) as body:
-            if gzip_input:
-                with (
-                    gzip.GzipFile(fileobj=body) as gzip_reader,
-                    _LimitedReader(
-                        gzip_reader,
-                        _gzip_decompressed_limit(artifact_size),
-                        GZIP_DECOMPRESSED_LIMIT_ERROR,
-                    ) as reader,
-                ):
-                    _validate_ndjson_framing(reader, progress_callback=progress_callback)
-            else:
-                _validate_ndjson_framing(body, progress_callback=progress_callback)
-        return
-
-    try:
-        with open_verified_artifact_stream(
-            artifact_key,
-            artifact_integrity,
-            progress_callback=progress_callback,
-        ) as body:
-            if gzip_input:
-                with (
-                    gzip.GzipFile(fileobj=body) as gzip_reader,
-                    _LimitedReader(gzip_reader, JSON_COMPAT_MAX_BYTES, JSON_COMPAT_LIMIT_ERROR) as json_reader,
-                ):
-                    _validate_record_iter_framing(
-                        _iter_records_from_streamable_json_file(json_reader, run_id),
-                        progress_callback=progress_callback,
-                    )
-            else:
-                with _LimitedReader(body, JSON_COMPAT_MAX_BYTES, JSON_COMPAT_LIMIT_ERROR) as json_reader:
-                    _validate_record_iter_framing(
-                        _iter_records_from_streamable_json_file(json_reader, run_id),
-                        progress_callback=progress_callback,
-                    )
-        return
-    except ArtifactFramingError:
-        raise
-    except ValueError as exc:
-        if str(exc) == JSON_COMPAT_LIMIT_ERROR:
-            raise
-
-    with open_verified_artifact_stream(
+    artifact_ingest._validate_artifact_framing(
         artifact_key,
+        content_type,
+        artifact_size,
+        run_id,
         artifact_integrity,
+        limits=_artifact_limits(),
+        adapters=_artifact_adapters(),
         progress_callback=progress_callback,
-    ) as body:
-        raw_json = _read_json_compat_bytes(
-            body,
-            gzip_input=gzip_input,
-            max_bytes=JSON_COMPAT_MAX_BYTES,
-        )
-    json_records = _load_json_records_from_bytes(raw_json, run_id)
-    if json_records is None:
-        raise ValueError("unsupported JSON artifact format")
-    _validate_record_iter_framing(json_records, progress_callback=progress_callback)
+    )
 
 
 def _public_ingest_error(exc: BaseException) -> str:
@@ -6777,24 +6311,11 @@ def _is_retryable_ingest_error(exc: BaseException) -> bool:
 
 
 def _retry_backoff_seconds(attempt_count: int, *, jitter_key: str | None = None) -> int:
-    bounded_attempt = max(1, attempt_count)
-    base_delay = max(1, INGEST_RETRY_BASE_SECONDS)
-    max_delay = max(1, INGEST_RETRY_MAX_SECONDS)
-    # Cap the exponent before exponentiation. Normal attempt counts are small,
-    # but corrupted persisted progress plus an unsafe retry configuration must
-    # not trigger pathological big-integer work merely to reach the max delay.
-    exponent_cap = (max_delay // base_delay).bit_length() if base_delay < max_delay else 0
-    exponent = min(max(0, bounded_attempt - 1), exponent_cap)
-    capped_delay = min(max_delay, base_delay * (2**exponent))
-    jitter_ratio = min(1.0, max(0.0, INGEST_RETRY_JITTER_RATIO))
-    if not jitter_key or jitter_ratio == 0:
-        return capped_delay
-    digest = hashlib.sha256(f"{jitter_key}:{bounded_attempt}".encode("utf-8")).digest()
-    unit_interval = int.from_bytes(digest[:8], "big") / ((1 << 64) - 1)
-    # Downward jitter retains the configured maximum retry budget while
-    # spreading runs that failed during the same dependency outage.
-    jittered = capped_delay * (1.0 - jitter_ratio * unit_interval)
-    return max(1, int(round(jittered)))
+    return durable_work._retry_backoff_seconds(
+        attempt_count,
+        jitter_key=jitter_key,
+        policy=durable_work.RetryPolicy(INGEST_RETRY_BASE_SECONDS, INGEST_RETRY_MAX_SECONDS, INGEST_RETRY_JITTER_RATIO),
+    )
 
 
 def _persist_worker_heartbeat(payload: dict[str, Any]) -> None:
@@ -6923,16 +6444,8 @@ def _checkpoint_worker_activity(*, phase: str, progress: bool = False) -> None:
     _heartbeat_flush_event.set()
 
 
-def _commit_worker_checkpoint(
-    conn: psycopg.Connection,
-    *,
-    phase: str,
-    progress: bool = True,
-) -> None:
-    """Commit durable work and advance the watchdog only after commit succeeds."""
-
-    conn.commit()
-    _checkpoint_worker_activity(phase=phase, progress=progress)
+def _commit_worker_checkpoint(conn: psycopg.Connection, *, phase: str, progress: bool = True) -> None:
+    durable_work._commit_worker_checkpoint(conn, phase=phase, progress=progress, checkpoint=_checkpoint_worker_activity)
 
 
 def _refresh_worker_liveness(*, notify_writer: bool = True) -> None:
@@ -7011,67 +6524,29 @@ def connect_database():
     )
 
 
+def _claim_runtime() -> durable_work.ClaimRuntime:
+    return durable_work.ClaimRuntime(
+        connect_database=connect_database,
+        consumer_name=CONSUMER_NAME,
+        stale_ingesting_seconds=STALE_INGESTING_SECONDS,
+        aggregate_schema_version=INVENTORY_AGGREGATE_SCHEMA_VERSION,
+        comparison_algorithm_version=COMPARISON_ALGORITHM_VERSION,
+        write_audit=write_audit,
+    )
+
+
+def _stream_runtime() -> durable_work.StreamRuntime:
+    return durable_work.StreamRuntime(
+        client=redis_client,
+        stream_name=STREAM_NAME,
+        group_name=GROUP_NAME,
+        consumer_name=CONSUMER_NAME,
+        pending_idle_ms=PENDING_IDLE_MS,
+    )
+
+
 def discover_recoverable_runs(limit: int = 8) -> list[dict[str, str]]:
-    with connect_database() as conn:
-        rows = conn.execute(
-            """
-            WITH candidates AS (
-                SELECT id
-                FROM scan_runs
-                WHERE artifact_key IS NOT NULL
-                  AND (
-                      (
-                          status = 'UPLOADED'
-                          AND COALESCE(
-                              CASE
-                                  WHEN pg_input_is_valid(
-                                      NULLIF(ingest_progress->>'next_retry_at', ''),
-                                      'timestamp with time zone'
-                                  )
-                                  THEN NULLIF(ingest_progress->>'next_retry_at', '')::timestamptz
-                              END,
-                              TO_TIMESTAMP(0)
-                          ) <= NOW()
-                      )
-                      OR (
-                          status = 'INGESTING'
-                          AND COALESCE(
-                              CASE
-                                  WHEN pg_input_is_valid(
-                                      NULLIF(ingest_progress->>'heartbeat_at', ''),
-                                      'timestamp with time zone'
-                                  )
-                                  THEN NULLIF(ingest_progress->>'heartbeat_at', '')::timestamptz
-                              END,
-                              created_at
-                          ) <= NOW() - (%s * INTERVAL '1 second')
-                      )
-                  )
-                ORDER BY created_at ASC
-                FOR UPDATE SKIP LOCKED
-                LIMIT %s
-            )
-            UPDATE scan_runs AS run
-            SET status = 'INGESTING',
-                ingest_progress = COALESCE(run.ingest_progress, '{}'::jsonb) || jsonb_build_object(
-                    'heartbeat_at', NOW(),
-                    'recovery_claimed_at', NOW(),
-                    'recovery_claimed_by', %s::text
-                )
-            FROM candidates
-            WHERE run.id = candidates.id
-            RETURNING run.id::text, run.project_id::text, run.artifact_key
-            """,
-            (STALE_INGESTING_SECONDS, max(1, limit), CONSUMER_NAME),
-        ).fetchall()
-    return [
-        {
-            "run_id": row[0],
-            "project_id": row[1],
-            "artifact_key": row[2],
-        }
-        for row in rows
-    ]
+    return durable_work.discover_recoverable_runs(limit=limit, runtime=_claim_runtime())
 
 
 def discover_uploaded_runs(limit: int = 8) -> list[dict[str, str]]:
@@ -7079,138 +6554,11 @@ def discover_uploaded_runs(limit: int = 8) -> list[dict[str, str]]:
 
 
 def discover_unmaterialized_inventory_aggregates(limit: int = 1) -> list[dict[str, str]]:
-    """Find a bounded legacy aggregate repair candidate.
-
-    Candidate selection is intentionally non-mutating. The per-run advisory
-    lock in ``process_inventory_aggregate_job`` supplies cross-replica
-    exclusion without making a run appear busy while it waits in a batch.
-    Retry timestamps stored in the aggregate prevent a poison row from
-    monopolizing every recovery pass.
-    """
-
-    with connect_database() as conn:
-        rows = conn.execute(
-            """
-            SELECT id::text, project_id::text
-            FROM scan_runs
-            WHERE status = 'COMPLETE'
-              AND NOT (
-                  COALESCE(summary #>> '{_inventory_aggregate,state}', '') = 'complete'
-                  AND COALESCE(summary #>> '{_inventory_aggregate,schema_version}', '') = %s
-              )
-              AND NOT (
-                  COALESCE(summary #>> '{_inventory_aggregate,state}', '') = 'failed'
-                  AND COALESCE(summary #>> '{_inventory_aggregate,schema_version}', '') = %s
-              )
-              AND COALESCE(
-                  CASE
-                      WHEN pg_input_is_valid(
-                          NULLIF(summary #>> '{_inventory_aggregate,next_retry_at}', ''),
-                          'timestamp with time zone'
-                      )
-                      THEN NULLIF(
-                          summary #>> '{_inventory_aggregate,next_retry_at}', ''
-                      )::timestamptz
-                  END,
-                  TO_TIMESTAMP(0)
-              ) <= NOW()
-            ORDER BY created_at, id
-            LIMIT %s
-            """,
-            (
-                str(INVENTORY_AGGREGATE_SCHEMA_VERSION),
-                str(INVENTORY_AGGREGATE_SCHEMA_VERSION),
-                max(1, min(int(limit), 10)),
-            ),
-        ).fetchall()
-    return [
-        {
-            "job_type": "inventory_aggregate",
-            "run_id": str(row[0]),
-            "project_id": str(row[1]),
-        }
-        for row in rows
-    ]
+    return durable_work.discover_unmaterialized_inventory_aggregates(limit=limit, runtime=_claim_runtime())
 
 
 def discover_recoverable_monitoring_evaluations(limit: int = 8) -> list[dict[str, str]]:
-    """Claim bounded monitoring-only retries without re-ingesting artifacts."""
-
-    with connect_database() as conn:
-        rows = conn.execute(
-            """
-            WITH candidates AS (
-                SELECT id
-                FROM scan_runs
-                WHERE status = 'COMPLETE'
-                  AND source_id IS NOT NULL
-                  AND (
-                      (
-                          COALESCE(ingest_progress #>> '{monitoring_findings,state}', '')
-                              IN ('queued', 'retrying')
-                          AND COALESCE(
-                              CASE
-                                  WHEN pg_input_is_valid(
-                                      NULLIF(ingest_progress #>> '{monitoring_findings,next_retry_at}', ''),
-                                      'timestamp with time zone'
-                                  )
-                                  THEN NULLIF(
-                                      ingest_progress #>> '{monitoring_findings,next_retry_at}', ''
-                                  )::timestamptz
-                              END,
-                              TO_TIMESTAMP(0)
-                          ) <= NOW()
-                      )
-                      OR (
-                          COALESCE(ingest_progress #>> '{monitoring_findings,state}', '') = 'evaluating'
-                          AND COALESCE(
-                              CASE
-                                  WHEN pg_input_is_valid(
-                                      NULLIF(ingest_progress->>'heartbeat_at', ''),
-                                      'timestamp with time zone'
-                                  )
-                                  THEN NULLIF(ingest_progress->>'heartbeat_at', '')::timestamptz
-                              END,
-                              created_at
-                          ) <= NOW() - (%s * INTERVAL '1 second')
-                      )
-                  )
-                ORDER BY created_at, id
-                FOR UPDATE SKIP LOCKED
-                LIMIT %s
-            )
-            UPDATE scan_runs AS run
-            SET ingest_progress = COALESCE(run.ingest_progress, '{}'::jsonb)
-                || jsonb_build_object(
-                    'heartbeat_at', NOW(),
-                    'monitoring_worker', %s::text,
-                    'monitoring_findings',
-                        COALESCE(run.ingest_progress->'monitoring_findings', '{}'::jsonb)
-                        || jsonb_build_object(
-                            'state', 'evaluating',
-                            'phase', COALESCE(
-                                run.ingest_progress #>> '{monitoring_findings,phase}',
-                                'candidates'
-                            ),
-                            'recovery_claimed_at', NOW(),
-                            'recovery_claimed_by', %s::text
-                        )
-                )
-            FROM candidates
-            WHERE run.id = candidates.id
-            RETURNING run.id::text, run.project_id::text, run.source_id::text
-            """,
-            (STALE_INGESTING_SECONDS, max(1, min(int(limit), 100)), CONSUMER_NAME, CONSUMER_NAME),
-        ).fetchall()
-    return [
-        {
-            "job_type": "monitoring_evaluation",
-            "run_id": str(row[0]),
-            "project_id": str(row[1]),
-            "source_id": str(row[2]),
-        }
-        for row in rows
-    ]
+    return durable_work.discover_recoverable_monitoring_evaluations(limit=limit, runtime=_claim_runtime())
 
 
 def reopen_expired_accepted_risk_findings(limit: int = 100) -> int:
@@ -7259,1449 +6607,15 @@ def reopen_expired_accepted_risk_findings(limit: int = 100) -> int:
 
 
 def discover_recoverable_comparisons(limit: int = 8) -> list[dict[str, str]]:
-    with connect_database() as conn:
-        rows = conn.execute(
-            """
-            WITH candidates AS (
-                SELECT id
-                FROM run_comparisons
-                WHERE (
-                        state = 'queued'
-                        AND (next_retry_at IS NULL OR next_retry_at <= NOW())
-                      )
-                   OR (
-                        state = 'running'
-                        AND COALESCE(heartbeat_at, started_at, created_at)
-                            <= NOW() - (%s * INTERVAL '1 second')
-                   )
-                ORDER BY created_at, id
-                FOR UPDATE SKIP LOCKED
-                LIMIT %s
-            )
-            UPDATE run_comparisons AS comparison
-            SET state = 'running',
-                heartbeat_at = NOW(),
-                progress = COALESCE(comparison.progress, '{}'::jsonb) || jsonb_build_object(
-                    'recovery_claimed_at', NOW(),
-                    'recovery_claimed_by', %s::text,
-                    'recovery_claimed_from_state', comparison.state,
-                    'recovery_claim_attempt_count', comparison.attempt_count
-                )
-            FROM candidates
-            WHERE comparison.id = candidates.id
-            RETURNING comparison.id::text, comparison.project_id::text
-            """,
-            (STALE_INGESTING_SECONDS, max(1, limit), CONSUMER_NAME),
-        ).fetchall()
-    return [
-        {
-            "job_type": "comparison",
-            "comparison_id": row[0],
-            "project_id": row[1],
-        }
-        for row in rows
-    ]
+    return durable_work.discover_recoverable_comparisons(limit=limit, runtime=_claim_runtime())
 
 
-def _degrade_obsolete_comparison_finding_evaluations(
-    conn: psycopg.Connection,
-    *,
-    limit: int,
-) -> int:
-    """Terminally quarantine legacy finding retries without evaluating their evidence."""
-
-    rows = conn.execute(
-        """
-        WITH candidates AS (
-            SELECT id
-            FROM run_comparisons
-            WHERE state = 'complete'
-              AND algorithm_version IS DISTINCT FROM %s
-              AND COALESCE(summary #>> '{findings_evaluation,state}', '')
-                  IN ('queued', 'retrying', 'evaluating', 'degraded')
-              AND COALESCE(summary #>> '{findings_evaluation,error_code}', '')
-                  <> 'COMPARISON_ALGORITHM_OBSOLETE'
-            ORDER BY completed_at, id
-            FOR UPDATE SKIP LOCKED
-            LIMIT %s
-        )
-        UPDATE run_comparisons AS comparison
-        SET heartbeat_at = NOW(),
-            progress = COALESCE(comparison.progress, '{}'::jsonb) || jsonb_build_object(
-                'findings_evaluation_state', 'degraded'
-            ),
-            summary = jsonb_set(
-                COALESCE(comparison.summary, '{}'::jsonb),
-                '{findings_evaluation}',
-                COALESCE(comparison.summary->'findings_evaluation', '{}'::jsonb)
-                    || jsonb_build_object(
-                        'state', 'degraded',
-                        'next_retry_at', NULL,
-                        'retryable', FALSE,
-                        'error_code', 'COMPARISON_ALGORITHM_OBSOLETE',
-                        'algorithm_version', comparison.algorithm_version,
-                        'current_algorithm_version', %s::text
-                    ),
-                TRUE
-            )
-        FROM candidates
-        WHERE comparison.id = candidates.id
-        RETURNING comparison.id::text, comparison.project_id::text,
-                  comparison.algorithm_version
-        """,
-        (COMPARISON_ALGORITHM_VERSION, max(1, min(int(limit), 100)), COMPARISON_ALGORITHM_VERSION),
-    ).fetchall()
-    for comparison_id, project_id, algorithm_version in rows:
-        write_audit(
-            conn,
-            str(project_id),
-            "COMPARISON_FINDINGS_EVALUATION_FAILED",
-            "run_comparison",
-            str(comparison_id),
-            {
-                "worker": CONSUMER_NAME,
-                "error_code": "COMPARISON_ALGORITHM_OBSOLETE",
-                "reason": "algorithm_obsolete",
-                "algorithm_version": str(algorithm_version or "unknown")[:128],
-                "current_algorithm_version": COMPARISON_ALGORITHM_VERSION,
-            },
-        )
-    return len(rows)
+def _degrade_obsolete_comparison_finding_evaluations(conn: psycopg.Connection, *, limit: int) -> int:
+    return durable_work._degrade_obsolete_comparison_finding_evaluations(conn, limit=limit, runtime=_claim_runtime())
 
 
 def discover_recoverable_comparison_finding_evaluations(limit: int = 8) -> list[dict[str, str]]:
-    """Claim derived finding retries while keeping a valid comparison visible."""
-
-    with connect_database() as conn:
-        _degrade_obsolete_comparison_finding_evaluations(conn, limit=limit)
-        rows = conn.execute(
-            """
-            WITH candidates AS (
-                SELECT id
-                FROM run_comparisons
-                WHERE state = 'complete'
-                  AND algorithm_version = %s
-                  AND (
-                      (
-                          COALESCE(summary #>> '{findings_evaluation,state}', '') IN ('queued', 'retrying')
-                          AND COALESCE(
-                              CASE
-                                  WHEN pg_input_is_valid(
-                                      NULLIF(summary #>> '{findings_evaluation,next_retry_at}', ''),
-                                      'timestamp with time zone'
-                                  )
-                                  THEN NULLIF(
-                                      summary #>> '{findings_evaluation,next_retry_at}', ''
-                                  )::timestamptz
-                              END,
-                              TO_TIMESTAMP(0)
-                          ) <= NOW()
-                      )
-                      OR (
-                          COALESCE(summary #>> '{findings_evaluation,state}', '') = 'evaluating'
-                          AND COALESCE(heartbeat_at, completed_at, created_at)
-                              <= NOW() - (%s * INTERVAL '1 second')
-                      )
-                  )
-                ORDER BY completed_at, id
-                FOR UPDATE SKIP LOCKED
-                LIMIT %s
-            )
-            UPDATE run_comparisons AS comparison
-            SET heartbeat_at = NOW(),
-                summary = jsonb_set(
-                    COALESCE(comparison.summary, '{}'::jsonb),
-                    '{findings_evaluation}',
-                    COALESCE(comparison.summary->'findings_evaluation', '{}'::jsonb)
-                        || jsonb_build_object(
-                            'state', 'evaluating',
-                            'recovery_claimed_at', NOW(),
-                            'recovery_claimed_by', %s::text
-                        ),
-                    TRUE
-                )
-            FROM candidates
-            WHERE comparison.id = candidates.id
-            RETURNING comparison.id::text, comparison.project_id::text
-            """,
-            (
-                COMPARISON_ALGORITHM_VERSION,
-                STALE_INGESTING_SECONDS,
-                max(1, min(int(limit), 100)),
-                CONSUMER_NAME,
-            ),
-        ).fetchall()
-    return [
-        {
-            "job_type": "comparison_findings_evaluation",
-            "comparison_id": str(row[0]),
-            "project_id": str(row[1]),
-        }
-        for row in rows
-    ]
-
-
-def _comparison_batch_keys(
-    conn: psycopg.Connection,
-    baseline_run_id: str,
-    current_run_id: str,
-    after_key: str | None,
-    limit: int,
-) -> list[str]:
-    return [
-        str(row[0])
-        for row in conn.execute(
-            """
-            SELECT identity_key
-            FROM (
-                SELECT identity_key FROM resources WHERE run_id = %s
-                UNION
-                SELECT identity_key FROM resources WHERE run_id = %s
-            ) AS identities
-            WHERE identity_key IS NOT NULL
-              AND (%s::text IS NULL OR identity_key > %s::text)
-            ORDER BY identity_key
-            LIMIT %s
-            """,
-            (baseline_run_id, current_run_id, after_key, after_key, max(1, limit)),
-        ).fetchall()
-    ]
-
-
-def _comparison_resource_resume_state(
-    progress: dict[str, Any],
-    *,
-    resource_phase_complete: bool,
-) -> tuple[str | None, int, int]:
-    """Normalize the durable resource cursor without inventing a key.
-
-    A missing JSON value must remain ``None``. Converting it with ``str``
-    produces the literal cursor ``"None"`` and can make every hexadecimal
-    identity key sort before the cursor, publishing a false empty comparison.
-    """
-
-    raw_cursor = progress.get("last_identity_key")
-    if raw_cursor is None or raw_cursor == "":
-        cursor = None
-    elif isinstance(raw_cursor, str) and re.fullmatch(r"[0-9a-f]{64}", raw_cursor):
-        cursor = raw_cursor
-    else:
-        raise ValueError("comparison resource cursor must be a lowercase SHA-256 identity key")
-
-    resume_counts = resource_phase_complete or cursor is not None
-    processed = int(progress.get("processed") or 0) if resume_counts else 0
-    emitted = int(progress.get("changes_emitted") or 0) if resume_counts else 0
-    return cursor, processed, emitted
-
-
-def _materialize_comparison_batch(
-    conn: psycopg.Connection,
-    comparison_id: str,
-    baseline_run_id: str,
-    current_run_id: str,
-    identity_keys: list[str],
-    compatibility: dict[str, Any],
-) -> int:
-    if not identity_keys:
-        return 0
-    structural = compatibility.get("structural_interpretable") is True
-    content = compatibility.get("content_interpretable") is True
-    capability_access = compatibility.get("capability_interpretable") is True
-    direct_permissions_expected = compatibility.get("direct_permissions_interpretable") is True
-    row = conn.execute(
-        """
-        WITH baseline_counts AS (
-            SELECT item.resource_id, COUNT(*)::bigint AS item_count
-            FROM items AS item
-            JOIN resources AS resource
-              ON resource.id = item.resource_id AND resource.run_id = item.run_id
-            WHERE item.run_id = %(baseline_run_id)s
-              AND item.deleted IS FALSE
-              AND resource.identity_key = ANY(%(identity_keys)s)
-            GROUP BY item.resource_id
-        ),
-        current_counts AS (
-            SELECT item.resource_id, COUNT(*)::bigint AS item_count
-            FROM items AS item
-            JOIN resources AS resource
-              ON resource.id = item.resource_id AND resource.run_id = item.run_id
-            WHERE item.run_id = %(current_run_id)s
-              AND item.deleted IS FALSE
-              AND resource.identity_key = ANY(%(identity_keys)s)
-            GROUP BY item.resource_id
-        ),
-        baseline_permissions AS (
-            SELECT
-                resource.identity_key,
-                COALESCE(resource.permission_summary->>'evidence_available', 'false') = 'true'
-                    AS evidence_present,
-                COALESCE(resource.permission_summary->>'comparable', 'false') = 'true'
-                    AS evidence_comparable,
-                COALESCE(resource.permission_summary->>'scope_exact', 'false') = 'true'
-                    AS scope_exact,
-                resource.permission_summary->>'comparison_evidence_hash' AS evidence_hash,
-                resource.permission_summary->>'comparison_quality_hash' AS quality_hash
-            FROM resources AS resource
-            WHERE resource.run_id = %(baseline_run_id)s
-              AND resource.identity_key = ANY(%(identity_keys)s)
-        ),
-        current_permissions AS (
-            SELECT
-                resource.identity_key,
-                COALESCE(resource.permission_summary->>'evidence_available', 'false') = 'true'
-                    AS evidence_present,
-                COALESCE(resource.permission_summary->>'comparable', 'false') = 'true'
-                    AS evidence_comparable,
-                COALESCE(resource.permission_summary->>'scope_exact', 'false') = 'true'
-                    AS scope_exact,
-                resource.permission_summary->>'comparison_evidence_hash' AS evidence_hash,
-                resource.permission_summary->>'comparison_quality_hash' AS quality_hash
-            FROM resources AS resource
-            WHERE resource.run_id = %(current_run_id)s
-              AND resource.identity_key = ANY(%(identity_keys)s)
-        ),
-        permission_rollup AS (
-            SELECT
-                COALESCE(current_permissions.identity_key, baseline_permissions.identity_key) AS identity_key,
-                COALESCE(baseline_permissions.evidence_present, FALSE)
-                    OR COALESCE(current_permissions.evidence_present, FALSE) AS evidence_present,
-                baseline_permissions.evidence_present
-                    AND current_permissions.evidence_present
-                    AND baseline_permissions.evidence_comparable
-                    AND current_permissions.evidence_comparable
-                    AND baseline_permissions.quality_hash IS NOT NULL
-                    AND baseline_permissions.quality_hash = current_permissions.quality_hash
-                    AND baseline_permissions.evidence_hash IS NOT NULL
-                    AND current_permissions.evidence_hash IS NOT NULL
-                    AS directly_comparable,
-                baseline_permissions.scope_exact
-                    AND current_permissions.scope_exact AS scope_exact,
-                baseline_permissions.evidence_present
-                    AND current_permissions.evidence_present
-                    AND baseline_permissions.evidence_hash IS DISTINCT FROM current_permissions.evidence_hash
-                    AS evidence_difference,
-                baseline_permissions.evidence_present IS DISTINCT FROM current_permissions.evidence_present
-                    OR baseline_permissions.evidence_comparable IS DISTINCT FROM current_permissions.evidence_comparable
-                    OR baseline_permissions.quality_hash IS DISTINCT FROM current_permissions.quality_hash
-                    AS quality_difference
-            FROM baseline_permissions
-            FULL OUTER JOIN current_permissions USING (identity_key)
-        ),
-        baseline AS (
-            SELECT
-                resource.id,
-                resource.identity_key,
-                resource.resource_type::text AS resource_type,
-                COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) AS provider,
-                resource.provider_resource_id,
-                endpoint.provider_metadata->>'identity_strength' AS identity_strength,
-                resource.name,
-                endpoint.endpoint_key,
-                resource.access_level::text AS access_level,
-                resource.access_capabilities,
-                COALESCE((
-                    SELECT jsonb_object_agg(
-                        capability.name,
-                        jsonb_build_object(
-                            'status', capability.evidence->>'status',
-                            'method', capability.evidence->>'method',
-                            'scope', capability.evidence->>'scope'
-                        )
-                        ORDER BY capability.name
-                    )
-                    FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                    WHERE capability.name <> '_metadata'
-                ), '{}'::jsonb) AS comparable_capabilities,
-                EXISTS (
-                    SELECT 1 FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                    WHERE capability.name <> '_metadata'
-                      AND capability.evidence->>'status' <> 'not_tested'
-                ) AS capability_observation_present,
-                resource.access_capabilities#>>'{_metadata,assessed_identity_fingerprint}'
-                    AS capability_identity_fingerprint,
-                CASE
-                    WHEN COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) = 'smb'
-                    THEN COALESCE(resource.access_capabilities#>>'{_metadata,finalized}', 'false') = 'true'
-                         AND COALESCE(resource.access_capabilities#>>'{_metadata,degraded}', 'true') = 'false'
-                         AND COALESCE(resource.access_capabilities#>>'{_metadata,transport_failed}', 'true') = 'false'
-                         AND COALESCE(
-                             resource.access_capabilities#>>'{_metadata,assessed_identity_fingerprint}', ''
-                         ) <> ''
-                    ELSE FALSE
-                END AS capability_observation_valid,
-                CASE
-                    WHEN COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) = 'smb'
-                    THEN COALESCE(resource.access_capabilities->'list'->>'status', '') = 'allowed'
-                         AND COALESCE(
-                             resource.access_capabilities#>>'{_metadata,listing_truncated}', 'true'
-                         ) = 'false'
-                    WHEN COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1))
-                         = 'sharepoint'
-                    THEN TRUE
-                    ELSE FALSE
-                END AS content_observation_complete,
-                resource.exposure,
-                resource.permission_summary,
-                resource.permission_summary || jsonb_build_object(
-                    'status', CASE
-                        WHEN COALESCE(resource.permission_summary->>'evidence_available', 'false') = 'true'
-                            THEN COALESCE(resource.permission_summary->>'status', 'available')
-                        WHEN EXISTS (
-                            SELECT 1 FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' <> 'not_tested'
-                        ) THEN 'observed_capabilities'
-                        ELSE 'not_assessed'
-                    END,
-                    'evidence_available',
-                        COALESCE(resource.permission_summary->>'evidence_available', 'false') = 'true'
-                        OR EXISTS (
-                            SELECT 1 FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' <> 'not_tested'
-                        ),
-                    'direct_permissions', resource.permission_summary,
-                    'capability_observations', jsonb_build_object(
-                        'evidence_available', EXISTS (
-                            SELECT 1 FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' <> 'not_tested'
-                        ),
-                        'allowed', COALESCE((
-                            SELECT jsonb_agg(capability.name ORDER BY capability.name)
-                            FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' IN ('allowed', 'mixed')
-                        ), '[]'::jsonb),
-                        'denied', COALESCE((
-                            SELECT jsonb_agg(capability.name ORDER BY capability.name)
-                            FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' IN ('denied', 'mixed')
-                        ), '[]'::jsonb),
-                        'inconclusive', COALESCE((
-                            SELECT jsonb_agg(capability.name ORDER BY capability.name)
-                            FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' = 'inconclusive'
-                        ), '[]'::jsonb),
-                        'raw', resource.access_capabilities
-                    ),
-                    'compatibility_access_level', resource.access_level::text,
-                    'exposure', resource.exposure
-                ) AS access_evidence_summary,
-                COALESCE(baseline_counts.item_count, 0) AS item_count
-            FROM resources AS resource
-            JOIN endpoints AS endpoint
-              ON endpoint.id = resource.endpoint_id AND endpoint.run_id = resource.run_id
-            LEFT JOIN baseline_counts ON baseline_counts.resource_id = resource.id
-            WHERE resource.run_id = %(baseline_run_id)s
-              AND resource.identity_key = ANY(%(identity_keys)s)
-        ),
-        current AS (
-            SELECT
-                resource.id,
-                resource.identity_key,
-                resource.resource_type::text AS resource_type,
-                COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) AS provider,
-                resource.provider_resource_id,
-                endpoint.provider_metadata->>'identity_strength' AS identity_strength,
-                resource.name,
-                endpoint.endpoint_key,
-                resource.access_level::text AS access_level,
-                resource.access_capabilities,
-                COALESCE((
-                    SELECT jsonb_object_agg(
-                        capability.name,
-                        jsonb_build_object(
-                            'status', capability.evidence->>'status',
-                            'method', capability.evidence->>'method',
-                            'scope', capability.evidence->>'scope'
-                        )
-                        ORDER BY capability.name
-                    )
-                    FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                    WHERE capability.name <> '_metadata'
-                ), '{}'::jsonb) AS comparable_capabilities,
-                EXISTS (
-                    SELECT 1 FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                    WHERE capability.name <> '_metadata'
-                      AND capability.evidence->>'status' <> 'not_tested'
-                ) AS capability_observation_present,
-                resource.access_capabilities#>>'{_metadata,assessed_identity_fingerprint}'
-                    AS capability_identity_fingerprint,
-                CASE
-                    WHEN COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) = 'smb'
-                    THEN COALESCE(resource.access_capabilities#>>'{_metadata,finalized}', 'false') = 'true'
-                         AND COALESCE(resource.access_capabilities#>>'{_metadata,degraded}', 'true') = 'false'
-                         AND COALESCE(resource.access_capabilities#>>'{_metadata,transport_failed}', 'true') = 'false'
-                         AND COALESCE(
-                             resource.access_capabilities#>>'{_metadata,assessed_identity_fingerprint}', ''
-                         ) <> ''
-                    ELSE FALSE
-                END AS capability_observation_valid,
-                CASE
-                    WHEN COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) = 'smb'
-                    THEN COALESCE(resource.access_capabilities->'list'->>'status', '') = 'allowed'
-                         AND COALESCE(
-                             resource.access_capabilities#>>'{_metadata,listing_truncated}', 'true'
-                         ) = 'false'
-                    WHEN COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1))
-                         = 'sharepoint'
-                    THEN TRUE
-                    ELSE FALSE
-                END AS content_observation_complete,
-                resource.exposure,
-                resource.permission_summary,
-                resource.permission_summary || jsonb_build_object(
-                    'status', CASE
-                        WHEN COALESCE(resource.permission_summary->>'evidence_available', 'false') = 'true'
-                            THEN COALESCE(resource.permission_summary->>'status', 'available')
-                        WHEN EXISTS (
-                            SELECT 1 FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' <> 'not_tested'
-                        ) THEN 'observed_capabilities'
-                        ELSE 'not_assessed'
-                    END,
-                    'evidence_available',
-                        COALESCE(resource.permission_summary->>'evidence_available', 'false') = 'true'
-                        OR EXISTS (
-                            SELECT 1 FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' <> 'not_tested'
-                        ),
-                    'direct_permissions', resource.permission_summary,
-                    'capability_observations', jsonb_build_object(
-                        'evidence_available', EXISTS (
-                            SELECT 1 FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' <> 'not_tested'
-                        ),
-                        'allowed', COALESCE((
-                            SELECT jsonb_agg(capability.name ORDER BY capability.name)
-                            FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' IN ('allowed', 'mixed')
-                        ), '[]'::jsonb),
-                        'denied', COALESCE((
-                            SELECT jsonb_agg(capability.name ORDER BY capability.name)
-                            FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' IN ('denied', 'mixed')
-                        ), '[]'::jsonb),
-                        'inconclusive', COALESCE((
-                            SELECT jsonb_agg(capability.name ORDER BY capability.name)
-                            FROM jsonb_each(resource.access_capabilities) AS capability(name, evidence)
-                            WHERE capability.name <> '_metadata'
-                              AND capability.evidence->>'status' = 'inconclusive'
-                        ), '[]'::jsonb),
-                        'raw', resource.access_capabilities
-                    ),
-                    'compatibility_access_level', resource.access_level::text,
-                    'exposure', resource.exposure
-                ) AS access_evidence_summary,
-                COALESCE(current_counts.item_count, 0) AS item_count
-            FROM resources AS resource
-            JOIN endpoints AS endpoint
-              ON endpoint.id = resource.endpoint_id AND endpoint.run_id = resource.run_id
-            LEFT JOIN current_counts ON current_counts.resource_id = resource.id
-            WHERE resource.run_id = %(current_run_id)s
-              AND resource.identity_key = ANY(%(identity_keys)s)
-        ),
-        paired AS (
-            SELECT
-                COALESCE(current.identity_key, baseline.identity_key) AS identity_key,
-                baseline.id AS before_id,
-                current.id AS after_id,
-                COALESCE(current.provider, baseline.provider) AS provider,
-                COALESCE(current.resource_type, baseline.resource_type) AS resource_type,
-                COALESCE(current.provider_resource_id, baseline.provider_resource_id) AS provider_resource_id,
-                COALESCE(current.identity_strength, baseline.identity_strength) AS identity_strength,
-                baseline.name AS before_name,
-                current.name AS after_name,
-                baseline.endpoint_key AS before_endpoint,
-                current.endpoint_key AS after_endpoint,
-                baseline.access_level AS before_access,
-                current.access_level AS after_access,
-                baseline.access_capabilities AS before_capabilities,
-                current.access_capabilities AS after_capabilities,
-                baseline.comparable_capabilities AS before_comparable_capabilities,
-                current.comparable_capabilities AS after_comparable_capabilities,
-                baseline.capability_observation_present AS before_capability_present,
-                current.capability_observation_present AS after_capability_present,
-                baseline.capability_identity_fingerprint AS before_capability_identity,
-                current.capability_identity_fingerprint AS after_capability_identity,
-                baseline.capability_observation_valid AS before_capability_valid,
-                current.capability_observation_valid AS after_capability_valid,
-                (
-                    %(capability_access)s
-                    AND baseline.capability_observation_present
-                    AND current.capability_observation_present
-                    AND baseline.capability_observation_valid
-                    AND current.capability_observation_valid
-                    AND baseline.capability_identity_fingerprint = current.capability_identity_fingerprint
-                ) AS capability_access_comparable,
-                baseline.content_observation_complete AS before_content_complete,
-                current.content_observation_complete AS after_content_complete,
-                baseline.exposure AS before_exposure,
-                current.exposure AS after_exposure,
-                baseline.permission_summary AS before_permissions,
-                current.permission_summary AS after_permissions,
-                baseline.access_evidence_summary AS before_access_summary,
-                current.access_evidence_summary AS after_access_summary,
-                baseline.item_count AS before_items,
-                current.item_count AS after_items,
-                (%(direct_permissions)s AND COALESCE(permission_rollup.directly_comparable, FALSE))
-                    AS direct_access_comparable,
-                COALESCE(permission_rollup.evidence_present, FALSE) AS permission_evidence_present,
-                (
-                    COALESCE(permission_rollup.evidence_present, FALSE)
-                    OR baseline.capability_observation_present
-                    OR current.capability_observation_present
-                ) AS access_evidence_present,
-                COALESCE(permission_rollup.scope_exact, FALSE) AS direct_access_scope_exact,
-                COALESCE(permission_rollup.evidence_difference, FALSE) AS raw_permission_difference,
-                COALESCE(permission_rollup.quality_difference, FALSE) AS permission_quality_difference
-            FROM baseline
-            FULL OUTER JOIN current USING (identity_key)
-            LEFT JOIN permission_rollup
-              ON permission_rollup.identity_key = COALESCE(current.identity_key, baseline.identity_key)
-        ),
-        classified AS (
-            SELECT
-                paired.*,
-                (before_id IS NOT NULL AND after_id IS NOT NULL AND %(structural)s AND (
-                    CASE
-                        WHEN provider = 'smb'
-                        THEN lower(before_name) IS DISTINCT FROM lower(after_name)
-                        ELSE before_name IS DISTINCT FROM after_name
-                    END
-                    OR CASE
-                        WHEN provider IN ('smb', 'nfs')
-                        THEN lower(before_endpoint) IS DISTINCT FROM lower(after_endpoint)
-                        ELSE before_endpoint IS DISTINCT FROM after_endpoint
-                    END
-                )) AS location_changed,
-                (before_id IS NOT NULL AND after_id IS NOT NULL AND NOT %(structural)s AND (
-                    CASE
-                        WHEN provider = 'smb'
-                        THEN lower(before_name) IS DISTINCT FROM lower(after_name)
-                        ELSE before_name IS DISTINCT FROM after_name
-                    END
-                    OR CASE
-                        WHEN provider IN ('smb', 'nfs')
-                        THEN lower(before_endpoint) IS DISTINCT FROM lower(after_endpoint)
-                        ELSE before_endpoint IS DISTINCT FROM after_endpoint
-                    END
-                )) AS location_indeterminate,
-                (before_id IS NOT NULL AND after_id IS NOT NULL
-                    AND capability_access_comparable
-                    AND (
-                    before_access IS DISTINCT FROM after_access
-                    OR before_comparable_capabilities IS DISTINCT FROM after_comparable_capabilities
-                )) AS access_changed,
-                (before_id IS NOT NULL AND after_id IS NOT NULL AND direct_access_comparable
-                    AND raw_permission_difference) AS permissions_changed,
-                (before_id IS NOT NULL AND after_id IS NOT NULL AND %(content)s
-                    AND before_content_complete AND after_content_complete
-                    AND before_items IS DISTINCT FROM after_items) AS item_count_changed,
-                (before_id IS NOT NULL AND after_id IS NOT NULL
-                    AND (before_capability_present OR after_capability_present)
-                    AND (
-                        NOT %(capability_access)s
-                        OR before_capability_present IS DISTINCT FROM after_capability_present
-                        OR NOT before_capability_valid
-                        OR NOT after_capability_valid
-                        OR before_capability_identity IS DISTINCT FROM after_capability_identity
-                    )) AS access_indeterminate,
-                (before_id IS NOT NULL AND after_id IS NOT NULL
-                    AND before_exposure IS DISTINCT FROM after_exposure) AS exposure_indeterminate,
-                (before_id IS NOT NULL AND after_id IS NOT NULL AND (
-                    (permission_evidence_present AND NOT direct_access_comparable)
-                    OR (
-                        %(direct_permissions)s
-                        AND provider IN ('smb', 'sharepoint')
-                        AND NOT permission_evidence_present
-                    )
-                    OR permission_quality_difference
-                    OR (NOT direct_access_comparable AND raw_permission_difference)
-                )) AS permissions_indeterminate,
-                (before_id IS NOT NULL AND after_id IS NOT NULL
-                    AND before_items IS DISTINCT FROM after_items
-                    AND (
-                        NOT %(content)s
-                        OR NOT before_content_complete
-                        OR NOT after_content_complete
-                    )) AS content_indeterminate
-            FROM paired
-        ),
-        shaped AS (
-            SELECT
-                *,
-                ARRAY_REMOVE(ARRAY[
-                    CASE WHEN location_changed THEN 'location' END,
-                    CASE WHEN location_indeterminate THEN 'structure_not_comparable' END,
-                    CASE WHEN access_changed THEN 'access' END,
-                    CASE WHEN permissions_changed THEN 'permission_evidence' END,
-                    CASE WHEN item_count_changed THEN 'item_count' END,
-                    CASE WHEN access_indeterminate THEN 'access_not_comparable' END,
-                    CASE WHEN exposure_indeterminate THEN 'exposure_not_comparable' END,
-                    CASE WHEN permissions_indeterminate THEN 'permission_evidence_not_comparable' END,
-                    CASE WHEN content_indeterminate THEN 'item_count_not_comparable' END
-                ]::text[], NULL) AS categories,
-                CASE
-                    WHEN before_id IS NULL AND %(structural)s THEN 'appeared'
-                    WHEN before_id IS NULL THEN 'indeterminate'
-                    WHEN after_id IS NULL AND %(structural)s THEN 'disappeared'
-                    WHEN after_id IS NULL THEN 'indeterminate'
-                    WHEN location_changed OR access_changed OR permissions_changed OR item_count_changed THEN 'changed'
-                    WHEN location_indeterminate OR access_indeterminate OR exposure_indeterminate
-                         OR permissions_indeterminate OR content_indeterminate THEN 'indeterminate'
-                    ELSE NULL
-                END AS change_type
-            FROM classified
-        )
-        INSERT INTO comparison_resource_changes (
-            comparison_id, identity_key, change_type, provider, resource_type,
-            provider_resource_id, match_basis, match_quality, before_resource_id,
-            after_resource_id, endpoint_key_before, endpoint_key_after,
-            resource_name_before, resource_name_after, change_categories,
-            structural_state, access_state, content_state, access_interpretation,
-            item_count_before, item_count_after, before_snapshot, after_snapshot,
-            search_text, impact_rank
-        )
-        SELECT
-            %(comparison_id)s,
-            identity_key,
-            change_type,
-            provider,
-            resource_type,
-            provider_resource_id,
-            CASE WHEN provider_resource_id IS NOT NULL THEN 'provider_resource_id' ELSE 'location' END,
-            CASE
-                WHEN provider_resource_id IS NULL THEN 'weak'
-                WHEN provider = 'smb'
-                     AND %(identity_scope_exact)s
-                     AND identity_strength = 'strong' THEN 'strong'
-                WHEN provider = 'smb' AND identity_strength IN ('moderate', 'weak')
-                    THEN identity_strength
-                WHEN provider = 'smb' THEN 'weak'
-                ELSE 'strong'
-            END,
-            before_id,
-            after_id,
-            before_endpoint,
-            after_endpoint,
-            before_name,
-            after_name,
-            to_jsonb(categories),
-            CASE
-                WHEN before_id IS NULL AND %(structural)s THEN 'appeared'
-                WHEN before_id IS NULL THEN 'indeterminate'
-                WHEN after_id IS NULL AND %(structural)s THEN 'disappeared'
-                WHEN after_id IS NULL THEN 'indeterminate'
-                WHEN location_changed THEN 'changed'
-                WHEN location_indeterminate THEN 'indeterminate'
-                ELSE 'unchanged'
-            END,
-            CASE
-                WHEN before_id IS NULL OR after_id IS NULL THEN 'not_comparable'
-                WHEN access_changed OR permissions_changed THEN 'changed'
-                WHEN access_indeterminate OR exposure_indeterminate OR permissions_indeterminate
-                THEN 'not_comparable'
-                WHEN direct_access_comparable OR capability_access_comparable THEN 'unchanged'
-                WHEN NOT access_evidence_present THEN 'not_assessed'
-                ELSE 'not_comparable'
-            END,
-            CASE
-                WHEN before_id IS NULL OR after_id IS NULL THEN 'not_computed'
-                WHEN item_count_changed THEN 'changed'
-                WHEN content_indeterminate THEN 'not_comparable'
-                ELSE 'not_computed'
-            END,
-            CASE
-                WHEN permissions_changed AND direct_access_scope_exact
-                THEN 'scope-complete permission evidence changed; effective access was not computed'
-                WHEN permissions_changed
-                THEN 'observed permission evidence changed; negative and effective-access conclusions are unsupported'
-                WHEN access_changed
-                THEN 'bounded capability observations changed; effective access was not computed'
-                WHEN permissions_indeterminate OR exposure_indeterminate
-                THEN 'permission or exposure evidence is incomplete or not comparable; no negative conclusion can be drawn'
-                WHEN direct_access_comparable
-                THEN 'comparable direct-permission evidence was unchanged; effective access was not computed'
-                WHEN capability_access_comparable
-                THEN 'bounded capability observations were unchanged; effective access was not computed'
-                WHEN NOT access_evidence_present THEN 'access was not assessed for either run'
-                ELSE 'access evidence was not comparable'
-            END,
-            before_items,
-            after_items,
-            CASE WHEN before_id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
-                'resource_id', before_id,
-                'endpoint_key', before_endpoint,
-                'name', before_name,
-                'access_level', before_access,
-                'access_capabilities', before_capabilities,
-                'exposure', before_exposure,
-                'access_evidence_summary', before_access_summary,
-                'item_count', before_items
-            ) END,
-            CASE WHEN after_id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
-                'resource_id', after_id,
-                'endpoint_key', after_endpoint,
-                'name', after_name,
-                'access_level', after_access,
-                'access_capabilities', after_capabilities,
-                'exposure', after_exposure,
-                'access_evidence_summary', after_access_summary,
-                'item_count', after_items
-            ) END,
-            lower(concat_ws(
-                ' ',
-                before_name,
-                after_name,
-                before_endpoint,
-                after_endpoint,
-                provider_resource_id
-            )),
-            CASE
-                WHEN after_id IS NULL AND %(structural)s THEN 100
-                WHEN before_id IS NULL AND %(structural)s THEN 90
-                WHEN access_changed OR permissions_changed THEN 80
-                WHEN change_type = 'indeterminate' THEN 70
-                WHEN item_count_changed THEN 50
-                WHEN location_changed THEN 40
-                ELSE 10
-            END
-        FROM shaped
-        WHERE change_type IS NOT NULL
-        ON CONFLICT (comparison_id, identity_key) DO NOTHING
-        RETURNING id
-        """,
-        {
-            "comparison_id": comparison_id,
-            "baseline_run_id": baseline_run_id,
-            "current_run_id": current_run_id,
-            "identity_keys": identity_keys,
-            "structural": structural,
-            "content": content,
-            "capability_access": capability_access,
-            "direct_permissions": direct_permissions_expected,
-            "identity_scope_exact": compatibility.get("identity_scope_exact") is True,
-        },
-    ).fetchall()
-    return len(row)
-
-
-def _next_item_resource_change(
-    conn: psycopg.Connection,
-    comparison_id: str,
-    after_id: int,
-) -> tuple[int, int | None, int | None, str] | None:
-    row = conn.execute(
-        """
-        SELECT id, before_resource_id, after_resource_id, provider
-        FROM comparison_resource_changes
-        WHERE comparison_id = %s
-          AND id > %s
-          AND (before_resource_id IS NOT NULL OR after_resource_id IS NOT NULL)
-        ORDER BY id
-        LIMIT 1
-        """,
-        (comparison_id, after_id),
-    ).fetchone()
-    if row is None:
-        return None
-    return int(row[0]), int(row[1]) if row[1] is not None else None, int(row[2]) if row[2] is not None else None, str(row[3])
-
-
-def _item_resource_change_by_id(
-    conn: psycopg.Connection,
-    comparison_id: str,
-    resource_change_id: int,
-) -> tuple[int, int | None, int | None, str] | None:
-    row = conn.execute(
-        """
-        SELECT id, before_resource_id, after_resource_id, provider
-        FROM comparison_resource_changes
-        WHERE comparison_id = %s AND id = %s
-        """,
-        (comparison_id, resource_change_id),
-    ).fetchone()
-    if row is None:
-        return None
-    return int(row[0]), int(row[1]) if row[1] is not None else None, int(row[2]) if row[2] is not None else None, str(row[3])
-
-
-def _mark_item_identity_indeterminate(
-    conn: psycopg.Connection,
-    comparison_id: str,
-    resource_change_id: int,
-) -> None:
-    conn.execute(
-        """
-        UPDATE comparison_resource_changes
-        SET change_type = CASE
-                WHEN change_categories = '["item_history_candidate"]'::jsonb THEN 'indeterminate'
-                ELSE change_type
-            END,
-            change_categories = CASE
-                WHEN change_categories = '["item_history_candidate"]'::jsonb
-                THEN '["item_identity_ambiguous"]'::jsonb
-                WHEN change_categories ? 'item_identity_ambiguous' THEN change_categories
-                ELSE change_categories || '["item_identity_ambiguous"]'::jsonb
-            END,
-            content_state = 'indeterminate',
-            access_interpretation =
-                'item history is indeterminate because item identities are missing or duplicated',
-            impact_rank = GREATEST(impact_rank, 60)
-        WHERE comparison_id = %s AND id = %s
-        """,
-        (comparison_id, resource_change_id),
-    )
-
-
-def _ensure_item_candidate_resource_changes(
-    conn: psycopg.Connection,
-    *,
-    comparison_id: str,
-    baseline_run_id: str,
-    current_run_id: str,
-    identity_keys: list[str],
-) -> int:
-    if not identity_keys:
-        return 0
-    rows = conn.execute(
-        """
-        WITH baseline AS (
-            SELECT resource.*, endpoint.endpoint_key
-            FROM resources AS resource
-            JOIN endpoints AS endpoint
-              ON endpoint.id = resource.endpoint_id AND endpoint.run_id = resource.run_id
-            WHERE resource.run_id = %(baseline_run_id)s
-              AND resource.identity_key = ANY(%(identity_keys)s)
-        ),
-        current AS (
-            SELECT resource.*, endpoint.endpoint_key
-            FROM resources AS resource
-            JOIN endpoints AS endpoint
-              ON endpoint.id = resource.endpoint_id AND endpoint.run_id = resource.run_id
-            WHERE resource.run_id = %(current_run_id)s
-              AND resource.identity_key = ANY(%(identity_keys)s)
-        )
-        INSERT INTO comparison_resource_changes (
-            comparison_id, identity_key, change_type, provider, resource_type,
-            provider_resource_id, match_basis, match_quality, before_resource_id,
-            after_resource_id, endpoint_key_before, endpoint_key_after,
-            resource_name_before, resource_name_after, change_categories,
-            structural_state, access_state, content_state, access_interpretation,
-            item_count_before, item_count_after, before_snapshot, after_snapshot,
-            search_text, impact_rank
-        )
-        SELECT
-            %(comparison_id)s,
-            current.identity_key,
-            'changed',
-            COALESCE(current.provider, split_part(current.resource_type::text, '_', 1)),
-            current.resource_type::text,
-            current.provider_resource_id,
-            CASE WHEN current.provider_resource_id IS NOT NULL THEN 'provider_resource_id' ELSE 'location' END,
-            CASE WHEN current.provider_resource_id IS NOT NULL THEN 'strong' ELSE 'weak' END,
-            baseline.id,
-            current.id,
-            baseline.endpoint_key,
-            current.endpoint_key,
-            baseline.name,
-            current.name,
-            '["item_history_candidate"]'::jsonb,
-            'unchanged',
-            'not_assessed',
-            'pending',
-            'resource is temporarily materialized while item-level changes are evaluated',
-            NULL,
-            NULL,
-            jsonb_build_object(
-                'resource_id', baseline.id,
-                'endpoint_key', baseline.endpoint_key,
-                'name', baseline.name,
-                'access_level', baseline.access_level,
-                'exposure', baseline.exposure
-            ),
-            jsonb_build_object(
-                'resource_id', current.id,
-                'endpoint_key', current.endpoint_key,
-                'name', current.name,
-                'access_level', current.access_level,
-                'exposure', current.exposure
-            ),
-            lower(concat_ws(' ', baseline.name, current.name, baseline.endpoint_key, current.endpoint_key)),
-            0
-        FROM baseline
-        JOIN current USING (identity_key)
-        WHERE EXISTS (
-            SELECT 1
-            FROM items AS item
-            WHERE (
-                    item.run_id = %(baseline_run_id)s
-                    AND item.resource_id = baseline.id
-                  )
-               OR (
-                    item.run_id = %(current_run_id)s
-                    AND item.resource_id = current.id
-                  )
-            LIMIT 1
-        )
-        ON CONFLICT (comparison_id, identity_key) DO NOTHING
-        RETURNING id
-        """,
-        {
-            "comparison_id": comparison_id,
-            "baseline_run_id": baseline_run_id,
-            "current_run_id": current_run_id,
-            "identity_keys": identity_keys,
-        },
-    ).fetchall()
-    return len(rows)
-
-
-def _finalize_item_candidate_resources(conn: psycopg.Connection, comparison_id: str) -> None:
-    conn.execute(
-        """
-        DELETE FROM comparison_resource_changes AS resource_change
-        WHERE resource_change.comparison_id = %s
-          AND resource_change.change_categories = '["item_history_candidate"]'::jsonb
-          AND resource_change.content_state <> 'indeterminate'
-          AND NOT EXISTS (
-              SELECT 1
-              FROM comparison_item_changes AS item_change
-              WHERE item_change.resource_change_id = resource_change.id
-          )
-        """,
-        (comparison_id,),
-    )
-    conn.execute(
-        """
-        UPDATE comparison_resource_changes AS resource_change
-        SET change_categories = '["item_changes"]'::jsonb,
-            content_state = 'changed',
-            access_interpretation = 'item-level changes were materialized; access evidence was unchanged or not assessed',
-            impact_rank = GREATEST(resource_change.impact_rank, 50)
-        WHERE resource_change.comparison_id = %s
-          AND resource_change.change_categories = '["item_history_candidate"]'::jsonb
-          AND EXISTS (
-              SELECT 1
-              FROM comparison_item_changes AS item_change
-              WHERE item_change.resource_change_id = resource_change.id
-          )
-        """,
-        (comparison_id,),
-    )
-
-
-def _item_identity_is_ambiguous(
-    conn: psycopg.Connection,
-    before_resource_id: int | None,
-    after_resource_id: int | None,
-) -> bool:
-    resource_ids = [resource_id for resource_id in (before_resource_id, after_resource_id) if resource_id is not None]
-    if not resource_ids:
-        return False
-    row = conn.execute(
-        """
-        SELECT 1
-        FROM items
-        WHERE resource_id = ANY(%s)
-          AND deleted IS FALSE
-        GROUP BY resource_id, identity_key
-        HAVING identity_key IS NULL OR COUNT(*) > 1
-        LIMIT 1
-        """,
-        (resource_ids,),
-    ).fetchone()
-    return row is not None
-
-
-def _item_change_batch_keys(
-    conn: psycopg.Connection,
-    before_resource_id: int | None,
-    after_resource_id: int | None,
-    after_key: str | None,
-    limit: int,
-) -> list[str]:
-    return [
-        str(row[0])
-        for row in conn.execute(
-            """
-            SELECT identity_key
-            FROM (
-                SELECT identity_key
-                FROM items
-                WHERE resource_id = %s AND deleted IS FALSE
-                UNION
-                SELECT identity_key
-                FROM items
-                WHERE resource_id = %s AND deleted IS FALSE
-            ) AS identities
-            WHERE identity_key IS NOT NULL
-              AND (%s::text IS NULL OR identity_key > %s::text)
-            ORDER BY identity_key
-            LIMIT %s
-            """,
-            (before_resource_id, after_resource_id, after_key, after_key, max(1, limit)),
-        ).fetchall()
-    ]
-
-
-def _materialize_item_change_batch(
-    conn: psycopg.Connection,
-    *,
-    comparison_id: str,
-    resource_change_id: int,
-    before_resource_id: int | None,
-    after_resource_id: int | None,
-    provider: str,
-    identity_keys: list[str],
-    direct_permissions_comparable: bool,
-) -> int:
-    if not identity_keys:
-        return 0
-    rows = conn.execute(
-        """
-        WITH baseline AS (
-            SELECT
-                item.id,
-                item.identity_key,
-                item.provider_item_id,
-                item.provider_parent_id,
-                item.path,
-                item.name,
-                item.is_dir,
-                item.size_bytes,
-                item.allocation_size_bytes,
-                item.mtime,
-                item.created_at,
-                item.accessed_at,
-                item.changed_at,
-                item.file_attributes,
-                item.mime_type,
-                item.web_url,
-                item.exposure,
-                encode(sha256(convert_to(item.provider_metadata::text, 'UTF8')), 'hex')
-                    AS provider_metadata_hash,
-                item.permission_summary
-            FROM items AS item
-            WHERE item.resource_id = %(before_resource_id)s
-              AND item.identity_key = ANY(%(identity_keys)s)
-              AND item.deleted IS FALSE
-        ),
-        current AS (
-            SELECT
-                item.id,
-                item.identity_key,
-                item.provider_item_id,
-                item.provider_parent_id,
-                item.path,
-                item.name,
-                item.is_dir,
-                item.size_bytes,
-                item.allocation_size_bytes,
-                item.mtime,
-                item.created_at,
-                item.accessed_at,
-                item.changed_at,
-                item.file_attributes,
-                item.mime_type,
-                item.web_url,
-                item.exposure,
-                encode(sha256(convert_to(item.provider_metadata::text, 'UTF8')), 'hex')
-                    AS provider_metadata_hash,
-                item.permission_summary
-            FROM items AS item
-            WHERE item.resource_id = %(after_resource_id)s
-              AND item.identity_key = ANY(%(identity_keys)s)
-              AND item.deleted IS FALSE
-        ),
-        paired AS (
-            SELECT
-                COALESCE(current.identity_key, baseline.identity_key) AS identity_key,
-                baseline.id AS before_id,
-                current.id AS after_id,
-                COALESCE(current.provider_item_id, baseline.provider_item_id) AS provider_item_id,
-                baseline.provider_parent_id AS before_parent_id,
-                current.provider_parent_id AS after_parent_id,
-                baseline.path AS before_path,
-                current.path AS after_path,
-                baseline.name AS before_name,
-                current.name AS after_name,
-                baseline.is_dir AS before_is_dir,
-                current.is_dir AS after_is_dir,
-                baseline.size_bytes AS before_size,
-                current.size_bytes AS after_size,
-                baseline.allocation_size_bytes AS before_allocation_size,
-                current.allocation_size_bytes AS after_allocation_size,
-                baseline.mtime AS before_mtime,
-                current.mtime AS after_mtime,
-                baseline.created_at AS before_created_at,
-                current.created_at AS after_created_at,
-                baseline.accessed_at AS before_accessed_at,
-                current.accessed_at AS after_accessed_at,
-                baseline.changed_at AS before_changed_at,
-                current.changed_at AS after_changed_at,
-                baseline.file_attributes AS before_attributes,
-                current.file_attributes AS after_attributes,
-                baseline.mime_type AS before_mime_type,
-                current.mime_type AS after_mime_type,
-                baseline.web_url AS before_web_url,
-                current.web_url AS after_web_url,
-                baseline.exposure AS before_exposure,
-                current.exposure AS after_exposure,
-                baseline.provider_metadata_hash AS before_provider_metadata_hash,
-                current.provider_metadata_hash AS after_provider_metadata_hash,
-                baseline.permission_summary AS before_permissions,
-                current.permission_summary AS after_permissions,
-                COALESCE((baseline.permission_summary->>'evidence_available')::boolean, FALSE)
-                    AS before_permission_present,
-                COALESCE((current.permission_summary->>'evidence_available')::boolean, FALSE)
-                    AS after_permission_present,
-                COALESCE((baseline.permission_summary->>'comparable')::boolean, FALSE)
-                    AS before_permission_comparable,
-                COALESCE((current.permission_summary->>'comparable')::boolean, FALSE)
-                    AS after_permission_comparable,
-                baseline.permission_summary->>'comparison_evidence_hash' AS before_permission_hash,
-                current.permission_summary->>'comparison_evidence_hash' AS after_permission_hash,
-                baseline.permission_summary->>'comparison_quality_hash' AS before_permission_quality_hash,
-                current.permission_summary->>'comparison_quality_hash' AS after_permission_quality_hash
-            FROM baseline
-            FULL OUTER JOIN current USING (identity_key)
-        ),
-        classified AS (
-            SELECT
-                *,
-                before_id IS NOT NULL AND after_id IS NOT NULL AND provider_item_id IS NOT NULL
-                    AND (
-                        before_parent_id IS DISTINCT FROM after_parent_id
-                        OR (
-                            before_path IS DISTINCT FROM after_path
-                            AND before_name IS NOT DISTINCT FROM after_name
-                        )
-                    ) AS moved,
-                before_id IS NOT NULL AND after_id IS NOT NULL AND provider_item_id IS NOT NULL
-                    AND before_name IS DISTINCT FROM after_name AS renamed,
-                before_id IS NOT NULL AND after_id IS NOT NULL AND provider_item_id IS NOT NULL
-                    AND before_path IS DISTINCT FROM after_path AS path_changed,
-                before_id IS NOT NULL AND after_id IS NOT NULL AND (
-                    before_is_dir IS DISTINCT FROM after_is_dir
-                    OR before_size IS DISTINCT FROM after_size
-                    OR before_allocation_size IS DISTINCT FROM after_allocation_size
-                    OR before_mtime IS DISTINCT FROM after_mtime
-                    OR before_created_at IS DISTINCT FROM after_created_at
-                    OR before_accessed_at IS DISTINCT FROM after_accessed_at
-                    OR before_changed_at IS DISTINCT FROM after_changed_at
-                    OR before_attributes IS DISTINCT FROM after_attributes
-                    OR before_mime_type IS DISTINCT FROM after_mime_type
-                    OR before_web_url IS DISTINCT FROM after_web_url
-                    OR before_exposure IS DISTINCT FROM after_exposure
-                    OR before_provider_metadata_hash IS DISTINCT FROM after_provider_metadata_hash
-                ) AS metadata_changed,
-                before_id IS NOT NULL AND after_id IS NOT NULL
-                    AND %(direct_permissions_comparable)s
-                    AND before_permission_present AND after_permission_present
-                    AND before_permission_comparable AND after_permission_comparable
-                    AND before_permission_hash IS NOT NULL AND after_permission_hash IS NOT NULL
-                    AND before_permission_quality_hash IS NOT NULL
-                    AND after_permission_quality_hash IS NOT NULL
-                    AND before_permission_quality_hash IS NOT DISTINCT FROM after_permission_quality_hash
-                    AND before_permission_hash IS DISTINCT FROM after_permission_hash
-                    AS raw_permission_changed,
-                before_id IS NOT NULL AND after_id IS NOT NULL
-                    AND (before_permission_present OR after_permission_present)
-                    AND (
-                        NOT %(direct_permissions_comparable)s
-                        OR NOT before_permission_comparable
-                        OR NOT after_permission_comparable
-                        OR before_permission_hash IS NULL
-                        OR after_permission_hash IS NULL
-                        OR before_permission_quality_hash IS DISTINCT FROM after_permission_quality_hash
-                    )
-                    AND (
-                        (before_permissions - 'observed_at') IS DISTINCT FROM
-                            (after_permissions - 'observed_at')
-                        OR before_permission_quality_hash IS DISTINCT FROM after_permission_quality_hash
-                    ) AS permission_indeterminate
-            FROM paired
-        ),
-        shaped AS (
-            SELECT
-                *,
-                ARRAY_REMOVE(ARRAY[
-                    CASE WHEN before_id IS NULL THEN 'added' END,
-                    CASE WHEN after_id IS NULL THEN 'removed' END,
-                    CASE WHEN moved THEN 'moved' END,
-                    CASE WHEN renamed THEN 'renamed' END,
-                    CASE WHEN path_changed THEN 'path' END,
-                    CASE WHEN metadata_changed THEN 'metadata' END,
-                    CASE WHEN raw_permission_changed THEN 'permission' END,
-                    CASE WHEN permission_indeterminate THEN 'permission_not_comparable' END
-                ]::text[], NULL) AS categories,
-                CASE
-                    WHEN before_id IS NULL THEN 'added'
-                    WHEN after_id IS NULL THEN 'removed'
-                    WHEN moved THEN 'moved'
-                    WHEN renamed THEN 'renamed'
-                    WHEN raw_permission_changed THEN 'permission_changed'
-                    WHEN metadata_changed THEN 'metadata_changed'
-                    WHEN permission_indeterminate THEN 'indeterminate'
-                    ELSE NULL
-                END AS change_type
-            FROM classified
-        )
-        INSERT INTO comparison_item_changes (
-            comparison_id, resource_change_id, identity_key, change_type, provider,
-            before_item_id, after_item_id, match_basis, match_quality,
-            change_categories, evidence_state, limitations, before_snapshot,
-            after_snapshot, search_text, impact_rank
-        )
-        SELECT
-            %(comparison_id)s,
-            %(resource_change_id)s,
-            identity_key,
-            change_type,
-            %(provider)s,
-            before_id,
-            after_id,
-            CASE WHEN provider_item_id IS NOT NULL THEN 'provider_item_id' ELSE 'path' END,
-            CASE WHEN provider_item_id IS NOT NULL THEN 'strong' ELSE 'weak' END,
-            to_jsonb(categories),
-            CASE
-                WHEN permission_indeterminate THEN 'indeterminate'
-                WHEN provider_item_id IS NOT NULL THEN 'exact'
-                ELSE 'bounded'
-            END,
-            CASE
-                WHEN permission_indeterminate
-                THEN '["Permission summaries differ, but their evidence planes are not comparable."]'::jsonb
-                WHEN provider_item_id IS NULL
-                THEN '["Path fallback cannot distinguish a move or rename from removal plus addition."]'::jsonb
-                ELSE '[]'::jsonb
-            END,
-            CASE WHEN before_id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
-                'item_id', before_id,
-                'provider_item_id', provider_item_id,
-                'provider_parent_id', before_parent_id,
-                'path', before_path,
-                'name', before_name,
-                'is_dir', before_is_dir,
-                'size_bytes', before_size,
-                'allocation_size_bytes', before_allocation_size,
-                'mtime', before_mtime,
-                'created_at', before_created_at,
-                'accessed_at', before_accessed_at,
-                'changed_at', before_changed_at,
-                'file_attributes', before_attributes,
-                'mime_type', before_mime_type,
-                'web_url', before_web_url,
-                'exposure', before_exposure,
-                'provider_metadata_hash', before_provider_metadata_hash,
-                'permission_evidence_hash', before_permission_hash,
-                'permission_quality_hash', before_permission_quality_hash,
-                'permission_comparable', before_permission_comparable
-            ) END,
-            CASE WHEN after_id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
-                'item_id', after_id,
-                'provider_item_id', provider_item_id,
-                'provider_parent_id', after_parent_id,
-                'path', after_path,
-                'name', after_name,
-                'is_dir', after_is_dir,
-                'size_bytes', after_size,
-                'allocation_size_bytes', after_allocation_size,
-                'mtime', after_mtime,
-                'created_at', after_created_at,
-                'accessed_at', after_accessed_at,
-                'changed_at', after_changed_at,
-                'file_attributes', after_attributes,
-                'mime_type', after_mime_type,
-                'web_url', after_web_url,
-                'exposure', after_exposure,
-                'provider_metadata_hash', after_provider_metadata_hash,
-                'permission_evidence_hash', after_permission_hash,
-                'permission_quality_hash', after_permission_quality_hash,
-                'permission_comparable', after_permission_comparable
-            ) END,
-            lower(concat_ws(' ', before_path, after_path, before_name, after_name, provider_item_id)),
-            CASE
-                WHEN raw_permission_changed THEN 90
-                WHEN before_id IS NULL OR after_id IS NULL THEN 70
-                WHEN moved OR renamed THEN 60
-                WHEN permission_indeterminate THEN 50
-                ELSE 30
-            END
-        FROM shaped
-        WHERE change_type IS NOT NULL
-        ON CONFLICT (comparison_id, resource_change_id, identity_key) DO NOTHING
-        RETURNING id
-        """,
-        {
-            "comparison_id": comparison_id,
-            "resource_change_id": resource_change_id,
-            "before_resource_id": before_resource_id,
-            "after_resource_id": after_resource_id,
-            "provider": provider,
-            "identity_keys": identity_keys,
-            "direct_permissions_comparable": direct_permissions_comparable,
-        },
-    ).fetchall()
-    return len(rows)
-
-
-def _item_change_summary(
-    conn: psycopg.Connection,
-    comparison_id: str,
-    *,
-    computed: bool,
-    limitations: list[str],
-) -> dict[str, Any]:
-    counts = {
-        "added": 0,
-        "removed": 0,
-        "moved": 0,
-        "renamed": 0,
-        "metadata_changed": 0,
-        "permission_changed": 0,
-        "indeterminate": 0,
-    }
-    bounded = 0
-    if computed:
-        for change_type, count in conn.execute(
-            """
-            SELECT change_type, COUNT(*)::bigint
-            FROM comparison_item_changes
-            WHERE comparison_id = %s
-            GROUP BY change_type
-            """,
-            (comparison_id,),
-        ).fetchall():
-            if str(change_type) in counts:
-                counts[str(change_type)] = int(count)
-        bounded = int(
-            conn.execute(
-                """
-                SELECT COUNT(*)::bigint
-                FROM comparison_item_changes
-                WHERE comparison_id = %s AND evidence_state <> 'exact'
-                """,
-                (comparison_id,),
-            ).fetchone()[0]
-        )
-    counts["total"] = sum(counts.values())
-    return {
-        "item_churn_computed": computed,
-        "item_summary_exact": computed and bounded == 0 and counts["indeterminate"] == 0 and not limitations,
-        "item_changes": counts,
-        "item_limitations": list(dict.fromkeys(limitations)),
-    }
+    return durable_work.discover_recoverable_comparison_finding_evaluations(limit=limit, runtime=_claim_runtime())
 
 
 def _monitoring_runtime() -> monitoring.MonitoringRuntime:
@@ -12427,11 +10341,7 @@ def _process_recovered_job_safely(fields: dict[str, str]) -> str:
 
 
 def ensure_group() -> None:
-    try:
-        redis_client.xgroup_create(STREAM_NAME, GROUP_NAME, id="0", mkstream=True)
-    except redis.ResponseError as exc:
-        if "BUSYGROUP" not in str(exc):
-            raise
+    durable_work.ensure_group(runtime=_stream_runtime())
 
 
 def try_ensure_group(last_logged_at: float) -> tuple[bool, float]:
@@ -12448,25 +10358,7 @@ def try_ensure_group(last_logged_at: float) -> tuple[bool, float]:
 
 
 def claim_stale_messages(start_id: str = "0-0") -> tuple[str, list[tuple[str, dict[str, str]]]]:
-    try:
-        result = redis_client.xautoclaim(
-            STREAM_NAME,
-            GROUP_NAME,
-            CONSUMER_NAME,
-            min_idle_time=PENDING_IDLE_MS,
-            start_id=start_id,
-            count=10,
-        )
-    except redis.RedisError:
-        return start_id, []
-
-    if not result:
-        return start_id, []
-
-    # redis-py returns (next_start_id, [(id, fields), ...], [deleted_ids])
-    next_start_id = result[0] if len(result) > 0 else start_id
-    messages = result[1] if len(result) > 1 else []
-    return next_start_id, messages or []
+    return durable_work.claim_stale_messages(start_id, runtime=_stream_runtime())
 
 
 def _run_worker_loop() -> None:

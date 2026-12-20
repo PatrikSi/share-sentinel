@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from worker.policy_contract import comparison_candidate
 
-from worker import main, monitoring
+from worker import durable_work, main, monitoring
 
 
 @pytest.fixture(autouse=True)
@@ -143,9 +143,10 @@ def test_smb_findings_are_not_resolved_without_authoritative_structure(monkeypat
         "_resolve_absent_state_findings",
         lambda *_args, **kwargs: (resolved.append(kwargs["policy_id"]) or 1, False),
     )
-    assert main.evaluate_run_findings(
-        Conn(), project_id="project", source_id="source", run_id="run"
-    ) == {"observed": 0, "resolved": 0}
+    assert main.evaluate_run_findings(Conn(), project_id="project", source_id="source", run_id="run") == {
+        "observed": 0,
+        "resolved": 0,
+    }
     assert resolved == []
 
 
@@ -173,18 +174,16 @@ def test_authoritative_empty_smb_snapshot_resolves_prior_write_findings(monkeypa
         "_resolve_absent_state_findings",
         lambda *_args, **kwargs: (resolved.append(kwargs["policy_id"]) or 0, False),
     )
-    assert main.evaluate_run_findings(
-        Conn(), project_id="project", source_id="source", run_id="run"
-    ) == {"observed": 0, "resolved": 0}
+    assert main.evaluate_run_findings(Conn(), project_id="project", source_id="source", run_id="run") == {
+        "observed": 0,
+        "resolved": 0,
+    }
     assert resolved == ["smb.write_observed"]
 
 
 def test_sharepoint_findings_require_structural_and_permission_completeness_to_resolve():
     source = inspect.getsource(monitoring.evaluate_run_findings)
-    assert (
-        '"sharepoint" in context_providers and structural_scope_complete and permission_scope_complete'
-        in source
-    )
+    assert '"sharepoint" in context_providers and structural_scope_complete and permission_scope_complete' in source
 
 
 def test_finding_resolution_clears_risk_expiry_and_is_bounded_to_source():
@@ -275,12 +274,8 @@ def test_automatic_baseline_insert_is_idempotent(monkeypatch):
 
     conn = Conn()
     monkeypatch.setattr(main, "write_audit", lambda *_args, **_kwargs: None)
-    first = main.create_automatic_comparison(
-        conn, project_id=project_id, source_id="source", current_run_id="current"
-    )
-    second = main.create_automatic_comparison(
-        conn, project_id=project_id, source_id="source", current_run_id="current"
-    )
+    first = main.create_automatic_comparison(conn, project_id=project_id, source_id="source", current_run_id="current")
+    second = main.create_automatic_comparison(conn, project_id=project_id, source_id="source", current_run_id="current")
     assert first is not None
     assert second == first
 
@@ -391,9 +386,7 @@ def test_out_of_order_source_run_cannot_move_health_or_baseline_backward(monkeyp
         def execute(self, query, params=None):
             if "SELECT name, target_scope, collection_context" in query:
                 created_at = (
-                    datetime(2026, 1, 2, tzinfo=UTC)
-                    if self.latest_run_id is None
-                    else datetime(2026, 1, 1, tzinfo=UTC)
+                    datetime(2026, 1, 2, tzinfo=UTC) if self.latest_run_id is None else datetime(2026, 1, 1, tzinfo=UTC)
                 )
                 return Result(("Nightly", {}, complete_context(), created_at))
             if "INSERT INTO collection_sources" in query:
@@ -445,22 +438,25 @@ def test_item_history_sql_covers_add_remove_move_rename_and_indeterminate():
 
 
 def test_comparison_recovery_keeps_phase_and_worker_has_durable_yield_contract():
-    recovery_source = inspect.getsource(main.discover_recoverable_comparisons)
+    recovery_source = inspect.getsource(durable_work.discover_recoverable_comparisons)
     worker_source = inspect.getsource(main.process_comparison_job)
     assert "'phase', 'recovery_claimed'" not in recovery_source
     assert '"completed_resource_change_id"' in worker_source
     assert '"last_item_identity_key"' in worker_source
     assert "work_quantum_exhausted" in worker_source
     findings_loop = worker_source[
-        worker_source.index('findings_evaluation_state = "complete"'):
-        worker_source.index("except Exception as findings_exc")
+        worker_source.index('findings_evaluation_state = "complete"') : worker_source.index(
+            "except Exception as findings_exc"
+        )
     ]
     assert '"phase": "evaluating_findings"' in findings_loop
     assert '"phase": "complete"' not in findings_loop
-    assert '"evaluating_findings"' in worker_source[
-        worker_source.index("durable_resume = resume_phase in"):
-        worker_source.index("if operator_retry")
-    ]
+    assert (
+        '"evaluating_findings"'
+        in worker_source[
+            worker_source.index("durable_resume = resume_phase in") : worker_source.index("if operator_retry")
+        ]
+    )
     assert "if operator_retry" in worker_source
     # Committed results are reset only for an explicit operator retry.
     delete_position = worker_source.index("DELETE FROM comparison_resource_changes")
@@ -675,9 +671,7 @@ def test_obsolete_comparison_findings_are_degraded_without_evaluation(monkeypatc
     assert main.process_comparison_finding_evaluation_job({"comparison_id": comparison_id}) == "degraded"
     assert conn.commits == 1
     assert conn.update is not None
-    assert json.loads(conn.update[1])["findings_evaluation"]["error_code"] == (
-        "COMPARISON_ALGORITHM_OBSOLETE"
-    )
+    assert json.loads(conn.update[1])["findings_evaluation"]["error_code"] == ("COMPARISON_ALGORITHM_OBSOLETE")
     assert audits[0][2] == "COMPARISON_FINDINGS_EVALUATION_FAILED"
 
 
@@ -872,9 +866,12 @@ def test_run_finding_evaluation_leaves_terminal_transition_atomic_for_caller(mon
     processor = inspect.getsource(main.process_monitoring_evaluation_job)
     terminal_start = processor.index("complete_progress = {")
     terminal = processor[terminal_start : processor.index('return "complete"', terminal_start)]
-    assert terminal.index("_persist_finding_evaluation_progress") < terminal.index(
-        "update_collection_source_monitoring_coverage"
-    ) < terminal.index("write_audit") < terminal.index("_commit_worker_checkpoint")
+    assert (
+        terminal.index("_persist_finding_evaluation_progress")
+        < terminal.index("update_collection_source_monitoring_coverage")
+        < terminal.index("write_audit")
+        < terminal.index("_commit_worker_checkpoint")
+    )
 
 
 def test_source_coverage_publisher_rejects_non_current_runs():
@@ -990,10 +987,10 @@ def test_identity_preparation_batches_only_unkeyed_rows_and_resumes_by_cursor():
 
 
 def test_monitoring_recovery_is_durable_bounded_and_operator_replayable():
-    discovery = inspect.getsource(main.discover_recoverable_monitoring_evaluations)
+    discovery = inspect.getsource(durable_work.discover_recoverable_monitoring_evaluations)
     processor = inspect.getsource(main.process_monitoring_evaluation_job)
-    comparison_discovery = inspect.getsource(main.discover_recoverable_comparison_finding_evaluations)
-    obsolete_reconciliation = inspect.getsource(main._degrade_obsolete_comparison_finding_evaluations)
+    comparison_discovery = inspect.getsource(durable_work.discover_recoverable_comparison_finding_evaluations)
+    obsolete_reconciliation = inspect.getsource(durable_work._degrade_obsolete_comparison_finding_evaluations)
     comparison_processor = inspect.getsource(main.process_comparison_finding_evaluation_job)
     assert "FOR UPDATE SKIP LOCKED" in discovery and "LIMIT %s" in discovery
     assert "monitoring_findings,next_retry_at" in discovery
@@ -1004,7 +1001,7 @@ def test_monitoring_recovery_is_durable_bounded_and_operator_replayable():
     assert "state = 'complete'" in comparison_discovery
     assert "FOR UPDATE SKIP LOCKED" in comparison_discovery
     assert "= 'evaluating'" in comparison_discovery
-    assert "STALE_INGESTING_SECONDS" in comparison_discovery
+    assert "runtime.stale_ingesting_seconds" in comparison_discovery
     assert "algorithm_version = %s" in comparison_discovery
     assert "_degrade_obsolete_comparison_finding_evaluations" in comparison_discovery
     assert "COMPARISON_ALGORITHM_OBSOLETE" in obsolete_reconciliation
@@ -1014,9 +1011,7 @@ def test_monitoring_recovery_is_durable_bounded_and_operator_replayable():
     assert "COMPARISON_ALGORITHM_OBSOLETE" in comparison_processor
     assert "evaluation_complete = False" in comparison_processor
     assert "COMPARISON_FINDINGS_EVALUATION_PAUSED" in comparison_processor
-    assert comparison_processor.index("if not evaluation_complete") < comparison_processor.index(
-        '"state": "complete"'
-    )
+    assert comparison_processor.index("if not evaluation_complete") < comparison_processor.index('"state": "complete"')
 
 
 def test_source_coverage_requires_current_comparison_algorithm():
@@ -1048,9 +1043,10 @@ def test_source_target_scope_summary_is_bounded_but_full_scope_hash_is_stable():
     assert len(bounded["targeted_sites"]) == 20
     assert bounded["_scope_summary"]["list_counts"]["targeted_sites"] == 1000
     assert bounded["_scope_summary"]["truncated"] is True
-    assert bounded["_scope_summary"]["scope_hash"] == main._bounded_source_target_scope(scope)["_scope_summary"][
-        "scope_hash"
-    ]
+    assert (
+        bounded["_scope_summary"]["scope_hash"]
+        == main._bounded_source_target_scope(scope)["_scope_summary"]["scope_hash"]
+    )
 
 
 def test_monitoring_source_scope_is_credential_free_and_secret_rotation_does_not_split_history():

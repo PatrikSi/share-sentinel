@@ -39,7 +39,7 @@ The FastAPI service is the control plane. It owns:
 
 ### Worker
 
-The worker consumes `ingest_jobs` from Redis Streams, reads uploaded artifacts from shared storage, writes normalized inventory and permission evidence into Postgres, registers recurring collection sources, evaluates built-in findings, and materializes asynchronous resource and item comparisons. Postgres recovery scans make the queue a delivery accelerator rather than the authority for accepted work.
+The worker consumes `ingest_jobs` from Redis Streams, reads uploaded artifacts from shared storage, writes normalized inventory and permission evidence into Postgres, registers recurring collection sources, evaluates built-in findings, and materializes asynchronous resource and item comparisons. Postgres recovery scans make the queue a delivery accelerator rather than the authority for accepted work. Artifact storage/integrity/framing, comparison SQL batches, and durable recovery/stream helpers have explicit internal module boundaries; `main.py` retains configuration, transaction sequencing and job orchestration. See [ADR 0015](adr/0015-worker-processing-boundaries.md) for ownership, compatibility and recovery verification.
 
 ### Postgres
 

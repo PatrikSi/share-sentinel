@@ -1,0 +1,357 @@
+{
+  "schema_version": 1,
+  "scope": "D1 in-process worker modules and actual comparison crash recovery",
+  "reviewed_paths": [
+    {
+      "path": "docs/adr/0015-worker-processing-boundaries.md",
+      "sha256": "6091a65ffc6dfca4038f0d7a87b17a5cfd5d83b33682f8888372d8a5c8ad9004"
+    },
+    {
+      "path": "docs/architecture.md",
+      "sha256": "134158ba5d692cbd04a837130d4780b7d330f4f19590efc2ce532e9ba34146dd"
+    },
+    {
+      "path": "worker/tests/test_comparison_batches_postgres.py",
+      "sha256": "b27f4f23c613933f01e3806dff5b1e5ed56971cdbbaf7a06e2deb71e0cd01158"
+    },
+    {
+      "path": "worker/tests/test_comparison_recovery_postgres.py",
+      "sha256": "e4793352fd1848c855b5f10c8bb736ba04cedfa25c375093d6f9140b3be6eaf5"
+    },
+    {
+      "path": "worker/tests/test_monitoring_workflows.py",
+      "sha256": "8063a4db6a6a4c16dd6c880777bc0c8485056dbc7a8e348e3f469455ebc8f37e"
+    },
+    {
+      "path": "worker/worker/artifact_ingest.py",
+      "sha256": "f930aeebe36441ca328b40610cb2eb3df389c8ea7a1f1219bb398e80af396d5f"
+    },
+    {
+      "path": "worker/worker/comparison_batches.py",
+      "sha256": "a56f7672af90fd76e47c4a47191c0289b7651a4853edc2a0ba2929c54f8b682a"
+    },
+    {
+      "path": "worker/worker/durable_work.py",
+      "sha256": "722acc24e93e4c6afe32107e5d70024d42df27dfb9f93103fc50333c8b373fc8"
+    },
+    {
+      "path": "worker/worker/main.py",
+      "sha256": "46f0fb800e38bd393040b14d28c0fc5b3481cf1b42cfa41903f53679ed9bc3b7"
+    }
+  ],
+  "owner_freeze_sha256": "7f9fffe03f36b9f52c357686b0f8f7f3e519010d2731e673105ed17bcb542044",
+  "owner_file_set_sha256": "f8ea14b4f259036b18cca2d1d6753b01113319659e80d29dd78bf8924d6ea6f6",
+  "original_patch_sha256": "04900b7f725298f13dbc65f0c269f50ae05cb1c5632ee234cd55d426ef7bae3a",
+  "root_doc_delta": "ADR0015 candidate status closed after independent review/replay; owner acknowledged actual Linux scope",
+  "independent_review": {
+    "reviewer": "root, separate from extraction author",
+    "source": "all three runtime module boundaries, coordinator adapters/aliases/settings/commit ownership, native corpus/crash fixtures and ADR reviewed",
+    "ast_equivalence": {
+      "comparison_batches": {
+        "identical_asts": [
+          "_comparison_batch_keys",
+          "_comparison_resource_resume_state",
+          "_materialize_comparison_batch",
+          "_next_item_resource_change",
+          "_item_resource_change_by_id",
+          "_mark_item_identity_indeterminate",
+          "_ensure_item_candidate_resource_changes",
+          "_finalize_item_candidate_resources",
+          "_item_identity_is_ambiguous",
+          "_item_change_batch_keys",
+          "_materialize_item_change_batch",
+          "_item_change_summary"
+        ],
+        "count": 12
+      },
+      "durable_work": {
+        "identical_asts": [
+          "should_ack_stream_result",
+          "advisory_lock_key",
+          "parse_summary",
+          "parse_offset",
+          "parse_attempt_count",
+          "parse_next_retry_at"
+        ],
+        "count": 6
+      }
+    },
+    "full_worker": {
+      "passed": 457,
+      "skipped": 0,
+      "seconds": 16.57,
+      "log_sha256": "96a13df1cef2341243bfcc7e61872546a36238a65865896a84f0570121191690",
+      "command_record_sha256": "57a669a7686b83293c22242d6a180abd33690373ca85cc21a2ee09460d9b5c0a"
+    },
+    "integration": "git apply checked against all nine original live path hashes; exact runtime/test bytes verified after controlled application",
+    "lint": "ruff check --no-cache worker:passed"
+  },
+  "owner_native_validation": [
+    {
+      "scope": "full worker, all6 native PG/Redis/owned SIGKILL cases enabled",
+      "result": "457 passed, no skips in16.43s",
+      "log": "d1-final-full-worker.log"
+    },
+    {
+      "scope": "final E5 canonical+realPG/currentworker/Graphmock/fullresume contracts",
+      "result": "56 passed in1.56s",
+      "log": "d1-final-identity-tests.log"
+    },
+    {
+      "scope": "separate actual resource/item comparison child crashes then fresh-process resume",
+      "result": "2 passed in7.37s; also rerun in full457",
+      "log": "d1-comparison-recovery-native.log"
+    }
+  ],
+  "before_final_equivalence": {
+    "all12_comparison_asts_unchanged": true,
+    "all6_pure_durable_asts_unchanged": true,
+    "sql_literal_groups": [
+      {
+        "module": "comparison_batches",
+        "function": "_comparison_batch_keys",
+        "statements": 1,
+        "sha256": [
+          "b43619d00d36a81cc45b7cad965bbcebb0b81be49ff41bc9394cbe0be1d08d7e"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_materialize_comparison_batch",
+        "statements": 1,
+        "sha256": [
+          "cbc5e64c7bddb77f34c4e8f796cf480f4c5f4d50cde45102e42d91e9905a002a"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_next_item_resource_change",
+        "statements": 1,
+        "sha256": [
+          "25660127e2ddca9d53fc8e5db11603370fca1f1e092954d564e88bd5a16f1dc2"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_item_resource_change_by_id",
+        "statements": 1,
+        "sha256": [
+          "9d41d73482adaaecf35d9b3a30f2104c32f172db9e13e5f9d59195f2373cd39d"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_mark_item_identity_indeterminate",
+        "statements": 1,
+        "sha256": [
+          "0e52c772fb3f7b91abea4ee61435d72a6f4316a6a0842300ed0c3a6b9168eeed"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_ensure_item_candidate_resource_changes",
+        "statements": 1,
+        "sha256": [
+          "0b529cc17223cc336e9e1860004330354a0ce40c9ca58dfce36e6c8e7258b59c"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_finalize_item_candidate_resources",
+        "statements": 2,
+        "sha256": [
+          "9d221e3943e108e78b2849c95a3c0afa31262f1c2b5609f83b7df58fb96b7b6a",
+          "a4a68d20114fb60dd76aca74611bfc30bd9d254000ad2e2351248f2ccc46b56f"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_item_identity_is_ambiguous",
+        "statements": 1,
+        "sha256": [
+          "f5535802e9082dd21dee96a775b8ddd1f3c6b11ff9fabee06feca23f2f6dd230"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_item_change_batch_keys",
+        "statements": 1,
+        "sha256": [
+          "fb1e17e06e1cf9f2b48687455b5ef44df64de21f1185b67d15c195175325e370"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_materialize_item_change_batch",
+        "statements": 1,
+        "sha256": [
+          "a94b99a7e715de67853711aa564516bc8ab07954a48f12bd83f6b464421f77a1"
+        ]
+      },
+      {
+        "module": "comparison_batches",
+        "function": "_item_change_summary",
+        "statements": 2,
+        "sha256": [
+          "44b8c01c55a0dac8d1f505238bb09d5fb8befad0becced995baf40cd6f465ac2",
+          "f6941b4ff41a34d25daf771d97dfa61c88c9b7e13fc51ac9c4649223f698a8b3"
+        ]
+      },
+      {
+        "module": "durable_work",
+        "function": "discover_recoverable_runs",
+        "statements": 1,
+        "sha256": [
+          "ac2b5fbf66a57ae48b3ec0c1a9700236d050ca2637fc09b174d2d92caeacd53b"
+        ]
+      },
+      {
+        "module": "durable_work",
+        "function": "discover_unmaterialized_inventory_aggregates",
+        "statements": 1,
+        "sha256": [
+          "954b23611e479ceffc672e3a38f8f8e628ccca8f1fc49bee1f1dbe6af73dc658"
+        ]
+      },
+      {
+        "module": "durable_work",
+        "function": "discover_recoverable_monitoring_evaluations",
+        "statements": 1,
+        "sha256": [
+          "da682081fd503dda19288890fd01534f0557fd9aa521bfec51e76f8f9f9bfef8"
+        ]
+      },
+      {
+        "module": "durable_work",
+        "function": "discover_recoverable_comparisons",
+        "statements": 1,
+        "sha256": [
+          "7c8dd5c7f584ebd92e040235e15d3d64172778f22133fbbb70e6bb7657c442e6"
+        ]
+      },
+      {
+        "module": "durable_work",
+        "function": "_degrade_obsolete_comparison_finding_evaluations",
+        "statements": 1,
+        "sha256": [
+          "75d859381d708b5b2e3297109b0c624de24a7adee8ebc08380549622dbfc4ba3"
+        ]
+      },
+      {
+        "module": "durable_work",
+        "function": "discover_recoverable_comparison_finding_evaluations",
+        "statements": 1,
+        "sha256": [
+          "54378b3b41b739d7fa816e6c31abb4ac9a6f09e24fd570a427b2606e6b1e662d"
+        ]
+      }
+    ],
+    "main_changes_only19_delegating_wrappers": [
+      "_artifact_key_to_path",
+      "_commit_worker_checkpoint",
+      "_degrade_obsolete_comparison_finding_evaluations",
+      "_gzip_decompressed_limit",
+      "_iter_bounded_ndjson_lines",
+      "_iter_records_from_streamable_json_file",
+      "_load_json_records_from_bytes",
+      "_retry_backoff_seconds",
+      "_validate_artifact_framing",
+      "_validate_ndjson_framing",
+      "claim_stale_messages",
+      "discover_recoverable_comparison_finding_evaluations",
+      "discover_recoverable_comparisons",
+      "discover_recoverable_monitoring_evaluations",
+      "discover_recoverable_runs",
+      "discover_unmaterialized_inventory_aggregates",
+      "ensure_group",
+      "open_artifact_stream",
+      "open_verified_artifact_stream"
+    ],
+    "new_main_runtime_constructors": [
+      "_artifact_adapters",
+      "_artifact_limits",
+      "_claim_runtime",
+      "_stream_runtime"
+    ],
+    "native_corpus": [
+      {
+        "case": "comparison-False.json",
+        "sha256": "4ea5be838be6adb9659bfe2fe111eb72b0ff874e98661866d3c94e2411d3d9e6",
+        "identical_final": true
+      },
+      {
+        "case": "comparison-True.json",
+        "sha256": "8f4eb3d172b311384073732266bd50e5d34194dbe77575c20afec1805cc9deab",
+        "identical_final": true
+      }
+    ],
+    "module_imports": {
+      "comparison_batches": [
+        "import re",
+        "from typing import Any",
+        "import psycopg"
+      ],
+      "artifact_ingest": [
+        "import gzip",
+        "import hashlib",
+        "import hmac",
+        "import json",
+        "import os",
+        "import stat",
+        "from collections.abc import Callable",
+        "from contextlib import contextmanager",
+        "from dataclasses import dataclass",
+        "from pathlib import Path, PurePosixPath",
+        "from typing import Any",
+        "import ijson"
+      ],
+      "durable_work": [
+        "import hashlib",
+        "import uuid",
+        "from collections.abc import Callable",
+        "from dataclasses import dataclass",
+        "from datetime import UTC, datetime",
+        "from typing import Any",
+        "import psycopg",
+        "import redis"
+      ]
+    }
+  },
+  "actual_recovery_proofs": [
+    {
+      "actual_sigkill": true,
+      "attempt_count": 1,
+      "completion_audits": 1,
+      "duplicate_dispatch_ignored": true,
+      "item_rows": 6,
+      "phase": "comparison_item_batch",
+      "policy_snapshot_preserved": true,
+      "resource_rows": 4
+    },
+    {
+      "actual_sigkill": true,
+      "attempt_count": 1,
+      "completion_audits": 1,
+      "duplicate_dispatch_ignored": true,
+      "item_rows": 6,
+      "phase": "comparison_resource_batch",
+      "policy_snapshot_preserved": true,
+      "resource_rows": 4
+    }
+  ],
+  "runtime": {
+    "python_image": "python@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+    "environment": "frozen shared hashed API+worker+collector development union; not standalone API-only",
+    "uid": 1000,
+    "caps": "ALL dropped/no-new-privileges;2CPU/2GiB/128PIDs for full actualnativecases",
+    "targets": "only UUIDschemas/UUIDRedisstream and fixture-owned child processes; no live provider or deployment",
+    "protected_URLs": "read into child environment from dedicated synthetic resource files; never printed"
+  },
+  "limitations": [
+    "small synthetic before/after and two crash-point corpus, not production throughput/availability proof",
+    "worker normalization/orchestration remains substantial in main by design",
+    "no new platform/provider execution claim; native Windows/liveGraph remain separate E5 limits",
+    "Final merged API/native/image/backup-restore/browser checks remain separate pending programme gates."
+  ],
+  "next": "D1 API/UI final review, strict coherent native CI and final merged image/recovery/performance integration"
+}
