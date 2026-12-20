@@ -12,6 +12,7 @@ import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
 import type { AccessEvidenceSummary } from "@/lib/access-evidence";
+import { useColumnPreference, useInventoryDensity } from "@/lib/use-inventory-preferences";
 import { copyText } from "@/lib/clipboard";
 import {
   deriveSharePointAssessment,
@@ -240,7 +241,6 @@ type QueryFilterReflection = {
   summary: string | null;
   selectValue: string;
 };
-type Density = "compact" | "comfortable";
 type CellFilterField = InventoryQueryField | null;
 type SelectedSharePointAssessment = {
   kind: "endpoint" | "resource";
@@ -528,48 +528,6 @@ function readInitialAccessEvidence(): SelectedAccessEvidence | null {
   return { runId, resourceId, resourceName: `Resource ${resourceId}` };
 }
 
-function readStoredColumns<T extends string>(
-  storageKey: string,
-  options: Array<{ key: T }>,
-  fallback: T[],
-  legacyStorageKey?: string,
-  migrationDefaults: T[] = [],
-): T[] {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const stored = localStorage.getItem(storageKey);
-    const legacyStored = stored === null && legacyStorageKey ? localStorage.getItem(legacyStorageKey) : null;
-    const parsed = JSON.parse(stored ?? legacyStored ?? "[]");
-    if (!Array.isArray(parsed)) return fallback;
-    const allowed = new Set(options.map((option) => option.key));
-    const selected = parsed.filter((value): value is T => typeof value === "string" && allowed.has(value as T));
-    if (selected.length === 0) return fallback;
-    const migrated = legacyStored === null ? selected : [...selected, ...migrationDefaults];
-    return [...new Set(migrated)];
-  } catch {
-    return fallback;
-  }
-}
-
-function readStoredDensity(): Density {
-  if (typeof window === "undefined") return "compact";
-  try {
-    return localStorage.getItem("share_sentinel_inventory_density") === "comfortable" ? "comfortable" : "compact";
-  } catch {
-    return "compact";
-  }
-}
-
-function persistInventoryPreference(storageKey: string, value: string): string | null {
-  try {
-    localStorage.setItem(storageKey, value);
-    return null;
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "Browser storage is unavailable.";
-    return `${reason} This display preference will last only until the page is closed.`;
-  }
-}
-
 function quoteInventoryQueryValue(value: string): string | null {
   const normalized = value.replace(/[\r\n]+/g, " ").trim();
   if (!normalized) return null;
@@ -840,33 +798,18 @@ export function ProjectInventoryPage() {
   const [investigationDescription, setInvestigationDescription] = useState("");
   const [savingInvestigation, setSavingInvestigation] = useState(false);
   const [deletingInvestigationId, setDeletingInvestigationId] = useState<string | null>(null);
-  const [itemColumns, setItemColumns] = useState<ItemColumnKey[]>(() =>
-    readStoredColumns(
-      "share_sentinel_inventory_item_columns_v2",
-      ITEM_COLUMN_OPTIONS,
-      DEFAULT_ITEM_COLUMNS,
-      "share_sentinel_inventory_item_columns",
-      ["is_dir", "connection"],
-    ),
-  );
-  const [resourceColumns, setResourceColumns] = useState<ResourceColumnKey[]>(() =>
-    readStoredColumns(
-      "share_sentinel_inventory_resource_columns_v3",
-      RESOURCE_COLUMN_OPTIONS,
-      DEFAULT_RESOURCE_COLUMNS,
-      "share_sentinel_inventory_resource_columns_v2",
-      ["assessment"],
-    ),
-  );
-  const [endpointColumns, setEndpointColumns] = useState<EndpointColumnKey[]>(() =>
-    readStoredColumns(
-      "share_sentinel_inventory_endpoint_columns_v3",
-      ENDPOINT_COLUMN_OPTIONS,
-      DEFAULT_ENDPOINT_COLUMNS,
-      "share_sentinel_inventory_endpoint_columns_v2",
-      ["assessment"],
-    ),
-  );
+  const { columns: itemColumns, setColumns: setItemColumns, toggle: toggleItemColumn, move: moveItemColumn, warning: itemPreferenceWarning } = useColumnPreference({
+    storageKey: "share_sentinel_inventory_item_columns_v2", options: ITEM_COLUMN_OPTIONS, fallback: DEFAULT_ITEM_COLUMNS,
+    legacyStorageKey: "share_sentinel_inventory_item_columns", migrationDefaults: ["is_dir", "connection"],
+  });
+  const { columns: resourceColumns, setColumns: setResourceColumns, toggle: toggleResourceColumn, move: moveResourceColumn, warning: resourcePreferenceWarning } = useColumnPreference({
+    storageKey: "share_sentinel_inventory_resource_columns_v3", options: RESOURCE_COLUMN_OPTIONS, fallback: DEFAULT_RESOURCE_COLUMNS,
+    legacyStorageKey: "share_sentinel_inventory_resource_columns_v2", migrationDefaults: ["assessment"],
+  });
+  const { columns: endpointColumns, setColumns: setEndpointColumns, toggle: toggleEndpointColumn, move: moveEndpointColumn, warning: endpointPreferenceWarning } = useColumnPreference({
+    storageKey: "share_sentinel_inventory_endpoint_columns_v3", options: ENDPOINT_COLUMN_OPTIONS, fallback: DEFAULT_ENDPOINT_COLUMNS,
+    legacyStorageKey: "share_sentinel_inventory_endpoint_columns_v2", migrationDefaults: ["assessment"],
+  });
   const [showAdvancedQuery, setShowAdvancedQuery] = useState(false);
   const [showGuidedFilters, setShowGuidedFilters] = useState(() =>
     [
@@ -884,8 +827,8 @@ export function ProjectInventoryPage() {
   const [showViewsDialog, setShowViewsDialog] = useState(false);
   const [selectedSharePointAssessment, setSelectedSharePointAssessment] = useState<SelectedSharePointAssessment | null>(null);
   const [selectedAccessEvidence, setSelectedAccessEvidence] = useState<SelectedAccessEvidence | null>(readInitialAccessEvidence);
-  const [density, setDensity] = useState<Density>(readStoredDensity);
-  const [preferenceWarning, setPreferenceWarning] = useState<string | null>(null);
+  const { density, setDensity, warning: densityPreferenceWarning } = useInventoryDensity();
+  const preferenceWarning = itemPreferenceWarning || resourcePreferenceWarning || endpointPreferenceWarning || densityPreferenceWarning;
   const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
 
   const runIdsParam = useMemo(() => selectedRunIds.join(","), [selectedRunIds]);
@@ -1517,26 +1460,6 @@ export function ProjectInventoryPage() {
   }, [activeTab, appliedInventoryQuery, endpointFilter, exposureFilter, extFilter, includeDeleted, itemTypeFilter, pathPrefix, providerFilter, query, queryModeActive, resourceAccess, resourceTypeFilter, selectedAccessEvidence, selectedRunIds, setSearchParams, shareFilter]);
 
   useEffect(() => {
-    const persistenceError = persistInventoryPreference("share_sentinel_inventory_item_columns_v2", JSON.stringify(itemColumns));
-    if (persistenceError) setPreferenceWarning(persistenceError);
-  }, [itemColumns]);
-
-  useEffect(() => {
-    const persistenceError = persistInventoryPreference("share_sentinel_inventory_resource_columns_v3", JSON.stringify(resourceColumns));
-    if (persistenceError) setPreferenceWarning(persistenceError);
-  }, [resourceColumns]);
-
-  useEffect(() => {
-    const persistenceError = persistInventoryPreference("share_sentinel_inventory_endpoint_columns_v3", JSON.stringify(endpointColumns));
-    if (persistenceError) setPreferenceWarning(persistenceError);
-  }, [endpointColumns]);
-
-  useEffect(() => {
-    const persistenceError = persistInventoryPreference("share_sentinel_inventory_density", density);
-    if (persistenceError) setPreferenceWarning(persistenceError);
-  }, [density]);
-
-  useEffect(() => {
     const handleKeyboardShortcut = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = !!target?.closest("input, textarea, select, [contenteditable='true']");
@@ -1819,57 +1742,6 @@ export function ProjectInventoryPage() {
     tableScrollRef.current?.scrollTo({ top: 0 });
     setCursorHistory((previous) => previous.slice(0, page - 1));
     setCursor(targetCursor);
-  }
-
-  function toggleItemColumn(column: ItemColumnKey) {
-    setItemColumns((prev) => {
-      if (prev.includes(column)) {
-        if (prev.length === 1) return prev;
-        return prev.filter((key) => key !== column);
-      }
-      return [...prev, column];
-    });
-  }
-
-  function moveColumn<T>(rows: T[], column: T, direction: -1 | 1): T[] {
-    const sourceIndex = rows.indexOf(column);
-    const targetIndex = sourceIndex + direction;
-    if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= rows.length) return rows;
-    const next = [...rows];
-    [next[sourceIndex], next[targetIndex]] = [next[targetIndex], next[sourceIndex]];
-    return next;
-  }
-
-  function moveItemColumn(column: ItemColumnKey, direction: -1 | 1) {
-    setItemColumns((prev) => moveColumn(prev, column, direction));
-  }
-
-  function moveResourceColumn(column: ResourceColumnKey, direction: -1 | 1) {
-    setResourceColumns((prev) => moveColumn(prev, column, direction));
-  }
-
-  function moveEndpointColumn(column: EndpointColumnKey, direction: -1 | 1) {
-    setEndpointColumns((prev) => moveColumn(prev, column, direction));
-  }
-
-  function toggleResourceColumn(column: ResourceColumnKey) {
-    setResourceColumns((prev) => {
-      if (prev.includes(column)) {
-        if (prev.length === 1) return prev;
-        return prev.filter((key) => key !== column);
-      }
-      return [...prev, column];
-    });
-  }
-
-  function toggleEndpointColumn(column: EndpointColumnKey) {
-    setEndpointColumns((prev) => {
-      if (prev.includes(column)) {
-        if (prev.length === 1) return prev;
-        return prev.filter((key) => key !== column);
-      }
-      return [...prev, column];
-    });
   }
 
   function assessmentScopeCell(runId: string, label: string): ReactNode {

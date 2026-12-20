@@ -107,7 +107,7 @@ describe("Authentication request generations", () => {
   it("keeps the generation stable for same-session user updates and token refresh", async () => {
     markSessionAuthenticated(userA);
     const original = sessionGeneration();
-    markSessionAuthenticated({ ...userA, ui_theme: "dark" });
+    markSessionAuthenticated({ ...userA, ui_theme: "dark", email: "updated@example.test" });
     expect(sessionGeneration()).toBe(original);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
     expect(await refreshSession()).toBe(true);
@@ -115,6 +115,17 @@ describe("Authentication request generations", () => {
     markSessionAnonymous();
     markSessionAuthenticated(userA);
     expect(sessionGeneration()).toBeGreaterThan(original);
+  });
+
+  it.each(["is_sysadmin", "is_active", "is_approved"] as const)("invalidates earlier request ownership when the same user's %s security profile changes", (field) => {
+    markSessionAuthenticated(userA);
+    const previous = sessionGeneration();
+    const changed = { ...userA, [field]: !userA[field] };
+    markSessionAuthenticated(changed);
+    expect(sessionGeneration()).toBeGreaterThan(previous);
+    const current = sessionGeneration();
+    markSessionAuthenticated({ ...changed, ui_theme: "dark" });
+    expect(sessionGeneration()).toBe(current);
   });
 
   it("rejects an old sign-out completion without replacing a later signed-in user", async () => {

@@ -9,18 +9,18 @@ This is the live completion ledger. `pending` and `in progress` are not completi
 | A1 | Report freshness and bounded auth invariants; remove unused vulnerable dependency | Verified in scope: f8481f5 report/response policy and 3255f4d unused-dependency removal; focused independent reviews complete |
 | A2 | Service/runtime patches, digest updates and persistence compatibility | Verified in scope: 3255f4d native Linux locks/builds/audits; native Windows/live WAM and intended deployment remain limits |
 | A3 | Reproducible dependency locks, audit/tool/cache keys, scheduled advisory checks | Verified in scope: 3255f4d native Linux locks/builds/audits; native Windows/live WAM and intended deployment remain limits |
-| A4 | Compatible runtime/framework maintenance and explicit major-upgrade decisions | Python maintenance committed 3255f4d; React19/Tailwind4 and current UI tooling in final browser review; retained client/framework major decisions documented |
+| A4 | Compatible runtime/framework maintenance and explicit major-upgrade decisions | Python maintenance committed3255f4d; UI React19/Tailwind4/currenttooling migrated with234tests and independentfinalreview; retained client/framework decisions documented |
 | A5 | Password-library compatibility and Windows collector support validation | Hash compatibility verified in 3255f4d; Windows3.15 candidate CI added, no local Windows/WAM pass |
 | B1–B3 | Actor/project/scope matrix, ordered races, hostile-input and local-IdP tests | In progress: API owner; programme integration follows |
 | B4 | Isolated dependency-failure, interrupted work and restore validation | Pending |
 | C1 | Browser/SQL/concurrency baseline and bounded sanitised profile artifacts | In progress: real browser fixtures plus guarded synthetic10k/100k/1m PostgreSQL/ASGI benchmark and bounded private format |
-| C2–C4 | Static compression, route splitting, request/poll orchestration and scoped memory reuse | In progress: UI owner, API response policy coordinated |
+| C2–C4 | Static compression, route splitting, request/poll orchestration and scoped memory reuse | Verified in scope:234exactNode tests, independent51-path review, actualNginx/static+browserfixture evidence; finalcross-feature latency gates follow |
 | C5 | Measured SQL/aggregate/search improvements | Pending |
 | D1 | Cohesive worker/API/UI module extraction with preserved contracts | In progress: UI extraction and cohesive worker policy/evaluation extraction |
-| D2 | Shared verified policy catalogue/version contract | In progress with E3: single versioned catalogue and verified build-context copies |
+| D2 | Shared verified policy catalogue/version contract | Backend committed7f7b6da: shared versioned catalogue, verifiedbuild-context copies and firstclaim provenance |
 | D3 | Tooling, support matrix, evidence and build maintenance | In progress with A/C |
 | E1 | Durable notifications, clock-driven transitions, destinations/delivery UI | Backend committed c20e7fe:59 focused independently replayed +992 complete staged API tests, no skips; UI pending |
-| E3 | Revisioned project policy settings, bounded preview, history/rollback UI | In progress: revisioned configuration/immutable job snapshots/preview/native tests; UI pending |
+| E3 | Revisioned project policy settings, bounded preview, history/rollback UI | Backend committed7f7b6da:1077complete stagedAPI tests+415worker, independentreview; UI pending |
 | E4 | Operator retention/backup/restore scheduling, status/history and recovery | In progress: approved operator-only schedule/plan/run and guarded coordinated backup/fresh-restore contract |
 | E5 | Provider identity/group snapshots, bounded evidence and conservative explanations | Pending |
 | E2 | Team queues and SLAs | Deferred explicitly by user |

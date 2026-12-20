@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { logoutSession, markSessionAnonymous, useSession } from "@/lib/auth";
 import { useDashboardWorkspace } from "@/lib/dashboard-workspace";
+import { prefetchRoute } from "@/lib/route-modules";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export function TopNav() {
@@ -85,6 +86,8 @@ export function TopNav() {
                 aria-current={active ? "page" : undefined}
                 className={`app-nav-link ${active ? "is-active" : ""}`}
                 key={item.to}
+                onFocus={() => prefetchRoute(item.to, session.status === "authenticated")}
+                onPointerEnter={() => prefetchRoute(item.to, session.status === "authenticated")}
                 to={item.to}
               >
                 {item.label}

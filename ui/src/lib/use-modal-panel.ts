@@ -3,7 +3,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { activateModal } from "@/lib/modal-focus";
 
 /** Provides modal focus management for the right-side evidence/detail sheets. */
-export function useModalPanel<T extends HTMLElement>(onClose: () => void, focusKey: string): RefObject<T> {
+export function useModalPanel<T extends HTMLElement>(onClose: () => void, focusKey: string): RefObject<T | null> {
   const panelRef = useRef<T>(null);
   const onCloseRef = useRef(onClose);
 

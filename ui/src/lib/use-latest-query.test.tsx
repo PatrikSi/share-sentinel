@@ -14,6 +14,21 @@ function deferred<T>() {
 }
 
 describe("useLatestQuery", () => {
+  it.each([false, true])("settles a caller-aborted mounted query without accepting its late response (confirmed=%s)", async (confirmed) => {
+    const pending = deferred<string>();
+    const { result } = renderHook(() => useLatestQuery("initial"));
+    if (confirmed) await act(async () => { await result.current.run(async () => "confirmed"); });
+    const caller = new AbortController();
+    let request!: ReturnType<typeof result.current.run>;
+    act(() => { request = result.current.run(() => pending.promise, "Unavailable", caller.signal); });
+    expect(result.current.state.status).toBe(confirmed ? "refreshing" : "loading");
+    act(() => caller.abort());
+    expect(result.current.state.status).toBe(confirmed ? "ready" : "idle");
+    await act(async () => { pending.resolve("too late"); await request; });
+    expect(result.current.data).toBe(confirmed ? "confirmed" : "initial");
+    expect(result.current.state.status).toBe(confirmed ? "ready" : "idle");
+  });
+
   it("ignores an older response even when its transport ignores cancellation", async () => {
     const first = deferred<string>();
     const second = deferred<string>();

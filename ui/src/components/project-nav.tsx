@@ -1,5 +1,8 @@
 import { Link, useLocation } from "react-router-dom";
 
+import { useSession } from "@/lib/auth";
+import { prefetchRoute } from "@/lib/route-modules";
+
 import { useDashboardWorkspace } from "@/lib/dashboard-workspace";
 
 const PROJECT_NAV_ITEMS = [
@@ -20,6 +23,7 @@ function activeSection(pathname: string): (typeof PROJECT_NAV_ITEMS)[number]["ke
 
 export function ProjectNav() {
   const location = useLocation();
+  const session = useSession();
   const { inProjectArea, selectedProject, selectedProjectName } = useDashboardWorkspace();
 
   if (!inProjectArea || !selectedProject) return null;
@@ -33,6 +37,8 @@ export function ProjectNav() {
             aria-current={current === item.key ? "page" : undefined}
             className={`project-nav-link ${current === item.key ? "is-active" : ""}`}
             key={item.key}
+            onFocus={() => prefetchRoute(`/projects/${encodeURIComponent(selectedProject)}/${item.key}`, session.status === "authenticated")}
+            onPointerEnter={() => prefetchRoute(`/projects/${encodeURIComponent(selectedProject)}/${item.key}`, session.status === "authenticated")}
             to={`/projects/${encodeURIComponent(selectedProject)}/${item.key}`}
           >
             {item.label}

@@ -32,7 +32,13 @@ let refreshGeneration: number | null = null;
 let authGeneration = 0;
 
 function emit(next: SessionSnapshot, invalidate = false): void {
-  if (invalidate || snapshot.user?.id !== next.user?.id || snapshot.status !== next.status) authGeneration += 1;
+  const previousUser = snapshot.user;
+  const nextUser = next.user;
+  const securityProfileChanged = previousUser && nextUser && (
+    previousUser.is_sysadmin !== nextUser.is_sysadmin || previousUser.is_active !== nextUser.is_active
+    || previousUser.is_approved !== nextUser.is_approved
+  );
+  if (invalidate || securityProfileChanged || previousUser?.id !== nextUser?.id || snapshot.status !== next.status) authGeneration += 1;
   snapshot = next;
   listeners.forEach((listener) => listener());
 }
@@ -143,9 +149,28 @@ export function sessionIsAnonymous(): boolean {
   return snapshot.status === "anonymous";
 }
 
-/** Changes at authentication boundaries, including logout followed by the same user. */
+/** Changes at login/logout and known security-profile changes, not theme/email updates. */
+export function useSessionGeneration(): number {
+  return useSyncExternalStore(subscribe, sessionGeneration, sessionGeneration);
+}
+
 export function sessionGeneration(): number {
   return authGeneration;
+}
+
+export function authenticatedSessionIdentity(): { subjectId: string; generation: number } | null {
+  return snapshot.status === "authenticated" && snapshot.user
+    ? { subjectId: snapshot.user.id, generation: authGeneration }
+    : null;
+}
+
+export function onAuthenticationBoundary(listener: () => void): () => void {
+  let generation = authGeneration;
+  return subscribe(() => {
+    if (generation === authGeneration) return;
+    generation = authGeneration;
+    listener();
+  });
 }
 
 export function markSessionAuthenticated(user: SessionUser): void {

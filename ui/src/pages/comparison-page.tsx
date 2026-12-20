@@ -9,6 +9,7 @@ import { ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
+import { useSettledPolling } from "@/lib/use-settled-polling";
 import { humanizeEvidenceValue, presentAccessEvidence } from "@/lib/access-evidence";
 import {
   changeSnapshot,
@@ -359,21 +360,12 @@ export function ComparisonPage() {
     return () => controller.abort();
   }, [comparison?.algorithm_current, comparison?.id, comparison?.state, comparison?.summary?.findings_evaluation?.state, projectId, roleReloadNonce]);
 
-  useEffect(() => {
-    if (
-      comparisonRequestActive
-      || (
-        comparison?.state !== "queued"
-        && comparison?.state !== "running"
-        && !monitoringEvaluationIsActive(comparisonFindingsEvaluation(comparison))
-      )
-    ) return;
-    const timer = window.setTimeout(
-      () => setPollNonce((value) => value + 1),
-      pollWarning ? 5000 : 2500,
-    );
-    return () => window.clearTimeout(timer);
-  }, [comparison?.state, comparison?.summary?.findings_evaluation?.state, comparisonRequestActive, pollNonce, pollWarning]);
+  useSettledPolling({
+    enabled: !comparisonRequestActive && (comparison?.state === "queued" || comparison?.state === "running" || monitoringEvaluationIsActive(comparisonFindingsEvaluation(comparison))),
+    scope: `${projectId}:${comparisonId}`,
+    intervalMs: pollWarning ? 5000 : 2500,
+    run: () => { setPollNonce((value) => value + 1); },
+  });
 
   useEffect(() => {
     if (!projectId || !comparisonId || comparison?.state !== "complete" || comparison.algorithm_current !== true || resultLevel !== "resources") {

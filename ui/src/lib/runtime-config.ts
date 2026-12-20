@@ -2,6 +2,8 @@ type ShareSentinelRuntimeConfig = {
   apiBase?: string;
   csrfCookieName?: string;
   csrfHeaderName?: string;
+  referenceQueryReuse?: boolean;
+  codePrefetch?: boolean;
 };
 
 declare global {
@@ -21,3 +23,6 @@ export const CSRF_HEADER_NAME = (
   (import.meta.env.VITE_CSRF_HEADER_NAME as string) ||
   "x-csrf-token"
 ).toLowerCase();
+
+export const REFERENCE_QUERY_REUSE = runtimeConfig.referenceQueryReuse ?? import.meta.env.VITE_REFERENCE_QUERY_REUSE !== "false";
+export const CODE_PREFETCH = runtimeConfig.codePrefetch ?? import.meta.env.VITE_CODE_PREFETCH !== "false";

@@ -1,6 +1,13 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.ts";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Preserve the v3 defaults used by existing forms while using the v4 compiler. */
+@layer base {
+  *, ::before, ::after, ::backdrop, ::file-selector-button { border-color: var(--color-gray-200, currentColor); }
+  input::placeholder, textarea::placeholder { color: var(--color-gray-400); }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+}
 
 :root {
   --app-bg: #edf2f7;
@@ -64,6 +71,10 @@ body {
 .workspace-header {
   @apply grid gap-4 pb-4;
   border-bottom: 1px solid var(--app-border);
+}
+
+.workspace h1 {
+  overflow-wrap: anywhere;
 }
 
 .workspace-section {
@@ -382,7 +393,7 @@ body {
 .settings-input:focus,
 .settings-select:focus,
 .settings-textarea:focus {
-  @apply outline-none ring-2 ring-slate-300 dark:ring-slate-700;
+  @apply outline-hidden ring-2 ring-slate-300 dark:ring-slate-700;
 }
 
 .settings-textarea {
@@ -598,7 +609,7 @@ body {
 }
 
 .app-theme-select select {
-  @apply max-w-[86px] border-0 bg-transparent py-1.5 text-xs font-medium outline-none;
+  @apply max-w-[86px] border-0 bg-transparent py-1.5 text-xs font-medium outline-hidden;
 }
 
 .app-account-link {
@@ -735,7 +746,7 @@ body {
 }
 
 .inventory-button-primary {
-  @apply border-emerald-700 bg-emerald-700 text-white hover:border-emerald-600 hover:bg-emerald-600 dark:border-emerald-500 dark:bg-emerald-600 dark:hover:bg-emerald-500;
+  @apply border-emerald-700 bg-emerald-700 text-white hover:border-emerald-600 hover:bg-emerald-600 dark:border-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400;
 }
 
 .inventory-button-secondary,
@@ -767,7 +778,7 @@ body {
 .inventory-results {
   background: var(--app-panel);
   border: 1px solid var(--app-border);
-  @apply min-w-0 rounded-lg shadow-sm;
+  @apply min-w-0 rounded-lg shadow-xs;
 }
 
 .inventory-console-topline {
@@ -814,7 +825,7 @@ body {
 }
 
 .inventory-search input {
-  @apply min-w-0 flex-1 border-0 bg-transparent py-2 text-sm outline-none placeholder:text-slate-400;
+  @apply min-w-0 flex-1 border-0 bg-transparent py-2 text-sm outline-hidden placeholder:text-slate-400;
 }
 
 .inventory-search input:focus {
@@ -1016,7 +1027,7 @@ body {
 }
 
 .inventory-query-main textarea {
-  @apply mt-1 min-h-[72px] w-full rounded-md border bg-white px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-emerald-200 dark:bg-slate-950 dark:focus:ring-emerald-900;
+  @apply mt-1 min-h-[72px] w-full rounded-md border bg-white px-3 py-2 font-mono text-xs outline-hidden focus:ring-2 focus:ring-emerald-200 dark:bg-slate-950 dark:focus:ring-emerald-900;
   border-color: var(--app-border);
 }
 
@@ -1145,7 +1156,7 @@ body {
 }
 
 .inventory-external-link {
-  @apply min-w-0 flex-1 truncate text-xs font-semibold text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-sky-300 dark:decoration-sky-700 dark:hover:text-sky-100;
+  @apply min-w-0 flex-1 truncate text-xs font-semibold text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900 focus-visible:rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-sky-300 dark:decoration-sky-700 dark:hover:text-sky-100;
 }
 
 .inventory-connection-cell {
@@ -1157,7 +1168,7 @@ body {
 }
 
 .inventory-connection-cell > button {
-  @apply inline-flex min-h-7 flex-none items-center rounded-md border border-slate-300 bg-white px-2 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+  @apply inline-flex min-h-7 flex-none items-center rounded-md border border-slate-300 bg-white px-2 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
 }
 
 .inventory-connection-unavailable {
@@ -1222,7 +1233,7 @@ body {
 }
 
 .inventory-access-state-icon {
-  @apply inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-sm border border-current px-0.5 font-mono text-[9px] leading-none;
+  @apply inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-xs border border-current px-0.5 font-mono text-[9px] leading-none;
 }
 
 .inventory-access-scope {
@@ -1275,7 +1286,7 @@ body {
 }
 
 .inventory-access-evidence > summary {
-  @apply inline-flex cursor-pointer list-none items-center gap-1 rounded px-1 py-0.5 text-[10px] font-semibold text-muted hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white;
+  @apply inline-flex cursor-pointer list-none items-center gap-1 rounded px-1 py-0.5 text-[10px] font-semibold text-muted hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white;
 }
 
 .inventory-access-evidence > summary::-webkit-details-marker {
@@ -1300,7 +1311,7 @@ body {
 }
 
 .inventory-capability-status-icon {
-  @apply inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm border border-current font-mono text-[9px] leading-none text-muted dark:text-slate-400;
+  @apply inline-flex h-3.5 w-3.5 items-center justify-center rounded-xs border border-current font-mono text-[9px] leading-none text-muted dark:text-slate-400;
 }
 
 .inventory-capability-name {
@@ -1393,7 +1404,7 @@ body {
 }
 
 .inventory-assessment-actions button {
-  @apply rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800;
+  @apply rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800;
 }
 
 .inventory-assessment-unavailable {
@@ -1441,7 +1452,7 @@ body {
 }
 
 .inventory-cell-actions {
-  @apply ml-auto flex flex-none items-center gap-0.5 rounded border border-slate-200 bg-white p-0.5 opacity-0 shadow-sm transition-opacity dark:border-slate-700 dark:bg-slate-900;
+  @apply ml-auto flex flex-none items-center gap-0.5 rounded border border-slate-200 bg-white p-0.5 opacity-0 shadow-xs transition-opacity dark:border-slate-700 dark:bg-slate-900;
 }
 
 .inventory-cell-menu {
@@ -1488,7 +1499,7 @@ body {
 }
 
 .inventory-pagination button {
-  @apply min-h-9 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800;
+  @apply min-h-9 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800;
 }
 
 .inventory-page-numbers button {
@@ -1687,7 +1698,7 @@ body {
 
 .comparison-filter-bar,
 .comparison-results {
-  @apply rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950;
+  @apply rounded-lg border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-950;
 }
 
 .comparison-filter-bar {
@@ -1699,7 +1710,7 @@ body {
 }
 
 .comparison-count-filters button {
-  @apply flex min-h-14 items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-left text-xs transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-800 dark:hover:bg-slate-900;
+  @apply flex min-h-14 items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-left text-xs transition hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-800 dark:hover:bg-slate-900;
 }
 
 .comparison-count-filters button.is-active {
@@ -1795,7 +1806,7 @@ body {
 }
 
 .comparison-resource-button {
-  @apply grid min-w-[190px] max-w-[300px] gap-0.5 rounded text-left hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:text-emerald-200;
+  @apply grid min-w-[190px] max-w-[300px] gap-0.5 rounded text-left hover:text-emerald-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:text-emerald-200;
 }
 
 .comparison-resource-button strong,
@@ -1820,7 +1831,7 @@ body {
 }
 
 .comparison-category-list > button {
-  @apply hover:bg-emerald-100 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-emerald-950 dark:hover:text-emerald-200;
+  @apply hover:bg-emerald-100 hover:text-emerald-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-emerald-950 dark:hover:text-emerald-200;
 }
 
 .comparison-category-list > button.is-active {
@@ -1853,7 +1864,7 @@ body {
 }
 
 .comparison-inspect-button {
-  @apply min-h-8 rounded-md border border-slate-300 px-2 py-1 text-[10px] font-semibold hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:hover:bg-slate-800;
+  @apply min-h-8 rounded-md border border-slate-300 px-2 py-1 text-[10px] font-semibold hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:hover:bg-slate-800;
 }
 
 .comparison-change-summary {
@@ -1911,7 +1922,7 @@ body {
 }
 
 .access-evidence-summary-trigger {
-  @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md border border-transparent px-1.5 py-1 text-left transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:border-slate-700 dark:hover:bg-slate-900;
+  @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md border border-transparent px-1.5 py-1 text-left transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:border-slate-700 dark:hover:bg-slate-900;
 }
 
 .access-evidence-summary-state,
@@ -1978,7 +1989,7 @@ body {
 }
 
 .access-evidence-compatibility-actions > button {
-  @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-slate-300 bg-white px-1 font-mono font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800;
+  @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-slate-300 bg-white px-1 font-mono font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800;
 }
 
 .access-evidence-layer {
@@ -2010,7 +2021,7 @@ body {
 }
 
 .access-evidence-panel-header > button {
-  @apply min-h-9 flex-none rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:hover:bg-slate-800;
+  @apply min-h-9 flex-none rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:hover:bg-slate-800;
 }
 
 .access-evidence-panel-body {
@@ -2187,7 +2198,7 @@ body {
 }
 
 .access-evidence-provenance-disclosure > summary {
-  @apply cursor-pointer rounded-md px-1 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-slate-300 dark:hover:bg-slate-800;
+  @apply cursor-pointer rounded-md px-1 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-slate-300 dark:hover:bg-slate-800;
 }
 
 .access-evidence-provenance-disclosure dl {

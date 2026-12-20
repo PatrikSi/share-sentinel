@@ -18,6 +18,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Project policy settings](./project-policy-settings.md)
 - [Durable project notifications](./notifications.md)
 - [Dependency and image maintenance](./dependency-maintenance.md)
+- [UI loading, delivery and cache boundaries](./ui-performance-and-caching.md)
 - [Coverage history and evidence reports](./coverage-history-and-evidence-reports.md)
 - [Coverage and reports implementation review](./reviews/2026-09-19-coverage-and-reports.md)
 - [Comprehensive code review and remaining gates](./reviews/2026-12-03-comprehensive-code-review.md)

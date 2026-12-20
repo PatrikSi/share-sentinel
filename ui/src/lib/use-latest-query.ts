@@ -36,7 +36,7 @@ export function useLatestQuery<T>(initialData: T): {
   data: T;
   setData: Dispatch<SetStateAction<T>>;
   state: LatestQueryState;
-  run: (loader: (signal: AbortSignal) => Promise<T>, fallbackError?: string) => Promise<LatestQueryResult<T>>;
+  run: (loader: (signal: AbortSignal) => Promise<T>, fallbackError?: string, callerSignal?: AbortSignal) => Promise<LatestQueryResult<T>>;
   cancel: () => void;
   reset: (nextData: T) => void;
 } {
@@ -47,12 +47,19 @@ export function useLatestQuery<T>(initialData: T): {
   const mountedRef = useRef(true);
 
   const run = useCallback(
-    async (loader: (signal: AbortSignal) => Promise<T>, fallbackError = "The latest data could not be loaded."): Promise<LatestQueryResult<T>> => {
-      if (!mountedRef.current) return { status: "superseded" };
+    async (loader: (signal: AbortSignal) => Promise<T>, fallbackError = "The latest data could not be loaded.", callerSignal?: AbortSignal): Promise<LatestQueryResult<T>> => {
+      if (!mountedRef.current || callerSignal?.aborted) return { status: "superseded" };
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
       const sequence = ++sequenceRef.current;
+      const abortFromCaller = () => {
+        controller.abort(callerSignal?.reason);
+        if (!mountedRef.current || sequenceRef.current !== sequence) return;
+        controllerRef.current = null;
+        setState((current) => ({ ...current, status: current.lastConfirmedAt ? "ready" : "idle", error: null }));
+      };
+      callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
 
       setState((current) => ({
         ...current,
@@ -82,6 +89,7 @@ export function useLatestQuery<T>(initialData: T): {
         }));
         return { status: "error", error: normalized };
       } finally {
+        callerSignal?.removeEventListener("abort", abortFromCaller);
         if (sequenceRef.current === sequence) controllerRef.current = null;
       }
     },

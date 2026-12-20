@@ -2,12 +2,8 @@ import { createContext, ReactNode, useContext, useEffect, useState } from "react
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 
 import { apiFetch } from "@/lib/api";
-
-type UserMe = {
-  id: string;
-  email: string;
-  is_sysadmin: boolean;
-};
+import { useSession, useSessionGeneration } from "@/lib/auth";
+import { referenceQueries } from "@/lib/reference-query";
 
 export type DashboardProject = {
   id: string;
@@ -35,11 +31,15 @@ const DashboardWorkspaceContext = createContext<DashboardWorkspaceContextValue |
 export function DashboardWorkspaceProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const session = useSession();
+  const generation = useSessionGeneration();
   const [canCreateProject, setCanCreateProject] = useState(false);
   const [projectLoadError, setProjectLoadError] = useState<string | null>(null);
   const [projects, setProjects] = useState<DashboardProject[]>([]);
   const [projectsReady, setProjectsReady] = useState(false);
   const [dashboardProjectId, setDashboardProjectId] = useState("");
+  const [workspaceGeneration, setWorkspaceGeneration] = useState(generation);
+  const currentWorkspace = workspaceGeneration === generation;
 
   const inventoryMatch = matchPath("/projects/:projectId/inventory", location.pathname);
   const importMatch = matchPath("/projects/:projectId/import", location.pathname);
@@ -73,7 +73,7 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
       : runMatch
         ? "Run Explorer"
         : "Dashboard";
-  const selectedProject = routeProjectId || dashboardProjectId;
+  const selectedProject = routeProjectId || (currentWorkspace ? dashboardProjectId : "");
 
   useEffect(() => {
     if (routeProjectId) {
@@ -106,6 +106,7 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
   }
 
   function switchProject(projectId: string) {
+    referenceQueries.activateProject(projectId);
     setDashboardProjectId(projectId);
     if (!inProjectArea) return;
 
@@ -150,12 +151,11 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
     async function loadWorkspace() {
       setProjectsReady(false);
       try {
-        const [meData, projectData] = await Promise.all([
-          apiFetch("/auth/me", { signal: controller.signal }),
-          apiFetch("/projects", { signal: controller.signal }),
-        ]);
+        referenceQueries.activateProject(routeProjectId || selectedProject);
+        const projectData = await apiFetch("/projects", { signal: controller.signal });
         if (cancelled) return;
-        setCanCreateProject(!!(meData as UserMe | null)?.is_sysadmin);
+        setWorkspaceGeneration(generation);
+        setCanCreateProject(session.status === "authenticated" && !!session.user?.is_sysadmin);
         const rows = ((projectData as DashboardProject[]) || []) as DashboardProject[];
         setProjects(rows);
         setDashboardProjectId((current) => {
@@ -170,6 +170,7 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
         setProjectLoadError(null);
       } catch (err) {
         if (cancelled) return;
+        setWorkspaceGeneration(generation);
         setCanCreateProject(false);
         setProjects([]);
         setDashboardProjectId("");
@@ -186,20 +187,20 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
       cancelled = true;
       controller.abort();
     };
-  }, [routeProjectId]);
+  }, [routeProjectId, generation, session.status, session.user?.is_sysadmin]);
 
   const value = {
-    canCreateProject,
+    canCreateProject: currentWorkspace && canCreateProject,
     createProject,
     inProjectArea,
-    projectCount: projects.length,
-    projectLoadError,
+    projectCount: currentWorkspace ? projects.length : 0,
+    projectLoadError: currentWorkspace ? projectLoadError : null,
     projectSectionLabel,
-    projects,
-    projectsReady,
+    projects: currentWorkspace ? projects : [],
+    projectsReady: currentWorkspace && projectsReady,
     refreshProjects,
     selectedProject,
-    selectedProjectName: projects.find((project) => project.id === selectedProject)?.name || "",
+    selectedProjectName: currentWorkspace ? projects.find((project) => project.id === selectedProject)?.name || "" : "",
     switchProject,
   };
 

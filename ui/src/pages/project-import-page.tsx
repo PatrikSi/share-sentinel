@@ -10,7 +10,7 @@ import { ArtifactImport, ARTIFACT_SUFFIXES, formatFileSize, useArtifactImports }
 type Project = { id: string; name: string };
 type ProjectRoleStatus = "loading" | "ready" | "error";
 const buttonClass = "rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-700";
-const panelClass = "rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950";
+const panelClass = "rounded-lg border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-950";
 const fieldClass = "mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900";
 
 function importStatus(entry: ArtifactImport): string {

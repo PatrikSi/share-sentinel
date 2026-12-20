@@ -28,7 +28,7 @@ describe("Account security handoff through the application shell", () => {
 
   it("retains the logout-all confirmation when anonymous routing remounts the login page", async () => {
     render(<MemoryRouter initialEntries={["/account"]}><App /></MemoryRouter>);
-    fireEvent.click(screen.getByRole("button", { name: "Revoke all sessions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke all sessions" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Revoke all sessions" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.getByText("All sessions were revoked, including this browser. Sign in again to continue.")).toBeInTheDocument();
@@ -37,7 +37,7 @@ describe("Account security handoff through the application shell", () => {
 
   it("retains the password-change confirmation when anonymous routing remounts the login page", async () => {
     render(<MemoryRouter initialEntries={["/account"]}><App /></MemoryRouter>);
-    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "old-password" } });
+    fireEvent.change(await screen.findByLabelText("Current password"), { target: { value: "old-password" } });
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "new-password" } });
     fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "new-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Update password" }));

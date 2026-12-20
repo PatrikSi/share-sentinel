@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, type ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 
 import { AppFooter } from "@/components/app-footer";
@@ -7,44 +7,29 @@ import { StatePanel } from "@/components/state-panel";
 import { TopNav } from "@/components/top-nav";
 import { bootstrapSession, resetSession, useSession } from "@/lib/auth";
 import { DashboardWorkspaceProvider } from "@/lib/dashboard-workspace";
-import { AccountPage } from "@/pages/account-page";
+import { lazyRoute, prepareRequestedRoute } from "@/lib/route-modules";
 import { LoginPage } from "@/pages/login-page";
-import { ProjectsPage } from "@/pages/projects-page";
-import { SettingsApiTokensPage } from "@/pages/settings-api-tokens-page";
-import { SettingsAuditLogsPage } from "@/pages/settings-audit-logs-page";
-import { SettingsIamPage } from "@/pages/settings-iam-page";
-import { SettingsIamUserPage } from "@/pages/settings-iam-user-page";
-import { SettingsLayout } from "@/pages/settings-layout";
-import { SettingsOverviewPage } from "@/pages/settings-overview-page";
-import { SettingsProjectDetailPage } from "@/pages/settings-project-detail-page";
-import { SettingsProjectsPage } from "@/pages/settings-projects-page";
 
-const ComparisonPage = lazy(() =>
-  import("@/pages/comparison-page").then((module) => ({ default: module.ComparisonPage })),
-);
-const FindingsPage = lazy(() =>
-  import("@/pages/findings-page").then((module) => ({ default: module.FindingsPage })),
-);
-const ChangesPage = lazy(() =>
-  import("@/pages/changes-page").then((module) => ({ default: module.ChangesPage })),
-);
-const SourcesPage = lazy(() =>
-  import("@/pages/sources-page").then((module) => ({ default: module.SourcesPage })),
-);
-const SourceHistoryPage = lazy(() =>
-  import("@/pages/source-history-page").then((module) => ({ default: module.SourceHistoryPage })),
-);
-const ProjectInventoryPage = lazy(() =>
-  import("@/pages/project-inventory-page").then((module) => ({ default: module.ProjectInventoryPage })),
-);
-const RunDetailPage = lazy(() =>
-  import("@/pages/run-detail-page").then((module) => ({ default: module.RunDetailPage })),
-);
-const ProjectImportPage = lazy(() =>
-  import("@/pages/project-import-page").then((module) => ({ default: module.ProjectImportPage })),
-);
+const AccountPage = lazyRoute("AccountPage");
+const ProjectsPage = lazyRoute("ProjectsPage");
+const SettingsApiTokensPage = lazyRoute("SettingsApiTokensPage");
+const SettingsAuditLogsPage = lazyRoute("SettingsAuditLogsPage");
+const SettingsIamPage = lazyRoute("SettingsIamPage");
+const SettingsIamUserPage = lazyRoute("SettingsIamUserPage");
+const SettingsLayout = lazyRoute("SettingsLayout");
+const SettingsOverviewPage = lazyRoute("SettingsOverviewPage");
+const SettingsProjectDetailPage = lazyRoute("SettingsProjectDetailPage");
+const SettingsProjectsPage = lazyRoute("SettingsProjectsPage");
+const ComparisonPage = lazyRoute("ComparisonPage");
+const FindingsPage = lazyRoute("FindingsPage");
+const ChangesPage = lazyRoute("ChangesPage");
+const SourcesPage = lazyRoute("SourcesPage");
+const SourceHistoryPage = lazyRoute("SourceHistoryPage");
+const ProjectInventoryPage = lazyRoute("ProjectInventoryPage");
+const RunDetailPage = lazyRoute("RunDetailPage");
+const ProjectImportPage = lazyRoute("ProjectImportPage");
 
-function RequireAuth({ children }: { children: JSX.Element }) {
+function RequireAuth({ children }: { children: ReactElement }) {
   const location = useLocation();
   const session = useSession();
 
@@ -146,6 +131,10 @@ export function App() {
   const showNav = location.pathname !== "/" && session.status === "authenticated";
 
   useEffect(() => {
+    void prepareRequestedRoute(location.pathname).catch(() => undefined);
+  }, [location.pathname]);
+
+  useEffect(() => {
     if (session.status === "unknown") {
       void bootstrapSession();
     }
@@ -203,6 +192,7 @@ export function App() {
         tabIndex={-1}
       >
         <section className={showNav ? "app-content" : ""}>
+          <Suspense fallback={<div aria-live="polite" role="status"><StatePanel title="Loading workspace" description="Loading the selected page." /></div>}>
           <Routes>
             <Route path="/" element={<LoginPage />} />
             <Route
@@ -322,6 +312,7 @@ export function App() {
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </section>
       </main>
       <AppFooter />

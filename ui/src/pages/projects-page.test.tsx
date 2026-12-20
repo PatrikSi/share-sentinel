@@ -73,6 +73,27 @@ describe("ProjectsPage overview evidence", () => {
     });
   });
 
+  it("changes the run page and search without reloading unchanged project insights", async () => {
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path.endsWith("/inventory/stats")) return projectStats();
+      if (path.includes("/inventory/extensions?")) return { items: [] };
+      if (path.endsWith("/my-role")) return { role: "viewer" };
+      if (path.endsWith("/runs?limit=1")) return { items: [] };
+      if (path.includes("/runs?limit=50")) return { items: [runRecord("run-a", "Completed collection", "COMPLETE")], next_cursor: path.includes("cursor=") ? null : "second-page" };
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    render(<MemoryRouter initialEntries={["/projects/project-1"]}><Routes><Route path="/projects/:projectId" element={<ProjectsPage />} /></Routes></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Completed collection" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
+    const insightRequests = () => apiFetchMock.mock.calls.filter(([path]) => path.includes("/inventory/") || path.endsWith("/runs?limit=1"));
+    expect(insightRequests()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(apiFetchMock.mock.calls.some(([path]) => path.includes("cursor=second-page"))).toBe(true));
+    fireEvent.change(screen.getByPlaceholderText("Name or note"), { target: { value: "changed search" } });
+    await waitFor(() => expect(apiFetchMock.mock.calls.some(([path]) => path.includes("q=changed+search"))).toBe(true));
+    expect(insightRequests()).toHaveLength(3);
+  });
+
   it.each([
     { name: "connection-only", summary: { errors: 65_536, actionable_issues: 0, connection_observations: 65_536 }, issues: 0, connections: 65_536 },
     { name: "mixed", summary: { errors: 65_538, actionable_issues: 2, connection_observations: 65_536 }, issues: 2, connections: 65_536 },

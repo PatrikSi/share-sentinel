@@ -6,6 +6,7 @@ import { ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
+import { usePolicyCatalog } from "@/lib/use-policy-catalog";
 import { EvidenceReportDownload } from "@/components/evidence-report-download";
 import {
   buildFindingUpdatePayload,
@@ -21,7 +22,6 @@ import {
   type Finding,
   type FindingActivity,
   type FindingOccurrence,
-  type FindingPolicy,
   type FindingSeverity,
   type FindingStatus,
   type FindingSummary,
@@ -338,8 +338,7 @@ export function FindingsPage() {
   const [roleReady, setRoleReady] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
   const [roleReloadNonce, setRoleReloadNonce] = useState(0);
-  const [policies, setPolicies] = useState<FindingPolicy[]>([]);
-  const [policyError, setPolicyError] = useState<string | null>(null);
+  const { policies, policyError, retained: policyRetained, confirmedAt: policyConfirmedAt } = usePolicyCatalog(projectId);
   const [mutationBusy, setMutationBusy] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationInfo, setMutationInfo] = useState<string | null>(null);
@@ -394,15 +393,6 @@ export function FindingsPage() {
     return () => controller.abort();
   }, [projectId, roleReloadNonce]);
 
-  useEffect(() => {
-    if (!projectId) return;
-    const controller = new AbortController();
-    setPolicyError(null);
-    apiFetch(`/projects/${encodeURIComponent(projectId)}/finding-policies`, { signal: controller.signal })
-      .then((data) => !controller.signal.aborted && setPolicies(Array.isArray(data?.items) ? data.items as FindingPolicy[] : []))
-      .catch((caught) => { if (!controller.signal.aborted && !isAbortError(caught)) setPolicyError(caught instanceof Error ? caught.message : "Finding policies could not be loaded."); });
-    return () => controller.abort();
-  }, [projectId]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -581,6 +571,7 @@ export function FindingsPage() {
         {(status || severity || query || policyId || sourceId) ? <button className="inventory-button-secondary" onClick={() => { setStatus(""); setSeverity(""); setQuery(""); setPolicyId(""); setSourceId(""); resetPage(); }} type="button">Clear filters</button> : null}
       </section>
 
+      {policyRetained ? <p className="text-xs text-muted" role="status">Policy labels last confirmed at {policyConfirmedAt ? new Date(policyConfirmedAt).toLocaleTimeString() : "an earlier visit"}; checking current access and definitions.</p> : null}
       {policyError ? <StatusBanner tone="warning" title="Policy filter unavailable"><p>{policyError} The finding queue can still be filtered by severity, status, and search.</p></StatusBanner> : null}
       {sourceIdInvalid ? <StatusBanner tone="warning" title="Source scope is invalid"><p>The source parameter is not a complete UUID. No findings request is sent until the scope is cleared.</p><button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={() => setSourceId("")} type="button">Clear source scope</button></StatusBanner> : sourceId ? <StatusBanner title="Source-scoped findings"><p>Only findings registered to source <code>{sourceId}</code> are included.</p><button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={() => { setSourceId(""); resetPage(); }} type="button">Show all sources</button></StatusBanner> : null}
 

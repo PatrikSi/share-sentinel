@@ -185,7 +185,7 @@ export function LoginPage() {
 
   return (
     <section className="mx-auto mt-16 max-w-md">
-      <div className="panel rounded-lg p-6 shadow-sm">
+      <div className="panel rounded-lg p-6 shadow-xs">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Share Sentinel</p>
         <h1 className="text-2xl font-semibold tracking-tight">{registerMode ? "Create account" : "Sign in"}</h1>
 

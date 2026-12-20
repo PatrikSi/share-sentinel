@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, apiFetch, apiFetchAllPages, apiFetchBlob, apiUploadArtifact } from "@/lib/api";
 import { API_BASE } from "@/lib/runtime-config";
+import { referenceQueries } from "@/lib/reference-query";
+import { sessionGeneration } from "@/lib/auth";
 import { bootstrapSession, markSessionAnonymous, markSessionAuthenticated, resetSession, type SessionUser } from "@/lib/auth";
 
 afterEach(() => {
@@ -24,6 +26,19 @@ function captureLoginRedirects() {
 }
 
 describe("Late unauthorized responses after confirmed sign-out", () => {
+  it.each([200, 401])("rejects an earlier admin response after same-user demotion without replay or sign-out (%s)", async (status) => {
+    markSessionAuthenticated({ ...sessionUser, is_sysadmin: true });
+    let respond!: (value: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { respond = resolve; }));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = apiFetch("/settings/admin-read").catch((error: unknown) => error);
+    markSessionAuthenticated({ ...sessionUser, is_sysadmin: false });
+    respond(new Response("{}", { status, headers: { "content-type": "application/json" } }));
+    expect(await pending).toMatchObject({ message: expect.stringContaining("browser session changed") });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(await bootstrapSession()).toMatchObject({ status: "authenticated", user: { id: sessionUser.id, is_sysadmin: false } });
+  });
+
   it("rejects a paginated collection when login changes between pages instead of issuing a page under the new user", async () => {
     markSessionAuthenticated(sessionUser);
     let page = 0;
@@ -133,6 +148,17 @@ describe("Late unauthorized responses after confirmed sign-out", () => {
 });
 
 describe("apiFetch HTTP errors", () => {
+  it.each([401, 403])("evicts retained reference snapshots when another resource denies access (%s)", async (status) => {
+    markSessionAuthenticated(sessionUser);
+    referenceQueries.activateProject("project-a");
+    const scope = { subjectId: sessionUser.id, generation: sessionGeneration(), projectId: "project-a", kind: "finding-policy-catalog" as const, parameters: "", snapshot: "current-catalog", schema: 1 };
+    await referenceQueries.request(scope, async () => ["descriptive policy"]);
+    expect(referenceQueries.snapshot(scope)).not.toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "Project access denied" }), { status, headers: { "content-type": "application/json" } })));
+    await expect(apiFetch("/projects/project-a/inventory/items", {}, false)).rejects.toThrow();
+    expect(referenceQueries.snapshot(scope)).toBeNull();
+  });
+
   it.each([{}, { items: "invalid" }, { items: [], next_cursor: 42 }])("rejects malformed paginated data instead of treating it as an empty complete collection", async (body) => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })));
     await expect(apiFetchAllPages(() => "/settings/users")).rejects.toThrow("invalid paginated response");

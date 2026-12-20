@@ -7,6 +7,7 @@ import {
   responseErrorMessage,
 } from "@/lib/bounded-fetch";
 import { API_BASE, CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@/lib/runtime-config";
+import { referenceQueries } from "@/lib/reference-query";
 
 export { responseErrorMessage } from "@/lib/bounded-fetch";
 
@@ -77,6 +78,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, allowRefres
   const generation = sessionGeneration();
   const headers = new Headers(init.headers || {});
   const method = (init.method || "GET").toUpperCase();
+  if (UNSAFE_METHODS.has(method)) referenceQueries.invalidateSnapshots();
 
   const shouldSetJsonContentType =
     !!init.body &&
@@ -99,6 +101,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, allowRefres
     DEFAULT_REQUEST_TIMEOUT_MS,
   );
   requireCurrentSession(generation);
+  if (response.status === 401 || response.status === 403) referenceQueries.invalidateSnapshots();
   if (response.status === 401) {
     if (allowRefresh && !sessionIsAnonymous()) {
       const refreshed = await refreshAccessToken();
@@ -116,6 +119,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, allowRefres
 
   const body = await response.text();
   requireCurrentSession(generation);
+  if (UNSAFE_METHODS.has(method)) referenceQueries.invalidateSnapshots();
   return parseResponseBody(response, body);
 }
 
@@ -151,6 +155,7 @@ export async function apiFetchBlob(
     BLOB_REQUEST_TIMEOUT_MS,
   );
   requireCurrentSession(generation);
+  if (response.status === 401 || response.status === 403) referenceQueries.invalidateSnapshots();
   if (response.status === 401) {
     if (allowRefresh && !sessionIsAnonymous()) {
       const refreshed = await refreshAccessToken();
@@ -418,6 +423,7 @@ export async function apiUploadArtifact(
           rejectOnce(sessionChangedError());
           return;
         }
+        if (xhr.status === 401 || xhr.status === 403) referenceQueries.invalidateSnapshots();
         if (xhr.status === 401) {
           if (allowRefresh && !sessionIsAnonymous()) {
             let refreshed = false;

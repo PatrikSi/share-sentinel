@@ -8,57 +8,12 @@ import { CollectionContextPanel } from "@/components/provider-context";
 import { QueryStateNotice } from "@/components/query-state-notice";
 import { apiFetch } from "@/lib/api";
 import { useDashboardWorkspace } from "@/lib/dashboard-workspace";
-import { collectionContextProvider, type CollectionContext } from "@/lib/provider-context";
-import { CONNECTION_OBSERVATION_DESCRIPTION, runDiagnosticCounts, type RunSummary } from "@/lib/run-diagnostics";
-import { LatestQueryStatus, useLatestQuery } from "@/lib/use-latest-query";
-
-type RunProgress = {
-  line_offset?: number;
-  last_error?: string;
-  attempt_count?: number;
-  next_retry_at?: string;
-  [key: string]: unknown;
-};
-
-type Run = {
-  id: string;
-  name: string;
-  description: string | null;
-  status: string;
-  created_at: string;
-  artifact_size: number | null;
-  ingest_progress: RunProgress;
-  summary: RunSummary;
-  collection_context?: CollectionContext | null;
-};
-
-type ProjectStats = {
-  runs_total: number;
-  runs_complete: number;
-  runs_ingesting: number;
-  scope_runs: number;
-  endpoints: number;
-  shares: number;
-  items: number | null;
-  files: number | null;
-  directories: number | null;
-  file_types: number | null;
-  unique_hosts: number;
-  latest_run_at: string | null;
-  coverage?: {
-    state: "complete" | "partial" | "degraded" | "unavailable";
-    missing_aggregate_runs: number;
-    ingesting_runs: number;
-    counts_available: boolean;
-    extensions_complete: boolean;
-    reason_codes: string[];
-  };
-};
-
-type ExtensionStat = {
-  ext: string;
-  count: number;
-};
+import { collectionContextProvider } from "@/lib/provider-context";
+import { CONNECTION_OBSERVATION_DESCRIPTION, runDiagnosticCounts } from "@/lib/run-diagnostics";
+import type { LatestQueryStatus } from "@/lib/use-latest-query";
+import { useProjectInsights } from "@/lib/use-project-insights";
+import { useSettledPolling } from "@/lib/use-settled-polling";
+import type { Run, RunProgress } from "@/lib/project-dashboard";
 
 const RUN_STATUS_COLORS: Record<string, string> = {
   PENDING_UPLOAD: "bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-200",
@@ -152,7 +107,7 @@ function describeRunCardStatus(run: Run) {
 
 function StatTile({ label, value, detail }: { label: string; value: ReactNode; detail: ReactNode }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+    <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-950">
       <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">{label}</p>
       <p className="mt-2 text-2xl font-semibold tracking-tight">{value}</p>
       <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{detail}</p>
@@ -192,13 +147,7 @@ export function ProjectsPage() {
   const currentRunsRequestKeyRef = useRef<string | null>(currentRunsRequestKey);
   currentRunsRequestKeyRef.current = currentRunsRequestKey;
 
-  const statsQuery = useLatestQuery<{ projectId: string; value: ProjectStats | null } | null>(null);
-  const extensionsQuery = useLatestQuery<{
-    projectId: string;
-    value: ExtensionStat[];
-    countsAreLowerBounds: boolean;
-  } | null>(null);
-  const latestRunQuery = useLatestQuery<{ projectId: string; value: Run | null } | null>(null);
+  const { statsQuery, extensionsQuery, latestRunQuery, load: loadProjectInsights } = useProjectInsights(selectedProject);
   const [runToDelete, setRunToDelete] = useState<Run | null>(null);
   const [deletingRunId, setDeletingRunId] = useState<string | null>(null);
   const deletingRunRef = useRef<string | null>(null);
@@ -241,34 +190,12 @@ export function ProjectsPage() {
     setRunsProjectId(projectId);
   }
 
-  async function loadProjectInsights(projectId: string, signal?: AbortSignal) {
-    if (signal?.aborted || selectedProjectRef.current !== projectId) return;
-    await Promise.all([
-      statsQuery.run(async (querySignal) => {
-        const statsData = await apiFetch(`/projects/${projectId}/inventory/stats`, { signal: querySignal });
-        if (!statsData || typeof statsData !== "object") throw new Error("Inventory metrics returned an invalid response.");
-        return { projectId, value: statsData as ProjectStats };
-      }, "Inventory metrics could not be loaded."),
-      extensionsQuery.run(async (querySignal) => {
-        const extensionData = await apiFetch(`/projects/${projectId}/inventory/extensions?limit=8`, { signal: querySignal });
-        if (!extensionData || !Array.isArray(extensionData.items)) throw new Error("File-type evidence returned an invalid response.");
-        return {
-          projectId,
-          value: (((extensionData?.items as ExtensionStat[]) || []) as ExtensionStat[]).filter((entry) => !!entry.ext),
-          countsAreLowerBounds: extensionData?.counts_are_lower_bounds === true,
-        };
-      }, "The file-type breakdown could not be loaded."),
-      latestRunQuery.run(async (querySignal) => {
-        const latestRunData = await apiFetch(`/projects/${projectId}/runs?limit=1`, { signal: querySignal });
-        if (!latestRunData || !Array.isArray(latestRunData.items)) throw new Error("Latest run evidence returned an invalid response.");
-        return { projectId, value: ((latestRunData?.items as Run[]) || [])[0] || null };
-      }, "Latest run evidence could not be loaded."),
-    ]);
-  }
-
   async function refreshProjectSnapshot(projectId: string, pageCursor: string | null, signal?: AbortSignal) {
     if (signal?.aborted || selectedProjectRef.current !== projectId) return;
-    await Promise.all([loadRuns(projectId, pageCursor, signal), loadProjectInsights(projectId, signal)]);
+    const [runResult, insightResult] = await Promise.allSettled([loadRuns(projectId, pageCursor, signal), loadProjectInsights(projectId, signal)]);
+    if (runResult.status === "rejected") throw runResult.reason;
+    if (insightResult.status === "rejected") throw insightResult.reason;
+    if (insightResult.value) throw insightResult.value;
   }
 
   useEffect(() => {
@@ -323,9 +250,15 @@ export function ProjectsPage() {
       .finally(() => {
         if (!controller.signal.aborted && selectedProjectRef.current === selectedProject) setRunsLoading(false);
       });
-    void loadProjectInsights(selectedProject, controller.signal);
     return () => controller.abort();
   }, [selectedProject, cursor, reloadNonce, debouncedRunSearch, statusFilter]);
+
+  useEffect(() => {
+    if (!selectedProject) return;
+    const controller = new AbortController();
+    void loadProjectInsights(selectedProject, controller.signal);
+    return () => controller.abort();
+  }, [selectedProject, reloadNonce]);
 
   useEffect(() => {
     if (!selectedProject) {
@@ -357,45 +290,28 @@ export function ProjectsPage() {
   const extensionCountsAreLowerBounds =
     extensionsQuery.data?.projectId === selectedProject && extensionsQuery.data.countsAreLowerBounds;
   const scopedProjectRole = roleProjectId === selectedProject ? projectRole : null;
-  const shouldPoll = scopedRuns.some((run) => run.status === "UPLOADED" || run.status === "INGESTING");
+  const latestRun = latestRunQuery.data?.projectId === selectedProject ? latestRunQuery.data.value : null;
+  const shouldPoll = scopedRuns.some((run) => run.status === "UPLOADED" || run.status === "INGESTING")
+    || (scopedProjectStats?.runs_ingesting ?? 0) > 0
+    || latestRun?.status === "UPLOADED" || latestRun?.status === "INGESTING";
 
-  useEffect(() => {
-    if (!selectedProject || !shouldPoll) return;
-
-    let stopped = false;
-    let timer: number | null = null;
-    let refreshController: AbortController | null = null;
-
-    const poll = async () => {
-      const tickController = new AbortController();
-      refreshController = tickController;
-      const results = await Promise.allSettled([
-        refreshProjectSnapshot(selectedProject, cursor, tickController.signal),
-      ]);
-      if (stopped || tickController.signal.aborted || selectedProjectRef.current !== selectedProject) return;
-      const failed = results.find((result) => result.status === "rejected") as PromiseRejectedResult | undefined;
-      setRefreshWarning(
-        failed
-          ? `Live refresh is delayed; showing the last confirmed project state. ${failed.reason instanceof Error ? failed.reason.message : "Retry when the API is available."}`
-          : null,
-      );
-      timer = window.setTimeout(() => {
-        void poll();
-      }, 4000);
-    };
-
-    timer = window.setTimeout(() => {
-      void poll();
-    }, 4000);
-    return () => {
-      stopped = true;
-      if (timer !== null) window.clearTimeout(timer);
-      refreshController?.abort();
-    };
-  }, [cursor, debouncedRunSearch, selectedProject, shouldPoll, statusFilter]);
+  useSettledPolling({
+    enabled: !!selectedProject && shouldPoll,
+    scope: currentRunsRequestKey || "dashboard",
+    intervalMs: 4000,
+    run: async (signal) => {
+      try {
+        await refreshProjectSnapshot(selectedProject, cursor, signal);
+        if (!signal.aborted) setRefreshWarning(null);
+      } catch (caught) {
+        if (signal.aborted) return;
+        setRefreshWarning(`Live refresh is delayed; showing the last confirmed project state. ${caught instanceof Error ? caught.message : "Retry when the API is available."}`);
+        throw caught;
+      }
+    },
+  });
 
   const visibleRuns = scopedRuns;
-  const latestRun = latestRunQuery.data?.projectId === selectedProject ? latestRunQuery.data.value : null;
   const activeRunCount = scopedProjectStats?.runs_ingesting ?? null;
   const runsBusy = runsLoading || runSearch.trim() !== debouncedRunSearch;
 
@@ -521,7 +437,7 @@ export function ProjectsPage() {
     <section className="workspace">
       <div className="workspace-header">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_360px]">
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Project overview</p>
@@ -551,7 +467,7 @@ export function ProjectsPage() {
             {selectedProject ? (
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link
-                  className="rounded-2xl bg-emerald-600 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-emerald-500"
+                  className="rounded-2xl bg-emerald-700 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-emerald-800"
                   to={`/projects/${selectedProject}/inventory`}
                 >
                   Browse Inventory
@@ -580,7 +496,7 @@ export function ProjectsPage() {
             ) : null}
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Next action</p>
             <h2 className="mt-2 text-xl font-semibold">
               {!selectedProject
@@ -745,7 +661,7 @@ export function ProjectsPage() {
           </div>
 
           <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-            <aside className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+            <aside className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Run queue</p>
                 <h2 className="mt-2 text-xl font-semibold">Filter and navigate</h2>
@@ -817,7 +733,7 @@ export function ProjectsPage() {
                   </div>
                   <div>
                     <p className="text-sm font-semibold">Auto-refresh while ingesting</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Polling every 4 seconds when uploads are active.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Refreshes after requests settle while this tab is active.</p>
                   </div>
                 </div>
               </div>
@@ -861,7 +777,7 @@ export function ProjectsPage() {
                   return (
                     <article
                       key={run.id}
-                      className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700"
+                      className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-4">
                         <div className="min-w-0 flex-1">

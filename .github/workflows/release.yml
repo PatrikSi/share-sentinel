@@ -255,9 +255,17 @@ jobs:
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait --wait-timeout 120
       - name: Verify routes and complete ingest lifecycle
         run: |
+          ./scripts/check-ui-static-delivery.sh "$(docker compose -f docker-compose.yml -f docker-compose.dev.yml ps -q ui)" > "${RUNNER_TEMP}/ui-static-source.json"
           ./scripts/smoke-routes.sh http://localhost:18080
           ./scripts/smoke-ingest.sh http://localhost:18080 admin@example.com
           ./scripts/smoke-sharepoint-ingest.sh http://localhost:18080 admin@example.com
+      - name: Preserve source UI static-delivery evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-static-source-${{ github.job }}
+          path: ${{ runner.temp }}/ui-static-source.json
+          retention-days: 14
       - name: Stop development stack
         run: docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v --remove-orphans
       - name: Start production-style stack
@@ -405,7 +413,16 @@ jobs:
       - name: Start production stack from published images
         run: docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" up -d --wait --wait-timeout 180
       - name: Verify published production stack
-        run: ./scripts/smoke-production.sh http://localhost:18082 sentinel.example.com admin@example.com
+        run: |
+          ./scripts/check-ui-static-delivery.sh "$(docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" ps -q ui)" > "${RUNNER_TEMP}/ui-static-published.json"
+          ./scripts/smoke-production.sh http://localhost:18082 sentinel.example.com admin@example.com
+      - name: Preserve published UI static-delivery evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-static-published-${{ github.job }}
+          path: ${{ runner.temp }}/ui-static-published.json
+          retention-days: 14
       - name: Diagnose failed published stack
         if: failure()
         continue-on-error: true

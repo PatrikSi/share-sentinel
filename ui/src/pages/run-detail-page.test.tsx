@@ -7,7 +7,7 @@ import { RunDetailPage } from "@/pages/run-detail-page";
 
 const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
-vi.mock("@/lib/auth", () => ({ useSession: () => ({ status: "authenticated", user: { id: "user-1" } }) }));
+vi.mock("@/lib/auth", () => ({ useSessionGeneration: () => 0, useSession: () => ({ status: "authenticated", user: { id: "user-1" } }) }));
 
 const runPath = "/projects/project-1/runs/run-1";
 const connection = {

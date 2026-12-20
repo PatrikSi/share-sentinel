@@ -1,11 +1,11 @@
-FROM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS build
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 RUN apk upgrade --no-cache \
     && addgroup -S -g 10001 app \
     && adduser -S -D -H -u 10001 -G app app
@@ -19,7 +19,7 @@ RUN mkdir -p \
       /var/cache/nginx/fastcgi_temp \
       /var/cache/nginx/uwsgi_temp \
       /var/cache/nginx/scgi_temp \
-    && chown -R 10001:10001 /var/cache/nginx /usr/share/nginx/html
+    && chown -R 10001:10001 /var/cache/nginx /usr/share/nginx/html /etc/nginx/conf.d
 USER 10001:10001
 EXPOSE 3000
 CMD ["nginx", "-g", "daemon off;"]

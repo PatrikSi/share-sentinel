@@ -4,11 +4,13 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import type { AccessCapabilities } from "@/components/access-capability-cell";
 import { AccessEvidencePanel } from "@/components/access-evidence-panel";
 import { AccessEvidenceSummaryCell } from "@/components/access-evidence-summary";
+import { RunActivityPanel } from "@/components/run-activity-panel";
 import { HonestProgress } from "@/components/honest-progress";
 import { CollectionContextPanel, ExposureBadge, ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
+import { useSettledPolling } from "@/lib/use-settled-polling";
 import type { AccessEvidenceSummary } from "@/lib/access-evidence";
 import { useSession } from "@/lib/auth";
 import { copyText } from "@/lib/clipboard";
@@ -168,14 +170,6 @@ type RunIssue = {
   resource_name: string | null;
   path: string | null;
   created_at: string;
-};
-type RunActivityEvent = {
-  id: number;
-  ts: string;
-  action: string;
-  object_type: string;
-  object_id: string;
-  metadata: Record<string, unknown>;
 };
 type RunDetailTab = "overview" | "issues" | "diff" | "explore" | "search";
 const RUN_DETAIL_TABS: RunDetailTab[] = ["overview", "issues", "diff", "explore", "search"];
@@ -361,7 +355,7 @@ function ItemResultCard({ item }: { item: Item }) {
         {siteId ? <span className="max-w-full truncate" title={siteId}>Site: <code>{siteId}</code></span> : null}
       </div>
       {webUrl ? (
-        <a className="mt-2 inline-flex rounded text-xs font-semibold text-sky-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-sky-300" href={webUrl} rel="noreferrer" target="_blank">
+        <a className="mt-2 inline-flex rounded text-xs font-semibold text-sky-700 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-sky-300" href={webUrl} rel="noreferrer" target="_blank">
           {provider === "sharepoint" ? "Open in SharePoint" : "Open source item"} <span aria-hidden="true" className="ml-1">↗</span>
         </a>
       ) : item.web_url ? (
@@ -373,83 +367,6 @@ function ItemResultCard({ item }: { item: Item }) {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
-}
-
-function activityTitle(action: string): string {
-  switch (action) {
-    case "RUN_CREATED":
-      return "Run created";
-    case "ARTIFACT_UPLOADED":
-      return "Artifact uploaded";
-    case "INGEST_QUEUED":
-      return "Ingest queued";
-    case "INGEST_QUEUE_FALLBACK":
-      return "Ingest queued via fallback";
-    case "INGEST_STARTED":
-      return "Worker started ingest";
-    case "INGEST_PAUSED":
-      return "Worker paused ingest safely";
-    case "INGEST_RETRY_SCHEDULED":
-      return "Ingest retry scheduled";
-    case "INGEST_COMPLETED":
-      return "Worker completed ingest";
-    case "INGEST_FAILED":
-      return "Worker failed ingest";
-    default:
-      return action.replaceAll("_", " ").toLowerCase();
-  }
-}
-
-function activityDetail(event: RunActivityEvent): string {
-  if (event.action === "ARTIFACT_UPLOADED") {
-    const size = typeof event.metadata.size === "number" ? event.metadata.size : Number(event.metadata.size || 0);
-    const contentType = typeof event.metadata.content_type === "string" ? event.metadata.content_type : "unknown type";
-    return `Stored ${formatBytes(size)} as ${contentType}.`;
-  }
-
-  if (event.action === "INGEST_STARTED") {
-    const resumeFromLine = Number(event.metadata.resume_from_line || 0);
-    const worker = typeof event.metadata.worker === "string" ? event.metadata.worker : "worker";
-    return `${worker} started from line ${resumeFromLine.toLocaleString()}.`;
-  }
-
-  if (event.action === "INGEST_COMPLETED") {
-    const counts = (event.metadata.counts || {}) as Record<string, unknown>;
-    const lineOffset = Number(event.metadata.line_offset || 0);
-    const diagnostics = typeof counts.actionable_issues === "number" && typeof counts.connection_observations === "number"
-      ? `${counts.actionable_issues.toLocaleString()} collection issues and ${counts.connection_observations.toLocaleString()} connection observations`
-      : `${Number(counts.errors || 0).toLocaleString()} diagnostic records`;
-    return `Finished at line ${lineOffset.toLocaleString()} with ${Number(counts.endpoints || 0).toLocaleString()} sources, ${Number(counts.resources || 0).toLocaleString()} resources, ${Number(counts.items || 0).toLocaleString()} items, and ${diagnostics}.`;
-  }
-
-  if (event.action === "INGEST_PAUSED") {
-    const lineOffset = Number(event.metadata.line_offset || 0);
-    const worker = typeof event.metadata.worker === "string" ? event.metadata.worker : "worker";
-    return `${worker} checkpointed at line ${lineOffset.toLocaleString()} during shutdown. Another worker can resume the run.`;
-  }
-
-  if (event.action === "INGEST_FAILED") {
-    return typeof event.metadata.error === "string" ? event.metadata.error : "The worker reported a failure.";
-  }
-
-  if (event.action === "INGEST_RETRY_SCHEDULED") {
-    const attempt = Number(event.metadata.attempt_count || 0);
-    const nextRetryAt = typeof event.metadata.next_retry_at === "string" ? event.metadata.next_retry_at : null;
-    const error = typeof event.metadata.error === "string" ? event.metadata.error : "The previous ingest attempt failed.";
-    const parsedRetry = nextRetryAt ? new Date(nextRetryAt) : null;
-    const retryLabel = parsedRetry && !Number.isNaN(parsedRetry.getTime()) ? parsedRetry.toLocaleString() : "the scheduled retry time";
-    return `${error} Retry attempt ${Math.max(1, attempt + 1)} is scheduled for ${retryLabel}.`;
-  }
-
-  if (event.action === "INGEST_QUEUED" || event.action === "INGEST_QUEUE_FALLBACK") {
-    return "The artifact has been handed off to the background worker queue.";
-  }
-
-  if (event.action === "RUN_CREATED") {
-    return "The run record was created and is ready for artifact upload.";
-  }
-
-  return "Recorded run activity.";
 }
 
 function describeRunStatus(run: RunInfo | null) {
@@ -651,9 +568,6 @@ export function RunDetailPage() {
   const [issueHistory, setIssueHistory] = useState<Array<string | null>>([]);
   const [issueNext, setIssueNext] = useState<string | null>(null);
   const [selectedIssueId, setSelectedIssueId] = useState<number | null>(null);
-  const [activityEvents, setActivityEvents] = useState<RunActivityEvent[]>([]);
-  const [activityLoading, setActivityLoading] = useState(false);
-  const [activityError, setActivityError] = useState<string | null>(null);
   const [artifactCopyStatus, setArtifactCopyStatus] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -817,8 +731,6 @@ export function RunDetailPage() {
     setIssues([]);
     setIssuesError(null);
     setSelectedIssueId(null);
-    setActivityEvents([]);
-    setActivityError(null);
     setArtifactCopyStatus(null);
     setSelectedEvidenceResource(readInitialEvidenceResource());
     setCreatingComparison(false);
@@ -902,43 +814,21 @@ export function RunDetailPage() {
 
   const shouldPollRun = run?.status === "UPLOADED" || run?.status === "INGESTING";
 
-  useEffect(() => {
-    if (!projectId || !runId || !shouldPollRun) return;
-    let stopped = false;
-    let timer: number | null = null;
-    let refreshController: AbortController | null = null;
-
-    const poll = async () => {
-      const tickController = new AbortController();
-      refreshController = tickController;
+  useSettledPolling({
+    enabled: !!projectId && !!runId && shouldPollRun,
+    scope: `${projectId}:${runId}:${reloadNonce}`,
+    intervalMs: 4000,
+    run: async (signal) => {
       try {
-        const data = await apiFetch(`/projects/${projectId}/runs/${runId}`, { signal: tickController.signal });
-        if (!stopped && !tickController.signal.aborted) {
-          setRun(data as RunInfo);
-          setRefreshWarning(null);
-        }
-      } catch (err) {
-        if (!stopped && !tickController.signal.aborted && !isAbortError(err)) {
-          setRefreshWarning(
-            `Live run refresh is delayed; showing the last confirmed state. ${err instanceof Error ? err.message : "Retry when the API is available."}`,
-          );
-        }
+        const data = await apiFetch(`/projects/${projectId}/runs/${runId}`, { signal });
+        if (!signal.aborted) { setRun(data as RunInfo); setRefreshWarning(null); }
+      } catch (caught) {
+        if (signal.aborted || isAbortError(caught)) return;
+        setRefreshWarning(`Live run refresh is delayed; showing the last confirmed state. ${caught instanceof Error ? caught.message : "Retry when the API is available."}`);
+        throw caught;
       }
-      if (stopped || tickController.signal.aborted) return;
-      timer = window.setTimeout(() => {
-        void poll();
-      }, 4000);
-    };
-
-    timer = window.setTimeout(() => {
-      void poll();
-    }, 4000);
-    return () => {
-      stopped = true;
-      if (timer !== null) window.clearTimeout(timer);
-      refreshController?.abort();
-    };
-  }, [projectId, reloadNonce, runId, shouldPollRun]);
+    },
+  });
 
   useEffect(() => {
     setIssueCursor(null);
@@ -989,24 +879,6 @@ export function RunDetailPage() {
     return () => controller.abort();
   }, [projectId, reloadNonce, runId, debouncedIssueSearch, issueSeverity, issueCategory, issueCursor, activeTab, run?.summary?.errors, run?.summary?.actionable_issues, run?.summary?.connection_observations, run?.status]);
 
-  useEffect(() => {
-    if (!projectId || !runId) return;
-    const controller = new AbortController();
-    setActivityLoading(true);
-    setActivityError(null);
-    setActivityEvents([]);
-    apiFetch(`/projects/${projectId}/runs/${runId}/activity?limit=12`, { signal: controller.signal })
-      .then((data) => {
-        if (!controller.signal.aborted) setActivityEvents((data?.items || []) as RunActivityEvent[]);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) setActivityError(err.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setActivityLoading(false);
-      });
-    return () => controller.abort();
-  }, [projectId, reloadNonce, runId, run?.status, run?.summary?.errors]);
 
   useEffect(() => {
     setEndpointCursor(null);
@@ -1307,7 +1179,6 @@ export function RunDetailPage() {
     setBaselineOptionsError(null);
     setDiffError(null);
     setIssuesError(null);
-    setActivityError(null);
     setEndpointsError(null);
     setResourcesError(null);
     setItemsError(null);
@@ -1433,7 +1304,7 @@ export function RunDetailPage() {
     return (
       <section className="workspace">
         <div className="workspace-header">
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Run explorer</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">{displayingLoadingState ? "Loading run details" : "Run details unavailable"}</h1>
             <p className="mt-2 break-all text-sm text-slate-600 dark:text-slate-300">Run ID: {runId || "Not available"}</p>
@@ -1475,7 +1346,7 @@ export function RunDetailPage() {
     <section className="workspace">
       <div className="workspace-header gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_360px]">
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Run explorer</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">{run?.name || "Run explorer"}</h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Run ID: {runId}</p>
@@ -1507,7 +1378,7 @@ export function RunDetailPage() {
             ) : null}
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Run status</p>
             {run ? (
               <>
@@ -1594,7 +1465,7 @@ export function RunDetailPage() {
             </button>
           ))}
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">{RUN_DETAIL_TAB_COPY[activeTab].description}</p>
+        <p className="text-xs text-muted dark:text-slate-400">{RUN_DETAIL_TAB_COPY[activeTab].description}</p>
 
         {error ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-rose-100 p-3 text-sm text-rose-700 dark:bg-rose-900/20 dark:text-rose-200" role="alert">
@@ -1794,33 +1665,9 @@ export function RunDetailPage() {
                   </div>
                 </div>
               ) : (
-                !diffLoading && <p className="text-sm text-slate-500">No earlier complete run is available for comparison yet.</p>
+                !diffLoading && <p className="text-sm text-muted dark:text-slate-400">No earlier complete run is available for comparison yet.</p>
               )}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Run Activity</p>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Collector lifecycle and worker checkpoints for this run.</p>
-                  </div>
-                  {activityLoading ? <span className="text-xs text-slate-500">Refreshing...</span> : null}
-                </div>
-                {activityError ? <p className="mt-3 text-sm text-rose-700 dark:text-rose-300">{activityError}</p> : null}
-                {activityEvents.length > 0 ? (
-                  <ol className="mt-4 space-y-3">
-                    {activityEvents.map((event) => (
-                      <li className="border-l-2 border-slate-300 pl-4 dark:border-slate-700" key={event.id}>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold">{activityTitle(event.action)}</p>
-                          <span className="text-xs text-slate-500">{new Date(event.ts).toLocaleString()}</span>
-                        </div>
-                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{activityDetail(event)}</p>
-                      </li>
-                    ))}
-                  </ol>
-                ) : !activityLoading ? (
-                  <p className="mt-3 text-sm text-slate-500">No run activity is available yet.</p>
-                ) : null}
-              </div>
+              <RunActivityPanel projectId={projectId} runId={runId} status={run?.status} errorCount={run?.summary?.errors} reloadNonce={reloadNonce} formatBytes={formatBytes} />
             </div>
           </div>
         </div>
@@ -2217,7 +2064,7 @@ export function RunDetailPage() {
                   ) : null}
                 </div>
               ) : (
-                <p className="mt-3 text-sm text-slate-500">No earlier complete run is available for comparison yet.</p>
+                <p className="mt-3 text-sm text-muted dark:text-slate-400">No earlier complete run is available for comparison yet.</p>
               )
             ) : null}
           </div>

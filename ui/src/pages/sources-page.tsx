@@ -5,6 +5,7 @@ import { ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
+import { useSettledPolling } from "@/lib/use-settled-polling";
 import { sourceHistoryPath } from "@/lib/coverage";
 import {
   automaticBaselineIsActive,
@@ -302,26 +303,14 @@ export function SourcesPage() {
     return () => controller.abort();
   }, [detailNonce, projectId, selectedId]);
 
-  useEffect(() => {
-    const monitoringActive = monitoringEvaluationIsActive(detail?.coverage?.monitoring_findings)
-      || automaticBaselineIsActive(detail?.coverage?.automatic_baseline);
-    if (!monitoringActive || detailLoading || loading) return;
-    // Schedule only after the previous detail request has settled. A fixed
-    // interval could repeatedly abort a slow but otherwise healthy request.
-    const timer = window.setTimeout(() => {
-      setDetailNonce((value) => value + 1);
-      setReloadNonce((value) => value + 1);
-    }, detailError ? 15_000 : 5_000);
-    return () => window.clearTimeout(timer);
-  }, [
-    detail?.id,
-    detail?.coverage?.automatic_baseline?.findings_evaluation_state,
-    detail?.coverage?.automatic_baseline?.state,
-    detail?.coverage?.monitoring_findings?.state,
-    detailError,
-    detailLoading,
-    loading,
-  ]);
+  const monitoringActive = monitoringEvaluationIsActive(detail?.coverage?.monitoring_findings)
+    || automaticBaselineIsActive(detail?.coverage?.automatic_baseline);
+  useSettledPolling({
+    enabled: monitoringActive && !detailLoading && !loading,
+    scope: `${projectId}:${selectedId}`,
+    intervalMs: detailError ? 15_000 : 5_000,
+    run: () => { setDetailNonce((value) => value + 1); setReloadNonce((value) => value + 1); },
+  });
 
   function resetPage() { setCursor(null); setCursorHistory([]); }
 

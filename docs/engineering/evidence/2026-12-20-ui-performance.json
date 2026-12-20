@@ -1,0 +1,832 @@
+{
+  "source_manifest": {
+    "files": [
+      {
+        "path": "ui/Dockerfile",
+        "sha256": "25abfa5673c63244a5297089425155b7991f6cad76902f5d713c59d30c581eee"
+      },
+      {
+        "path": "ui/docker-entrypoint.d/40-runtime-config.sh",
+        "sha256": "b77b0f9edb564068a04a3f9f3b2c4ec5a7cf1de7c21c311576595137506476dc"
+      },
+      {
+        "path": "ui/nginx.conf",
+        "sha256": "fdf1f225aada8954e85464a88a6ec8358f8af612ced927ee70c3bae243a55ffe"
+      },
+      {
+        "path": "ui/package-lock.json",
+        "sha256": "0bd6828deab54eeabc9d39f26c99d9a22f3d4610181ef044297620e89e38e041"
+      },
+      {
+        "path": "ui/package.json",
+        "sha256": "bc8b81d8478898d53807dcb7d40917af54bce1a4c07f56175397e6babb98b8cc"
+      },
+      {
+        "path": "ui/postcss.config.js",
+        "sha256": null
+      },
+      {
+        "path": "ui/scripts/check-static-delivery.mjs",
+        "sha256": "fd452aa0b5c7df275897f056805e59f7fb4da4cb8d03d3e5294e75dc93ddb388"
+      },
+      {
+        "path": "ui/src/App.test.tsx",
+        "sha256": "427531f07914f484bc5eedcaa52a3c89c08087f0c5878121eafbc8312b2ee286"
+      },
+      {
+        "path": "ui/src/App.tsx",
+        "sha256": "8fc07b1bdfc882e7c43dbfb6ca2c948af980a234671679a30a47efb43efe7d4b"
+      },
+      {
+        "path": "ui/src/components/project-nav.tsx",
+        "sha256": "1a12945547456b98f40974e97468a1e2a85f6c7d1720727246f045908d5218f0"
+      },
+      {
+        "path": "ui/src/components/run-activity-panel.test.tsx",
+        "sha256": "d3355c0b274675c16ee1db59568f47b40c5824300064bdd8e6e401c9dc5b606e"
+      },
+      {
+        "path": "ui/src/components/run-activity-panel.tsx",
+        "sha256": "fa5853c642a40424a6271215c8b09e25294e0f9be1d9608d70f954023bdb224f"
+      },
+      {
+        "path": "ui/src/components/top-nav.tsx",
+        "sha256": "6918b2f7068ed486dcbc83723fb0d8daa0fe8fb8f5153051cab5eb3949b233b8"
+      },
+      {
+        "path": "ui/src/lib/api.test.ts",
+        "sha256": "0be7408b3ca1ae6108af950158761d85be756e2a7ba725475927a2bef893ffec"
+      },
+      {
+        "path": "ui/src/lib/api.ts",
+        "sha256": "7b2fe3d00b74a7490a482bcf3df3478f364e93d9ba3d2284e802cf842e990e26"
+      },
+      {
+        "path": "ui/src/lib/auth.test.ts",
+        "sha256": "f2754e4ce195bba708e9efc6a9182dfa46b88004515d0e389ace0e2c02725b0a"
+      },
+      {
+        "path": "ui/src/lib/auth.ts",
+        "sha256": "aa96e743e32526efb7683821105866753fdc43406d58472381d0e32579def61b"
+      },
+      {
+        "path": "ui/src/lib/dashboard-workspace.test.tsx",
+        "sha256": "426ea9e622a4a01f0dce83b77b527c9c9d2edcb44e7fb034798ef22ad1334d26"
+      },
+      {
+        "path": "ui/src/lib/dashboard-workspace.tsx",
+        "sha256": "9a4da822f6e7c2b41889a47b8697481a9e7d521caf56f70026b7bf8ce921f128"
+      },
+      {
+        "path": "ui/src/lib/project-dashboard.ts",
+        "sha256": "d9523f9e17ef2d000b7ee58d61b05b8ea0baa76c1327847edea012bf915635b0"
+      },
+      {
+        "path": "ui/src/lib/reference-query.test.ts",
+        "sha256": "ee70f5b43a8745cb393949381f414d7956a1b8b4211b6ffc74d91e3aca1d7899"
+      },
+      {
+        "path": "ui/src/lib/reference-query.ts",
+        "sha256": "8116dcd971752eaca387fe52452a0b31a26a52c2083843c468abd365ccdadac0"
+      },
+      {
+        "path": "ui/src/lib/route-modules.test.tsx",
+        "sha256": "13e74bfa547ccf6c0067aa1d5d529fdc4fbee6932447a16ea5f18805f135a6de"
+      },
+      {
+        "path": "ui/src/lib/route-modules.ts",
+        "sha256": "b228ba2cc8b6aa02ea87fde8eb183af135aa7940c8262d944eb1b50b392d76a3"
+      },
+      {
+        "path": "ui/src/lib/runtime-config.ts",
+        "sha256": "7d48af780b9b7dbc59ed227047223cfbfe94823b3725b1a9aa9d618083dff23e"
+      },
+      {
+        "path": "ui/src/lib/use-inventory-preferences.test.tsx",
+        "sha256": "66c02d43eb56ff728ec959e2bea2de7927387ed7f3960e1edc845251f3350fdb"
+      },
+      {
+        "path": "ui/src/lib/use-inventory-preferences.ts",
+        "sha256": "d4fbfef9e6f2abce4a7c23aa0d4661f3640bde9efb59c033bb1e8d2111cd01ea"
+      },
+      {
+        "path": "ui/src/lib/use-latest-query.test.tsx",
+        "sha256": "bb7d6f2680f4d5c1ed192569e052e5de26765e586166a93cb9c22c158bb939c8"
+      },
+      {
+        "path": "ui/src/lib/use-latest-query.ts",
+        "sha256": "79c14cd788a3cc438e6a1812e45c72c792d12981d09022a741ebbe1201e06fdc"
+      },
+      {
+        "path": "ui/src/lib/use-modal-panel.ts",
+        "sha256": "c486cd94d7d36a29e677eec0575242f679327a049dca063c2249a533fc4de31b"
+      },
+      {
+        "path": "ui/src/lib/use-policy-catalog.test.tsx",
+        "sha256": "f19e0a9f973720fae77fdf9880410528837cf43a6165d8a4ef257da77529ffe3"
+      },
+      {
+        "path": "ui/src/lib/use-policy-catalog.ts",
+        "sha256": "0673acdc736d132b939e018d1a0c95b083197b1ccd57a22599adbdf1638e50f7"
+      },
+      {
+        "path": "ui/src/lib/use-project-insights.ts",
+        "sha256": "2095cc3a86f85db943b9aeeee0f992657a1862309c9ba48897cc8cd655f6f538"
+      },
+      {
+        "path": "ui/src/lib/use-settled-polling.test.tsx",
+        "sha256": "e3fb11c07e33af1dde8bf701b7121846ddcd432c06bab84273b2af5764c9804d"
+      },
+      {
+        "path": "ui/src/lib/use-settled-polling.ts",
+        "sha256": "9f72d629b80bf70ed24de8880395a27ca68722284aa53d44e90e9b3edc8ba372"
+      },
+      {
+        "path": "ui/src/pages/comparison-page.tsx",
+        "sha256": "8ac45de83fd1386f179a12788c0d8fc05d84f725794d14f4057e6f52e9a3f519"
+      },
+      {
+        "path": "ui/src/pages/findings-page.tsx",
+        "sha256": "8eaaa4c1cc1b696a5f75a2f0e35d9e782e4e62706bfefd1333798a901cb5b06a"
+      },
+      {
+        "path": "ui/src/pages/login-page.tsx",
+        "sha256": "5798d795795e4f99f939304ef8d6c467b2a621ec5aa567d7fc815b2c2bf21b5f"
+      },
+      {
+        "path": "ui/src/pages/project-import-page.tsx",
+        "sha256": "6168d90ce4c21b2744fdb5e9476907aee218d63545dd9b1328eabbc23757c90d"
+      },
+      {
+        "path": "ui/src/pages/project-inventory-page.tsx",
+        "sha256": "6bd8323edb42f617179521f8ca61136e88d6d09b52b0a8691e74e35331eab4df"
+      },
+      {
+        "path": "ui/src/pages/projects-page.test.tsx",
+        "sha256": "a23590e59fc4743ccb388553a20744a8dc4648cf6b1f69fcdd060b0a616a99ff"
+      },
+      {
+        "path": "ui/src/pages/projects-page.tsx",
+        "sha256": "a180d4e045342761fc77c04514fa28a4ff1c28bccb753fec4fdd6ecbe8e9b6e2"
+      },
+      {
+        "path": "ui/src/pages/projects-polling-settlement.test.tsx",
+        "sha256": "5cf4f634f49f6f3e5367e9e578b123ea9824604daf323976209cd140c668e17f"
+      },
+      {
+        "path": "ui/src/pages/projects-polling.test.tsx",
+        "sha256": "a1c6ccd62f8040217a4479b327e03b779b62dfda73cf943aefa95448dbfdeefc"
+      },
+      {
+        "path": "ui/src/pages/run-detail-page.test.tsx",
+        "sha256": "b3766bb7d646023b3c440f7b21c9b33cb509b65712c11293cef7e0383ac9a8f9"
+      },
+      {
+        "path": "ui/src/pages/run-detail-page.tsx",
+        "sha256": "fe4e749e337b6e31ec2fd9e5ae8efe319f4f9a95f4b2425fec91adf2e7970247"
+      },
+      {
+        "path": "ui/src/pages/sources-page.tsx",
+        "sha256": "78da7c4144bab85afbdb07e44e6d76a47eef9eefce30e30db56a3e126f5ed2f4"
+      },
+      {
+        "path": "ui/src/styles.css",
+        "sha256": "6945d96e16f58e25c07aec632b9b2cee8bf211898bbc6bb3562f4e9d670de61c"
+      },
+      {
+        "path": "ui/tsconfig.json",
+        "sha256": "bcac013dae813c331930dcd4fde4b70d5a5bbfb71debe6e7bdce72db78d888ec"
+      },
+      {
+        "path": "ui/vite.config.mts",
+        "sha256": "9b90eb1ff3416e9add9264db243593649937e007ad989627ac9885478dcc5267"
+      },
+      {
+        "path": "ui/vite.config.ts",
+        "sha256": null
+      }
+    ],
+    "fingerprint": "a06fdf2d4795e49e57425920e77f8812fcb90de12865e389879d641fe7cb0a34"
+  },
+  "source_manifest_sha256": "7edfe93c13147e7be8e9720cc01bcb053edd2bd25458440271c17b069b700e08",
+  "author_completion": {
+    "source_manifest_sha256": "7edfe93c13147e7be8e9720cc01bcb053edd2bd25458440271c17b069b700e08",
+    "source_files": 51,
+    "final_test_image": "share-sentinel-ui-perf-tests:review-final-20261220",
+    "final_test_image_id": "sha256:b0c9830ba1beb857cacd059829d4f90acb95ac85b24545e4745aeaa7fdf64f19",
+    "final_runtime_image": "share-sentinel-ui-perf:review-final-20261220",
+    "final_runtime_image_id": "sha256:b0269b009425b8f883002c8c0f7d5705c97aed0857427195e7afffa12237b904",
+    "final_tests": {
+      "node": "26.15.1",
+      "cpus": 2,
+      "memory": "2g",
+      "files": 40,
+      "passed": 234,
+      "typecheck": "pass",
+      "production_build": "pass"
+    },
+    "independent_review": {
+      "reviewer": "API agent separate session",
+      "files_hash_verified": 51,
+      "focused_files": 5,
+      "focused_passed": 15,
+      "external_profile_probe": "pass",
+      "remaining_findings": []
+    },
+    "static_delivery_on_off": "pass",
+    "runtime_config_cases": 9,
+    "required_lock_build": "pass",
+    "missing_lock_negative_copy_failure": "pass",
+    "browser_scope": "Three-engine baseline/updated healthy routes;32 Chromium axe cases16baseline+16updated and48timing samples; precedes final allSettled failure-path/security-profile-generation/required-lock closures. Final-image workflow/static/runtime proofs separately passed. Local fixed80ms synthetic API, not backend/production load or p95/SLO.",
+    "final_browser_workflows": "pass",
+    "artifact_index_sha256": "bcc39757540ff3478eb10562535aa7123810edc164963549f8ea4fb451439300",
+    "private_resources_removed": true
+  },
+  "independent_final_review": {
+    "review_scope": "Independent review of last allSettled graph closure and known-profile boundary correction; earlier broad UI review is root-owned. Verified final51file source/image identity. No UI source writes by reviewer.",
+    "manifest_sha256": "7edfe93c13147e7be8e9720cc01bcb053edd2bd25458440271c17b069b700e08",
+    "manifest_fingerprint": "a06fdf2d4795e49e57425920e77f8812fcb90de12865e389879d641fe7cb0a34",
+    "image_id": "sha256:b0c9830ba1beb857cacd059829d4f90acb95ac85b24545e4745aeaa7fdf64f19",
+    "node": "v26.15.1",
+    "source_image_mismatches": [],
+    "host_source_mismatches": [],
+    "tests": "15 passed across5files3.64s exactNode26.15.1/2CPUs/2GiB; includes outside-repo independent profile-demotion regression and existing polling-settlement negative-control regression",
+    "log_sha256": "9f1a2d899142198a4cf994cf0618426a86f45a2e6066e6182a4ef908169f2fb7",
+    "initial_counterexample_log_sha256": "00ce3f2e52a41d8231c148aeb97254468718a7d8d30b5a067b08a87da86fb165",
+    "resolved_finding": "Same-user sysadmin demotion previously retained adminproject list/canCreate:true while fresh projects pending. New known-profile authGeneration boundary clears presentation and invalidates pending responses; external probe nowpasses.",
+    "findings": []
+  },
+  "root_earlier_independent_review": {
+    "reviewed_manifest_sha256": "e0c365b54ade3739420877ecada15a49b6d4c9d6b6a4bba9cc1c20e78b2fdfa1",
+    "reviewed_fingerprint": "6584b6330ac95ee115ad6fabf899eb1de7d196f90368c6d6bb4dfa110a88f782",
+    "image_id": "sha256:6ad06927e5d1d91e2d8462129ee7008c9e981792a050227952d0ef8d9f6b28c2",
+    "image_source_mismatches": [],
+    "files": [
+      {
+        "path": "ui/Dockerfile",
+        "sha256": "7ee98059a38132a8ce6c5facc9be9909ea8b52c6ddd2b9dd58bd83d2741ba79f"
+      },
+      {
+        "path": "ui/docker-entrypoint.d/40-runtime-config.sh",
+        "sha256": "b77b0f9edb564068a04a3f9f3b2c4ec5a7cf1de7c21c311576595137506476dc"
+      },
+      {
+        "path": "ui/nginx.conf",
+        "sha256": "fdf1f225aada8954e85464a88a6ec8358f8af612ced927ee70c3bae243a55ffe"
+      },
+      {
+        "path": "ui/package-lock.json",
+        "sha256": "0bd6828deab54eeabc9d39f26c99d9a22f3d4610181ef044297620e89e38e041"
+      },
+      {
+        "path": "ui/package.json",
+        "sha256": "bc8b81d8478898d53807dcb7d40917af54bce1a4c07f56175397e6babb98b8cc"
+      },
+      {
+        "path": "ui/postcss.config.js",
+        "sha256": null
+      },
+      {
+        "path": "ui/scripts/check-static-delivery.mjs",
+        "sha256": "fd452aa0b5c7df275897f056805e59f7fb4da4cb8d03d3e5294e75dc93ddb388"
+      },
+      {
+        "path": "ui/src/App.test.tsx",
+        "sha256": "427531f07914f484bc5eedcaa52a3c89c08087f0c5878121eafbc8312b2ee286"
+      },
+      {
+        "path": "ui/src/App.tsx",
+        "sha256": "8fc07b1bdfc882e7c43dbfb6ca2c948af980a234671679a30a47efb43efe7d4b"
+      },
+      {
+        "path": "ui/src/components/project-nav.tsx",
+        "sha256": "1a12945547456b98f40974e97468a1e2a85f6c7d1720727246f045908d5218f0"
+      },
+      {
+        "path": "ui/src/components/run-activity-panel.test.tsx",
+        "sha256": "d3355c0b274675c16ee1db59568f47b40c5824300064bdd8e6e401c9dc5b606e"
+      },
+      {
+        "path": "ui/src/components/run-activity-panel.tsx",
+        "sha256": "fa5853c642a40424a6271215c8b09e25294e0f9be1d9608d70f954023bdb224f"
+      },
+      {
+        "path": "ui/src/components/top-nav.tsx",
+        "sha256": "6918b2f7068ed486dcbc83723fb0d8daa0fe8fb8f5153051cab5eb3949b233b8"
+      },
+      {
+        "path": "ui/src/lib/api.test.ts",
+        "sha256": "b648c26fd83e32a65b05351caff58143d71fad4f131c941afe0dd8610a517965"
+      },
+      {
+        "path": "ui/src/lib/api.ts",
+        "sha256": "7b2fe3d00b74a7490a482bcf3df3478f364e93d9ba3d2284e802cf842e990e26"
+      },
+      {
+        "path": "ui/src/lib/auth.ts",
+        "sha256": "81196f91b165a62fd05c6fd990f7ef97c9c738cc43b8abb2ba585c552a89d15e"
+      },
+      {
+        "path": "ui/src/lib/dashboard-workspace.test.tsx",
+        "sha256": "96e7687ccb9fd4706d58b2b9a3a7440a4f0b04a450efd5159aabd90dba948b67"
+      },
+      {
+        "path": "ui/src/lib/dashboard-workspace.tsx",
+        "sha256": "9a4da822f6e7c2b41889a47b8697481a9e7d521caf56f70026b7bf8ce921f128"
+      },
+      {
+        "path": "ui/src/lib/project-dashboard.ts",
+        "sha256": "d9523f9e17ef2d000b7ee58d61b05b8ea0baa76c1327847edea012bf915635b0"
+      },
+      {
+        "path": "ui/src/lib/reference-query.test.ts",
+        "sha256": "ee70f5b43a8745cb393949381f414d7956a1b8b4211b6ffc74d91e3aca1d7899"
+      },
+      {
+        "path": "ui/src/lib/reference-query.ts",
+        "sha256": "8116dcd971752eaca387fe52452a0b31a26a52c2083843c468abd365ccdadac0"
+      },
+      {
+        "path": "ui/src/lib/route-modules.test.tsx",
+        "sha256": "13e74bfa547ccf6c0067aa1d5d529fdc4fbee6932447a16ea5f18805f135a6de"
+      },
+      {
+        "path": "ui/src/lib/route-modules.ts",
+        "sha256": "b228ba2cc8b6aa02ea87fde8eb183af135aa7940c8262d944eb1b50b392d76a3"
+      },
+      {
+        "path": "ui/src/lib/runtime-config.ts",
+        "sha256": "7d48af780b9b7dbc59ed227047223cfbfe94823b3725b1a9aa9d618083dff23e"
+      },
+      {
+        "path": "ui/src/lib/use-inventory-preferences.test.tsx",
+        "sha256": "66c02d43eb56ff728ec959e2bea2de7927387ed7f3960e1edc845251f3350fdb"
+      },
+      {
+        "path": "ui/src/lib/use-inventory-preferences.ts",
+        "sha256": "d4fbfef9e6f2abce4a7c23aa0d4661f3640bde9efb59c033bb1e8d2111cd01ea"
+      },
+      {
+        "path": "ui/src/lib/use-latest-query.test.tsx",
+        "sha256": "bb7d6f2680f4d5c1ed192569e052e5de26765e586166a93cb9c22c158bb939c8"
+      },
+      {
+        "path": "ui/src/lib/use-latest-query.ts",
+        "sha256": "79c14cd788a3cc438e6a1812e45c72c792d12981d09022a741ebbe1201e06fdc"
+      },
+      {
+        "path": "ui/src/lib/use-modal-panel.ts",
+        "sha256": "c486cd94d7d36a29e677eec0575242f679327a049dca063c2249a533fc4de31b"
+      },
+      {
+        "path": "ui/src/lib/use-policy-catalog.test.tsx",
+        "sha256": "f19e0a9f973720fae77fdf9880410528837cf43a6165d8a4ef257da77529ffe3"
+      },
+      {
+        "path": "ui/src/lib/use-policy-catalog.ts",
+        "sha256": "0673acdc736d132b939e018d1a0c95b083197b1ccd57a22599adbdf1638e50f7"
+      },
+      {
+        "path": "ui/src/lib/use-project-insights.ts",
+        "sha256": "2095cc3a86f85db943b9aeeee0f992657a1862309c9ba48897cc8cd655f6f538"
+      },
+      {
+        "path": "ui/src/lib/use-settled-polling.test.tsx",
+        "sha256": "e3fb11c07e33af1dde8bf701b7121846ddcd432c06bab84273b2af5764c9804d"
+      },
+      {
+        "path": "ui/src/lib/use-settled-polling.ts",
+        "sha256": "9f72d629b80bf70ed24de8880395a27ca68722284aa53d44e90e9b3edc8ba372"
+      },
+      {
+        "path": "ui/src/pages/comparison-page.tsx",
+        "sha256": "8ac45de83fd1386f179a12788c0d8fc05d84f725794d14f4057e6f52e9a3f519"
+      },
+      {
+        "path": "ui/src/pages/findings-page.tsx",
+        "sha256": "8eaaa4c1cc1b696a5f75a2f0e35d9e782e4e62706bfefd1333798a901cb5b06a"
+      },
+      {
+        "path": "ui/src/pages/login-page.tsx",
+        "sha256": "5798d795795e4f99f939304ef8d6c467b2a621ec5aa567d7fc815b2c2bf21b5f"
+      },
+      {
+        "path": "ui/src/pages/project-import-page.tsx",
+        "sha256": "6168d90ce4c21b2744fdb5e9476907aee218d63545dd9b1328eabbc23757c90d"
+      },
+      {
+        "path": "ui/src/pages/project-inventory-page.tsx",
+        "sha256": "6bd8323edb42f617179521f8ca61136e88d6d09b52b0a8691e74e35331eab4df"
+      },
+      {
+        "path": "ui/src/pages/projects-page.test.tsx",
+        "sha256": "a23590e59fc4743ccb388553a20744a8dc4648cf6b1f69fcdd060b0a616a99ff"
+      },
+      {
+        "path": "ui/src/pages/projects-page.tsx",
+        "sha256": "95311b0635950eeb4f449005982b94fae32b2b55d9bc7196dbb2e2bf8aa7fbb9"
+      },
+      {
+        "path": "ui/src/pages/projects-polling.test.tsx",
+        "sha256": "a1c6ccd62f8040217a4479b327e03b779b62dfda73cf943aefa95448dbfdeefc"
+      },
+      {
+        "path": "ui/src/pages/run-detail-page.test.tsx",
+        "sha256": "b3766bb7d646023b3c440f7b21c9b33cb509b65712c11293cef7e0383ac9a8f9"
+      },
+      {
+        "path": "ui/src/pages/run-detail-page.tsx",
+        "sha256": "fe4e749e337b6e31ec2fd9e5ae8efe319f4f9a95f4b2425fec91adf2e7970247"
+      },
+      {
+        "path": "ui/src/pages/sources-page.tsx",
+        "sha256": "78da7c4144bab85afbdb07e44e6d76a47eef9eefce30e30db56a3e126f5ed2f4"
+      },
+      {
+        "path": "ui/src/styles.css",
+        "sha256": "6945d96e16f58e25c07aec632b9b2cee8bf211898bbc6bb3562f4e9d670de61c"
+      },
+      {
+        "path": "ui/tsconfig.json",
+        "sha256": "bcac013dae813c331930dcd4fde4b70d5a5bbfb71debe6e7bdce72db78d888ec"
+      },
+      {
+        "path": "ui/vite.config.mts",
+        "sha256": "9b90eb1ff3416e9add9264db243593649937e007ad989627ac9885478dcc5267"
+      },
+      {
+        "path": "ui/vite.config.ts",
+        "sha256": null
+      }
+    ],
+    "commands": [
+      {
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          "--memory=2g",
+          "--cpus=2",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--entrypoint",
+          "npm",
+          "sha256:6ad06927e5d1d91e2d8462129ee7008c9e981792a050227952d0ef8d9f6b28c2",
+          "test"
+        ],
+        "exit_code": 0,
+        "seconds": 37.354,
+        "log_sha256": "66fd994e0f9febd35ad02421dbcbf4f85c1a2daab84621e18386b4b02c1d9541"
+      },
+      {
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          "--memory=2g",
+          "--cpus=2",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--entrypoint",
+          "npm",
+          "sha256:6ad06927e5d1d91e2d8462129ee7008c9e981792a050227952d0ef8d9f6b28c2",
+          "run",
+          "build"
+        ],
+        "exit_code": 0,
+        "seconds": 2.972,
+        "log_sha256": "bfb053547e80e9c10e4bddb8352a9338e0bc845324aaecd5626ef10a8844df34"
+      }
+    ],
+    "findings": "Three lifecycle findings fixed with regressions; final core scope/cache/poll/route preparation source rereviewed. Final browser/static evidence review pending."
+  },
+  "root_ci_wrapper_validation": [
+    {
+      "mode": "on",
+      "exit_code": 0,
+      "error": ""
+    },
+    {
+      "mode": "off",
+      "exit_code": 0,
+      "error": ""
+    }
+  ],
+  "workflow_bash_bodies_checked": 83,
+  "scope": "Healthy-route3engine/48timing/32axe campaign precedesfinalunhappy-path closures; exactfinal51paths have234testpass+finalstatic/runtime/workflow proofs. Noactualbackend/LCP/INP/capacityclaim.",
+  "artifacts": [
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/source-manifest.json",
+      "bytes": 7307,
+      "sha256": "7edfe93c13147e7be8e9720cc01bcb053edd2bd25458440271c17b069b700e08"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/implementation-notes.md",
+      "bytes": 11025,
+      "sha256": "f5aa73f49e8fd67314f88d5ab504b4ec84303f1ad10af4dcb8aec16e34a56119"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/bundle-summary-final.json",
+      "bytes": 240,
+      "sha256": "78e0c4fc5b9a2de0a312a16e0514611017ea4efe28dc68c0714cfccab04d6c18"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser-summary.json",
+      "bytes": 6616,
+      "sha256": "2ba6dc51831c910c5d05003dddc81d799c4500e949e2dcea0fd81985ff9450f9"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/browser-results.json",
+      "bytes": 322958,
+      "sha256": "e6a8e83e502046fe213a73d9706c4a74b582824c9646ce84736003e72f4df173"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/review.mjs",
+      "bytes": 5460,
+      "sha256": "5246756e816ab1e3051e6f20d3d4e61d17e17eccbe0c8456f765a0c345fae7df"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/workflows.mjs",
+      "bytes": 4514,
+      "sha256": "33c6787953e77d5bc168ef4a1a10dba3a4ac5ca1d1564859714a713c836f6c55"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/workflow-results.json",
+      "bytes": 1386,
+      "sha256": "4654366c30f7b1e5951a5dfe3c0fe38b0f0eb0ba5137fe780f1f8ac83d5cb871"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/run.log",
+      "bytes": 3032,
+      "sha256": "0b680e81aab5d6963bb0b71ee9c0e891f1d28ba0afeb044810cfe1a4ac21db49"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/workflows.log",
+      "bytes": 1386,
+      "sha256": "4654366c30f7b1e5951a5dfe3c0fe38b0f0eb0ba5137fe780f1f8ac83d5cb871"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/package.json",
+      "bytes": 177,
+      "sha256": "8a8962f333602b46d26def4ef3a80093feb96071e931834d1b633a655b3baae6"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/package-lock.json",
+      "bytes": 2496,
+      "sha256": "a4619dbf4b25edb37accdb64b851a907eb8a3a8bb26c6a2d892e9b3b420feaf0"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/registry-tool-metadata.json",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/static-delivery.json",
+      "bytes": 13640,
+      "sha256": "ab26127a59e283f39794c8e9ea15705abd0438291a21e2e614b4f6042dc3a6ce"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/static-delivery-disabled.json",
+      "bytes": 13626,
+      "sha256": "9cc1dfb2ce55e80719d859d199c302d1c1ce8d011107e708edb016692dcc875f"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/runtime-config-results.json",
+      "bytes": 2527,
+      "sha256": "d81ae6daf6541d35d8cea6563a8422827f05ebe551bbf933ca1f8d21ba6de60a"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/runtime-check.py",
+      "bytes": 2081,
+      "sha256": "13921ecc0f85cd65eb324de5110c66b38d9857f088384042c39a9e5a92723547"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/docker-build-runtime.log",
+      "bytes": 7796,
+      "sha256": "816aac0123cc25c136afca7a8640629539dbc40f2233ef3555b9bf8b138e06ed"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/docker-build-tests.log",
+      "bytes": 1917,
+      "sha256": "c171335ba36524d4908ff2adbb181305a25e361cddf81f5db0b07a0ef9fe4a98"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/exact-node-tests-final.log",
+      "bytes": 6839,
+      "sha256": "ca470d1a22cfb3049ba1138ef41c386ee6ba93f0f8748f14e8b8b94383b44532"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/exact-node-focused-final.log",
+      "bytes": 1445,
+      "sha256": "28c78a081ceca6ff94e4185574f4835619bd196a0385c13486784943b678312a"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/settlement-negative-control.log",
+      "bytes": 2049,
+      "sha256": "4123ce76e0afb6286816a5f34addb5ac810eaf8e905a92d3f6eb629a5b29c06d"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/missing-lock-negative.log",
+      "bytes": 1604,
+      "sha256": "9a7fec38885b9eac3076068ee886c5219ad617d547d140b1c94b48acad8ddee4"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/npm-audit.json",
+      "bytes": 364,
+      "sha256": "b8c47474ec4e09c8c3aca66cd96da3e8e8943010707e84fd79333a7dfc2f3bd2"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/npm-ls.txt",
+      "bytes": 13285,
+      "sha256": "e2cf24d4cc0b75560b9aa5d46893ff18405450d2389d0335e979f00321ef57c7"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/api-independent-final-review.json",
+      "bytes": 1251,
+      "sha256": "54644aebbb070312d0f9ac5d53d676ac8ef5918172321b63eee36cc0a2ab8023"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/independent-review-evidence.json",
+      "bytes": 8524,
+      "sha256": "9de66f3f091a979f4e863e4297cc85c9a643b30cb744dadac192aa2892bdb713"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-desktop-account.png",
+      "bytes": 57846,
+      "sha256": "1031ddefe5210e2d56c4bf32c445c03d8fbe5944071be440137b1b74fb7ae18b"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-desktop-dashboard.png",
+      "bytes": 178496,
+      "sha256": "e97fdcfa3713d421d1a73cfef8e28942adb4d63fdaec06b1e845ba8d23d2a58f"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-desktop-findings.png",
+      "bytes": 95800,
+      "sha256": "d0aa4f5371b586019b556a6fd47be765531a153ad6665539cc8f729b81a0b3e5"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-desktop-inventory-dark.png",
+      "bytes": 115968,
+      "sha256": "7af33a6380b4c26122407b8967286df6adee47ef0f9a533d799b56239696053e"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-desktop-inventory.png",
+      "bytes": 114553,
+      "sha256": "6d0269aba7322d0cdfe1d6850e353ee3777e7d6de38ad6c59b11a5318a47967b"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-desktop-login.png",
+      "bytes": 19380,
+      "sha256": "80da82d7f672d86401ec8135581f6a476d5e667c8450c329d9ebdd4c61a70e1f"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-desktop-run.png",
+      "bytes": 160414,
+      "sha256": "114be28f6b38a10d1da1ce58974e22419d978a527dc5b895bfb600e44a93d6f5"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-desktop-settings.png",
+      "bytes": 165028,
+      "sha256": "79e805f67d94cd4783c485eea1b631b0e6c9cd47e3663efce41e0c2585c1a0df"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-mobile-account.png",
+      "bytes": 52281,
+      "sha256": "b450d37576684c4b358e50c03dcbb6d7359fbd5175d20645c52166f073d76096"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-mobile-dashboard.png",
+      "bytes": 184618,
+      "sha256": "8135839c1f3f8bccac271f15dbbaabf3bdf91f4120033115509addcb71cd5d00"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-mobile-findings.png",
+      "bytes": 80663,
+      "sha256": "d707379a7be1fdf782d62ea2196545ecea9796310192ec2b3148aa298daa407f"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-mobile-inventory-dark.png",
+      "bytes": 78364,
+      "sha256": "3ff4c2990ee7e4aa91ffed86b7dc69e9f940c4ab419050059b637b557e7b3b3e"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-mobile-inventory.png",
+      "bytes": 76943,
+      "sha256": "2d143bebe876170de2d6e5c6516f5cf921b7fed3b5291f86099915750906c5c6"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-mobile-login.png",
+      "bytes": 14875,
+      "sha256": "a967d8009b410255abaad08767e925bf6195a0679aa3e8e158cd330006b3edce"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-mobile-run.png",
+      "bytes": 149251,
+      "sha256": "680d77deb459fce943fd7474a7d554412519f1493d9bcf37b63286ff4440d68c"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/baseline-chromium-mobile-settings.png",
+      "bytes": 154293,
+      "sha256": "831d4e10099fee23d9d98a807d01e640b83c657fe975895250ca2f0b1b1c5bf3"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-desktop-account.png",
+      "bytes": 57903,
+      "sha256": "51ecb08b829fc34ea11eb17955987f7c4eba6db3c8b5cd92f40b77b1892d9d79"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-desktop-dashboard.png",
+      "bytes": 183656,
+      "sha256": "bd35b13a183ee090178cbd0ede499ce6edca587f7f9466397b4ac05c21b9c9a4"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-desktop-findings.png",
+      "bytes": 95616,
+      "sha256": "bf01bf4ef21062bd059457d7254b9e384e89a740f73474579c862b9d50ef3498"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-desktop-inventory-dark.png",
+      "bytes": 115578,
+      "sha256": "5143feaab42ae6ef9adb5699d93581a76213551bd7ddf5fbdab751ce7722b7c4"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-desktop-inventory.png",
+      "bytes": 114382,
+      "sha256": "c734ba17e300f7ad1e6db69c9df3b1e4dbe9ed6142c1dec10ffa63a74169c32c"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-desktop-login.png",
+      "bytes": 19355,
+      "sha256": "48b6801cd88725112f7f34aa3145aafcea03df0c80a18cb6b9bc24e47ea83d0a"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-desktop-run.png",
+      "bytes": 160542,
+      "sha256": "897c49031a744d699fcf62cf59195da3a34206ecf66460676b22ff4778ed5d5f"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-desktop-settings.png",
+      "bytes": 165123,
+      "sha256": "40b433045cba25f44a8a6d2eb2b81e48819aaafaef16f1754d781ca3c96c0fbe"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-mobile-account.png",
+      "bytes": 52426,
+      "sha256": "225417eccc6fdb879def29483eae26cf53e8203e2b1c07443c821054b13c7dde"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-mobile-dashboard.png",
+      "bytes": 180576,
+      "sha256": "1823972fa2e9afb8e621abbed45ab8cd6551175795ce72d490ffe42e2b490164"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-mobile-findings.png",
+      "bytes": 80922,
+      "sha256": "4d44998160196dec13b5e718ada9eec9eb4d3122847cbaa93d80f561e2e10abd"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-mobile-inventory-dark.png",
+      "bytes": 78405,
+      "sha256": "0d862eb294ade007d65b25d4253d997101d9a9f24316c8546e150b20d36ba79d"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-mobile-inventory.png",
+      "bytes": 76846,
+      "sha256": "94abe21a5a905bf6cec7e08e89db93fb1634a60462898cfabe3e0f37ebdaed0b"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-mobile-login.png",
+      "bytes": 14891,
+      "sha256": "4d03c41acb6e96c6709e926ac8c1e56959c37b23f6cdb54eff78221054e2c071"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-mobile-run.png",
+      "bytes": 149407,
+      "sha256": "e89769ce1901d36b8831ba4956d247058af931698afb5ae31dafc3fad8dc9a9a"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/browser/updated-chromium-mobile-settings.png",
+      "bytes": 154243,
+      "sha256": "253858008e794b318765ba04d6107c33b338ad618c922851ef3092e31d5195e5"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/final-nginx-bounded.log",
+      "bytes": 20650,
+      "sha256": "356d7a2a7a7694aad2616261e27a2faceff5420cdda8bf39effbaccdf25e7cc4"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui/cleanup.json",
+      "bytes": 262,
+      "sha256": "7bc729f85d93dee4b0fbed157e19a0618bd370408005ed98519125e8fb8fe6dc"
+    }
+  ]
+}
