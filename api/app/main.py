@@ -12,6 +12,7 @@ from app.routers import (
     auth,
     comparisons,
     health,
+    identity_snapshots,
     inventory,
     monitoring,
     notifications,
@@ -69,6 +70,7 @@ app.add_middleware(RequestContextMiddleware)
 app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(runs.router)
+app.include_router(identity_snapshots.router)
 app.include_router(comparisons.router)
 app.include_router(source_history.router)
 app.include_router(reports.router)

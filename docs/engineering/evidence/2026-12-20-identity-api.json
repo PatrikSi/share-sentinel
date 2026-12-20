@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "scope": "E5 current-authority bounded identity evidence read API; UI/platform/final image gates separate",
+  "reviewed_source": {
+    "owner_manifest_sha256": "2ebd262a3fe2f621a9cf23f4a05510ae356555ce5f395d62c8908ddcec0d5245",
+    "paths": [
+      {
+        "path": "api/app/services/identity_evidence.py",
+        "sha256": "8500260312dd56859cd979c00dd9d715d08d6cd12b03f4c100c2d0987412c0e3",
+        "bytes": 46473
+      },
+      {
+        "path": "api/app/routers/identity_snapshots.py",
+        "sha256": "8a09bed72d260f471648bef8d378520d45702f938e1bf530c855b42f7dce4a44",
+        "bytes": 3112
+      },
+      {
+        "path": "api/tests/test_identity_api_postgres.py",
+        "sha256": "08ec3df5db37850f0042b1aec05797dab08f22c32f5e2a75bc6fbac095cc8a03",
+        "bytes": 27118
+      },
+      {
+        "path": "api/tests/test_identity_api_publication_postgres.py",
+        "sha256": "05ad409b417e44c083c0c08fd0b253babdbad766b48f79e6c2c384fc8f751636",
+        "bytes": 8116
+      },
+      {
+        "path": "api/tests/test_identity_api_limits_postgres.py",
+        "sha256": "8ae06bc613bdb89193e97ef445a625ca5981858d438678c2a6cd0103e269be8d",
+        "bytes": 17752
+      },
+      {
+        "path": "api/tests/test_identity_api_worker_postgres.py",
+        "sha256": "e7e770e32d617812885462bbaeed34f9c7e0bfac1ff85a61cabc71a8b0a959fe",
+        "bytes": 6318
+      },
+      {
+        "path": "api/app/main.py",
+        "sha256": "397a2f8cb4463414a8fa3db41eb8d3a5e5bf1cf9ed7dd89790af29965ef7c3cc"
+      }
+    ],
+    "exact_staged_tree": "84305a60af627d709e5574f8d1a495c1175bbb97"
+  },
+  "independent_review": {
+    "reviewer": "root, separate from API author",
+    "status": "final six files plus root application registration reviewed; no blocking finding",
+    "checks": [
+      "Five scoped GET operations, current actor/project/both-token-scopes and final publication guards",
+      "Bounded database projections/cursors/reverse graph/shared path budget/response bytes",
+      "Exact issuer/provider/run/server bindings and unknown effective authorization",
+      "Stored-header contract revalidation, run consumer state and artifact epoch fences",
+      "Freshness clock after waits, audited publication, no-store/error semantics"
+    ],
+    "focused_native": {
+      "passed": 273,
+      "skipped": 0,
+      "seconds": 69.58,
+      "log_sha256": "5a900f1fb7a458e7f88bf39e19826752cb53471c786dafcfc1896ce886d88d0e",
+      "command_record_sha256": "df6039a59f2736c9b386fb480b81649970e1304d789b7b18bdefa103e0233f33"
+    },
+    "complete_exact_staged_api": {
+      "passed": 2362,
+      "skipped": 0,
+      "seconds": 313.23,
+      "log_sha256": "d79e5375ed1ec2bcb44e48db655a5a0afd22b3b36e11912faaafa7a3a6d1232a",
+      "command_record_sha256": "0cdc15ce565fdc7cb8c589dd20719ce5d05fd0f7ac62cf449fc2fcd088a14772"
+    },
+    "actual_application_registration": "Network-disabled actual app.main OpenAPI verifies all five paths expose GET only"
+  },
+  "coverage": {
+    "actor_operations": 95,
+    "actual_post_auth_revocations": 45,
+    "publication_races": 7,
+    "clock_expiry": "actual bounded two-second wait; smaller test constants for cursor/response/deadline caps",
+    "integration": "Mocked Graph transport to actual current worker, PostgreSQL, full/resumed checkpoints, ASGI and audits"
+  },
+  "runtime": {
+    "python_image": "python@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+    "dependencies": "fresh hash-locked API+worker+collector development union; pip check passed",
+    "uid": 1000,
+    "caps": "2CPU/2GiB/128PIDs/read-only source/no deployment env",
+    "services": "owned loopback PostgreSQL19 and Redis8.12.2, UUID test schemas; all eleven native API database URLs enabled"
+  },
+  "author_validation": {
+    "manifest": "/tmp/share-sentinel-implementation-20261220/E5-api-source-freeze.json",
+    "manifest_sha256": "2ebd262a3fe2f621a9cf23f4a05510ae356555ce5f395d62c8908ddcec0d5245",
+    "scope": "E5API6ownedfiles;API217pluspeercontract/storage56",
+    "native_python": "3.15.3",
+    "database": "disposablePG19;api_contract/randomschemas",
+    "tests": {
+      "command_artifact": "/tmp/share-sentinel-implementation-20261220/security/e5-api-final-native-v2-command.json",
+      "exit": 0,
+      "log": "/tmp/share-sentinel-implementation-20261220/security/e5-api-final-native-v2.log",
+      "log_sha256": "4e77568d3012bcaafee9b608346cecb134c52ff2947052078b43a75dc55b9206",
+      "passed": 273,
+      "skipped": 0,
+      "seconds": 72.26
+    },
+    "checks": [
+      "ruff format --no-cache:6unchanged",
+      "ruff check --no-cache:allchecks passed",
+      "git diff --check:passed"
+    ],
+    "independent_review": "pending root review of finalv2source;UIintegration pending",
+    "limitations": [
+      "Graph transport in integrated roundtrip mocked;worker/PG/filesystem/ASGI/audit/checkpoint actual.",
+      "No live Graph/AD/SMB/consent/WAM/native Windows campaign.",
+      "Expiry publication uses real bounded2second wait;cursor expiry/output/deadline guards use reduced test constants.",
+      "No new auth-grant/effective decision engine;alwaysunknown."
+    ]
+  },
+  "limitations": [
+    "Historical uploader assertions, not a provider-origin attestation or current effective-access decision.",
+    "No live Graph/AD/SMB/consent/WAM/native Windows or intended-deployment acceptance.",
+    "No remote CI/source push/tag/deployment; final UI/cross-feature image/recovery gates remain pending."
+  ]
+}

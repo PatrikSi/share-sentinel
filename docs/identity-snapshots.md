@@ -1,6 +1,6 @@
 # Identity and membership snapshots
 
-Implementation review is in progress. Collection/storage commands below exist; the read API section is the approved integration contract until its final independent test gate is recorded.
+Collection, storage and the read API have passed their scoped independent native gates. The identity UI and final coordinated image/platform validation remain separate integration work; see the [completion ledger](engineering/implementation-2026-12-20.md).
 
 Identity snapshots are run-owned evidence about provider identities and positive membership observations. They do not grant application access, replace project membership, resolve people by email/name, or establish a current Windows/SharePoint authorization decision. A name is a display label. Matching requires the exact provider, issuer, native ID and applicable run/server scope.
 
@@ -96,15 +96,21 @@ Migration `0026_identity_snapshots` adds snapshots, nodes and scoped membership 
 
 `scripts/validate-ndjson.py` accepts schema1 inventory and schema2 declared permission/identity records, retaining exact inventory count checks. Its normal mode validates bounded identity record fields against their snapshot header. `--summary-only` needs only the standard library and checks framing, declared features, byte bounds and inventory counts. Neither mode replaces the worker's persisted reference, count, temporal-quality or graph-completeness assessment.
 
-## Read API integration contract
+## Read API
 
 All routes below are project/run scoped and require current project viewer access plus both `read:runs` and `read:inventory`. Read authorization is inherited from the shared current-session/token checks. Snapshot data is published only for terminal runs; cursors bind the project/run/snapshot/digest and filters. Detailed reads are audited and use the standard no-store/error-redaction behavior.
 
+Each response checks current authorization again after analysis and any run-row wait, holding the publication guard through its read audit commit. Artifact/source-epoch or consumer snapshot changes produce `IDENTITY_EVIDENCE_CHANGED`; reload the evidence explicitly. Cursors expire after15minutes and also bind the operation/filter/consumer state. They never convey access. No background polling or replay is required by these reads.
+
 - `GET /projects/{project}/runs/{run}/identity-snapshots`: at most50 summaries with issuer, interval, expiry/freshness, declared/consumed coverage, counts, digest, limitations and provenance.
 - `GET .../identity-snapshots/{snapshot}/nodes` and `/edges`: at most200 rows/page with scoped cursors. Kind/member/parent filters use exact stable keys.
-- `GET .../identity-snapshots/{snapshot}/membership-paths?subject_key=…&group_key=…`: bounded positive paths, at most10 paths, depth8 and1000 visited edges. A zero-edge identity-equality path is not a membership observation.
+- `GET .../identity-snapshots/{snapshot}/membership-paths?subject_key=…&group_key=…`: bounded positive paths, at most10 paths, depth8,1000 visited edges and1000 analysis states. A zero-edge identity-equality path is not a membership observation.
 - `GET .../resources/{resource}/identity-explanation?snapshot_id=…&subject_key=…`: bounded matches between observed subject/group paths and existing direct permission principals/entries, including exact join basis and limitations. No path upgrades an allow/deny conclusion.
 
 An absent path under partial/stale/questionable/capped evidence is unknown. A complete reported source can say only `not_observed`, not current `not_member` or a current denial. Existing provider-computed decisions retain their separate strict prerequisites; group paths do not satisfy them. Unknown inheritance, separate SMB share ACLs, token privileges, conditional permissions and caller-trimmed Graph data remain unresolved authorization inputs.
+
+Resource explanations share one bounded graph/analysis budget across at most100 ACL principals and200 matching direct entries. Responses are capped at1MiB; rights or entry projections that exceed their own bounds remain explicitly omitted/truncated. Analysis has a5second admission budget plus the database's configured statement/lock limits. A503 `IDENTITY_ANALYSIS_DEADLINE` is retryable after narrowing the selection; a413 `IDENTITY_RESPONSE_LIMIT` requires bounded detail pages. `IDENTITY_EVIDENCE_INVALID` requires operator inspection of stored diagnostics rather than automatic write-back. Unsupported contracts and unreconciled details retain explicit unavailable states.
+
+Issuer binding uses exact Entra tenant/cloud context or explicit Windows directory issuer/native SIDs. A server-local Windows binding requires matching strong raw-wire server GUID metadata; local process-token evidence cannot bind remote SMB principals. Legacy identifiers are admitted only through the documented exact mapping, never a display name/email/host alias. All explanations retain `effective_decision: unknown` and historical-observation limitations. [Read API validation](engineering/evidence/2026-12-20-identity-api.json) records the reviewed source and actual test scope.
 
 Controlled tests cover contract bounds, explicit issuer separation, Graph mock transports/paging/retry/scope limits, native-memory SID parsing, PostgreSQL replay/FKs/migration, and current-worker full/resumed ingestion. Live Graph, AD, SMB identities, consent changes and native Windows behavior were not exercised on the Linux development host; record those platform gates separately from mock/native-Python passes.
