@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     api_inventory_export_lease_seconds: int = 300
     api_inventory_export_rate_limit: int = 12
     api_inventory_export_rate_window_seconds: int = 60
+    api_inventory_search_branches: bool = True
     api_saved_investigations_max_per_project: int = 200
     migration_database_connect_timeout_seconds: int = 10
     migration_database_lock_timeout_ms: int = 60_000

@@ -49,6 +49,7 @@ from app.services.access_evidence import build_access_evidence_summary
 from app.services.admission import AdmissionBackendUnavailable, LeaseAdmission
 from app.services.audit import write_audit_event
 from app.services.inventory_query import InventoryQueryClause, parse_inventory_query
+from app.services.inventory_search import legacy_item_search_predicate, paginated_item_search
 from app.share_types import share_type_from_resource_type
 from app.token_scopes import SCOPE_READ_INVENTORY
 
@@ -2642,32 +2643,6 @@ def inventory_items(
         stmt = stmt.where(Item.exposure == exposure.strip().upper())
     if source:
         stmt = stmt.where(func.lower(ScanRun.collection_context["source"].astext) == source.strip().lower())
-    if q:
-        escaped = _escape_like(q.strip())
-        pattern = f"%{escaped}%"
-        stmt = stmt.where(
-            or_(
-                Item.name.ilike(pattern, escape="\\"),
-                Item.path.ilike(pattern, escape="\\"),
-                Item.provider_item_id.ilike(pattern, escape="\\"),
-                Item.provider_parent_id.ilike(pattern, escape="\\"),
-                Item.web_url.ilike(pattern, escape="\\"),
-                Resource.name.ilike(pattern, escape="\\"),
-                Resource.provider_resource_id.ilike(pattern, escape="\\"),
-                Resource.web_url.ilike(pattern, escape="\\"),
-                Endpoint.endpoint_key.ilike(pattern, escape="\\"),
-                Endpoint.hostname.ilike(pattern, escape="\\"),
-                Endpoint.ip.ilike(pattern, escape="\\"),
-                Endpoint.provider_metadata["display_name"].astext.ilike(
-                    pattern,
-                    escape="\\",
-                ),
-                Endpoint.provider_metadata["site_name"].astext.ilike(
-                    pattern,
-                    escape="\\",
-                ),
-            )
-        )
     if ext:
         normalized = ext.strip().lower()
         if normalized and not normalized.startswith("."):
@@ -2677,7 +2652,14 @@ def inventory_items(
     if query_groups:
         stmt = _apply_inventory_query_groups(stmt, query_groups, _item_inventory_clause_expression)
 
-    stmt = apply_keyset_pagination(stmt, INVENTORY_ITEM_CURSOR, cursor, limit)
+    if q and q.strip():
+        pattern = f"%{_escape_like(q.strip())}%"
+        if get_settings().api_inventory_search_branches:
+            stmt = paginated_item_search(stmt, pattern=pattern, cursor=cursor, limit=limit, columns=INVENTORY_ITEM_CURSOR)
+        else:
+            stmt = apply_keyset_pagination(stmt.where(legacy_item_search_predicate(pattern)), INVENTORY_ITEM_CURSOR, cursor, limit)
+    else:
+        stmt = apply_keyset_pagination(stmt, INVENTORY_ITEM_CURSOR, cursor, limit)
     rows, next_cursor = paginate_rows(db.execute(stmt).all(), INVENTORY_ITEM_CURSOR, limit)
     items = [
         {

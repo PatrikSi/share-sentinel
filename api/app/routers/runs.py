@@ -1671,6 +1671,9 @@ def list_runs(
     stmt = apply_keyset_pagination(stmt, RUN_LIST_CURSOR, cursor, limit)
     runs, next_cursor = paginate_rows(db.execute(stmt).scalars().all(), RUN_LIST_CURSOR, limit)
     diagnostic_counts = load_run_diagnostic_counts(db, [run.id for run in runs])
+    # Session.commit expires ORM rows. Build the already-authorized payload
+    # before committing the read audit so a50-row page does not reload50runs.
+    items = [_to_run_out(run, diagnostic_counts[run.id]).model_dump(mode="json") for run in runs]
 
     _write_read_audit(
         db,
@@ -1692,7 +1695,7 @@ def list_runs(
     db.commit()
 
     return {
-        "items": [_to_run_out(r, diagnostic_counts[r.id]).model_dump(mode="json") for r in runs],
+        "items": items,
         "next_cursor": next_cursor,
     }
 
@@ -1709,6 +1712,7 @@ def get_run(
     require_project_role(project_id, ProjectRole.VIEWER, auth, db)
     run = _get_run(db, project_id, run_id)
     diagnostic_counts = load_run_diagnostic_counts(db, [run.id])
+    payload = _to_run_out(run, diagnostic_counts[run.id])
 
     _write_read_audit(
         db,
@@ -1720,7 +1724,7 @@ def get_run(
         object_id=str(run_id),
     )
     db.commit()
-    return _to_run_out(run, diagnostic_counts[run.id])
+    return payload
 
 
 @router.get("/{run_id}/errors", response_model=dict)

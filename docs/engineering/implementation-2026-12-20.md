@@ -15,7 +15,7 @@ This is the live completion ledger. `pending` and `in progress` are not completi
 | B4 | Isolated dependency-failure, interrupted work and restore validation | Pending root campaign; E4 operator workflow includes fresh-target restore and future compatible service-image persistence rehearsal |
 | C1 | Browser/SQL/concurrency baseline and bounded sanitised profile artifacts | In progress: real browser fixtures plus guarded synthetic10k/100k/1m PostgreSQL/ASGI benchmark and bounded private format |
 | C2–C4 | Static compression, route splitting, request/poll orchestration and scoped memory reuse | Verified in scope:234exactNode tests, independent51-path review, actualNginx/static+browserfixture evidence; finalcross-feature latency gates follow |
-| C5 | Measured SQL/aggregate/search improvements | In progress: ORM payloads before audit commit remove measuredN+1; bounded per-entity searchTopN preserves allfilters/cursors,111focused/native tests pass; candidatebenchmark running, independentreview pending |
+| C5 | Measured SQL/aggregate/search improvements | Verified query slice: independent52native contracts,1179coherentAPI no skips, actual702samplefinalharness and3historical2106samplecomparisons; targeted index costs/rollback disclosed; exact-staged1179API no skips also pass; broader C1skew remains pending |
 | D1 | Cohesive worker/API/UI module extraction with preserved contracts | In progress: UI extraction and cohesive worker policy/evaluation extraction |
 | D2 | Shared verified policy catalogue/version contract | Backend committed7f7b6da: shared versioned catalogue, verifiedbuild-context copies and firstclaim provenance |
 | D3 | Tooling, support matrix, evidence and build maintenance | In progress with A/C |

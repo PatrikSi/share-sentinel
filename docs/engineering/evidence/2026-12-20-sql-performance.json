@@ -1,0 +1,3461 @@
+{
+  "unit": "C5 measured SQL and C1 private profiling foundation",
+  "source_baseline": "164ed44ef7a7bb13a27bd135aa581de3cd1e5438",
+  "actual_parent_commit": "ea49ddb752540bd365a738cd6e2144be3834cc6a",
+  "files": [
+    {
+      "path": ".env.example",
+      "sha256": "8c82706171718ac2e4399e315a6a3a32bb9bb2bf0317e99e9ef32612c676fafc"
+    },
+    {
+      "path": "api/alembic/versions/0025_inventory_search_index.py",
+      "sha256": "f0cf8410e8c71bfa6744076ecf2ded2437cd1a66abb0b4abf8d91fd9dcf9d9db"
+    },
+    {
+      "path": "api/app/config.py",
+      "sha256": "93d838eceb4acff984374eb7d54e0b692b0527fc7acee16bfa3a7e109ab2b8f0"
+    },
+    {
+      "path": "api/app/inventory_text.py",
+      "sha256": "81148818dc234dd142cabeab3ebdbefe8a2b4515ce898e4f7d39a4249bb28861"
+    },
+    {
+      "path": "api/app/models.py",
+      "sha256": "af2bb0b8dd9ea6c97d0a1e14ca9093ef68152b9bc6b413c0b31cd013ae7e5347"
+    },
+    {
+      "path": "api/app/routers/inventory.py",
+      "sha256": "d2c7f427f1d716a39c6c6c3258830ab6d32be759224f92f2be551eb254935f9b"
+    },
+    {
+      "path": "api/app/routers/runs.py",
+      "sha256": "af2366fb6ffff68ac67cd36e8c797fa7777690fad14a5acd5c8d726466eaca45"
+    },
+    {
+      "path": "api/app/services/inventory_search.py",
+      "sha256": "efb992a78767707793d710b1368d86a99a850b605b763bbc62ef18fd483e8948"
+    },
+    {
+      "path": "api/tests/test_inventory_search_postgres.py",
+      "sha256": "8de22672cc88aaf242e76f9b743352b63b6c82f486ab426d8873c4413800aab6"
+    },
+    {
+      "path": "api/tests/test_profile_format.py",
+      "sha256": "5f228fbe70fe40b3fa90eef596a7a2370dca2cf3c74cdf7971cbe088c4db3bf6"
+    },
+    {
+      "path": "docker-compose.yml",
+      "sha256": "37d2437698fb5b279eb7c673b3ca2d2e9e3518b6c7c2f75ef7ae1608f8bef307"
+    },
+    {
+      "path": "scripts/benchmark-app.py",
+      "sha256": "bf9fcf59509268b347446ca94ddd720ab248958885a8fc033e665999c88089da"
+    },
+    {
+      "path": "scripts/profile_format.py",
+      "sha256": "abd720627071f56996632e6250fbdb1f43a53acbda910c8c5f455f63c7f980b4"
+    }
+  ],
+  "file_set_sha256": "e573a2d77ac9af32370e9c3f267fc5be357e7ba6447bd8ba93745f00cc8dd249",
+  "independent_review": {
+    "reviewer": "/root/ui_map",
+    "mode": "independent read-only source review and bounded native regression replay",
+    "head": "164ed44ef7a7bb13a27bd135aa581de3cd1e5438",
+    "source_files": [
+      {
+        "path": "scripts/benchmark-app.py",
+        "sha256": "bf9fcf59509268b347446ca94ddd720ab248958885a8fc033e665999c88089da"
+      },
+      {
+        "path": "scripts/profile_format.py",
+        "sha256": "abd720627071f56996632e6250fbdb1f43a53acbda910c8c5f455f63c7f980b4"
+      },
+      {
+        "path": "api/app/routers/inventory.py",
+        "sha256": "dcf6f9b3f976adbbc0b5cde657c7353f9ebbdc3c03d831323738b057a9736800"
+      },
+      {
+        "path": "api/app/routers/runs.py",
+        "sha256": "623914b671e61316ac7e862297a62cb9e1a1a507c7b603367df0c726e06a40e0"
+      },
+      {
+        "path": "api/app/models.py",
+        "sha256": "fb199bcc057c54948354f5d2e754b29569799a3863b933040173982a979f1c5b"
+      },
+      {
+        "path": "api/app/inventory_text.py",
+        "sha256": "81148818dc234dd142cabeab3ebdbefe8a2b4515ce898e4f7d39a4249bb28861"
+      },
+      {
+        "path": "api/app/services/inventory_search.py",
+        "sha256": "efb992a78767707793d710b1368d86a99a850b605b763bbc62ef18fd483e8948"
+      },
+      {
+        "path": "api/alembic/versions/0025_inventory_search_index.py",
+        "sha256": "f0cf8410e8c71bfa6744076ecf2ded2437cd1a66abb0b4abf8d91fd9dcf9d9db"
+      },
+      {
+        "path": "api/tests/test_inventory_search_postgres.py",
+        "sha256": "8de22672cc88aaf242e76f9b743352b63b6c82f486ab426d8873c4413800aab6"
+      },
+      {
+        "path": "api/tests/test_profile_format.py",
+        "sha256": "5f228fbe70fe40b3fa90eef596a7a2370dca2cf3c74cdf7971cbe088c4db3bf6"
+      },
+      {
+        "path": "api/tests/test_safe_boundary_logging.py",
+        "sha256": "db8e1fd1a433796f2bb2e42de2a009ed442d8dd2b6b5d7df12d2dc3dbc9ac5ef"
+      }
+    ],
+    "original_freeze_file_set_sha256": "99f29431675dafdb94dd3f35e1b02de6959a76b0424f78d57b64709641440453",
+    "accepted_changes_since_freeze": [
+      "scripts/profile_format.py bounded lazy parent/child enumeration",
+      "api/tests/test_profile_format.py two iterator-consumption regressions",
+      "api/tests/test_inventory_search_postgres.py production-equivalent commit expiry in query-count regression",
+      "api/alembic/versions/0025_inventory_search_index.py quote-aware normalization",
+      "api/tests/test_inventory_search_postgres.py wrong-separator native regression parameters",
+      "inventory.py/runs.py untouched AST formatting restored by owner"
+    ],
+    "reviewed_contracts": [
+      "Full project/run/status/ordinary/query-language filters precede every TopN branch; one-to-one item-resource-endpoint-run joins preserve unique descending Item.id ordering; firstN union theorem and cursor apply to branch and final page.",
+      "Provider concat expression matches model/migration and original field OR refines candidates, rejecting cross-field-only matches.",
+      "Concurrent migration validates table, access method, opclass, single key/expression/predicate; valid repeat no-op, invalid matching index dropped/rebuilt concurrently, conflicting definition rejected.",
+      "Run payload fully serialized before read audit commit; commit failure still fails request.",
+      "Profile allowlists exclude request/body/cookie/query/SQL values, bounded artifacts/private modes; incomplete run identifiable and expiring; retention avoids symlinks/unexpected files and now bounded lazy enumeration.",
+      "Nearest-rank empirical percentiles now correct; old raw cohorts can be rederived; no network/capacity/browser claim.",
+      "Safe cleanup log helper calls preserve original cleanup/cancellation behavior without driver SQL/binds; helper implementation independently reviewed by API owner."
+    ],
+    "findings": [
+      {
+        "status": "closed",
+        "finding": "Retention list(parent.iterdir())[:1000] and full child-name set consumed unbounded directory entries.",
+        "closure": "islice parent1000/child4; two regressions independently replayed."
+      },
+      {
+        "status": "closed",
+        "finding": "Run N+1 regression used expire_on_commit=False and could pass baseline.",
+        "closure": "Regression now uses True within try/finally. Root baseline negative log shows12 versus57queries and candidate positive passes; independent final native suite includes corrected test."
+      },
+      {
+        "status": "closed",
+        "finding": "Migration normalization removed whitespace inside SQL literals, accepting empty/two-space separator GIN expressions as the required one-space expression.",
+        "closure": "Quote-aware literal/identifier tokenization preserves literal contents; three native wrong-definition cases independently replayed. Bounded UUID-schema native probe confirms prior guard accepted wrong empty separators."
+      }
+    ],
+    "tests": [
+      {
+        "command": "Exact Python3.15.3 pinned Docker offline read-only pytest tests/test_profile_format.py",
+        "result": "11passed",
+        "artifact": {
+          "path": "/tmp/share-sentinel-implementation-20261220/ui-c1-profile-independent.log",
+          "sha256": "9b11cb2f3356aba2b6bea79c5002067b83ed8c2e96bb42b301fec1fe49fd2c79"
+        }
+      },
+      {
+        "command": "Exact Python3.15.3 pinned Docker host loopback only; private DATABASE_URL file; fixture UUID schema; pytest test_inventory_search_postgres.py test_profile_format.py test_safe_boundary_logging.py",
+        "result": "54passed, no skips",
+        "artifact": {
+          "path": "/tmp/share-sentinel-implementation-20261220/ui-c5-native-independent.log",
+          "sha256": "d810405b5a5dc7992e751a72e5bf3ae745aa9a06cd92036e240bb96ce50d2121"
+        }
+      },
+      {
+        "command": "Exact Python3.15.3 final native focused replay after quote-aware guard; same three test modules, own UUID schema",
+        "result": "56passed, no skips",
+        "artifact": {
+          "path": "/tmp/share-sentinel-implementation-20261220/ui-c5-native-independent-final.log",
+          "sha256": "018c4332425fdf99b1b7e6acc05487eaf728f1b3f3552d91db2a0e8ccb3081f7"
+        }
+      },
+      {
+        "command": "Final worktree with rollbackflag; exactPython3.15.3 same3modules",
+        "result": "57passed,0skipped",
+        "artifact": {
+          "path": "/tmp/share-sentinel-implementation-20261220/ui-c5-native-independent-rollback-final.log",
+          "sha256": "d3a127aecbcb0e7528d6d39a90aa3d871e8a2bef1ea2c3ac0ff197214dce95bb"
+        }
+      }
+    ],
+    "observed_owner_evidence": [
+      {
+        "path": "/tmp/share-sentinel-implementation-20261220/c5-query-expiry-negative.log",
+        "sha256": "0dfc5bb5ee0e7301497ff516e9bf40c43670db0c00f563ee7ade91fe7a19440a"
+      },
+      {
+        "path": "/tmp/share-sentinel-implementation-20261220/c5-query-expiry-positive.log",
+        "sha256": "b632ba3b5d75d336650a26fbf5403abf707ec37cfb411ae61bc5620f7427d6ca"
+      },
+      {
+        "path": "/tmp/share-sentinel-implementation-20261220/search-index-cost.json",
+        "sha256": "3e9c32ab47572880b1d5a101aa02d5cefae634fdb47c2072459c695cf615795d"
+      },
+      {
+        "path": "/tmp/share-sentinel-implementation-20261220/search-index-recovery.json",
+        "sha256": "6f956f9d41813c02273ef384f538238bc73649c27b4faece3c68bb73d2323dfc"
+      },
+      {
+        "path": "/tmp/share-sentinel-implementation-20261220/ui-c5-index-definition-probe.log",
+        "sha256": "f2125d07dbf6ae4a3bd8841defe39b10337e338626d4df6617a9a461b8c943c7",
+        "ownership": "Independent old-guard runtime monkeypatch in private UUID schema; no source edits"
+      }
+    ],
+    "limitations": [
+      "No independent sustained benchmark campaign; reviewed retained bounded synthetic cohorts and dense-table microprobe only.",
+      "Dense-provider50k index probe has approximately5\u20136x insert/4x update cost and9.4MB extra indexes; retain write/storage rollout tradeoffs, not worker-throughput claims.",
+      "Original baseline cohort has15non2xx/search statement timeouts; candidates0; small shared-host cohorts and old floor-percentile manifests explicitly caveated.",
+      "Private benchmark ASGI/shared-host metrics do not establish HTTP/browser latency, SLO or capacity.",
+      "No product or global documentation writes, commits, pushes or deployment actions by reviewer.",
+      "FinalcoherentcandidateexcludesunfinishedB/E1/E5changes; rootfullnativeAPIgate separate, not claimed by this independentfocusedreplay. First coherent-container attempt could not traverse mode0700taskdir withcapdropALL; no testscollected. Replayed successfully asuid1000withreadonly/capdropALL unchanged."
+    ],
+    "final_coherent_candidate": {
+      "manifest": "/tmp/share-sentinel-implementation-20261220/c5-coherent-source.json",
+      "file_set_sha256": "e573a2d77ac9af32370e9c3f267fc5be357e7ba6447bd8ba93745f00cc8dd249",
+      "files": [
+        {
+          "path": ".env.example",
+          "sha256": "8c82706171718ac2e4399e315a6a3a32bb9bb2bf0317e99e9ef32612c676fafc"
+        },
+        {
+          "path": "api/alembic/versions/0025_inventory_search_index.py",
+          "sha256": "f0cf8410e8c71bfa6744076ecf2ded2437cd1a66abb0b4abf8d91fd9dcf9d9db"
+        },
+        {
+          "path": "api/app/config.py",
+          "sha256": "93d838eceb4acff984374eb7d54e0b692b0527fc7acee16bfa3a7e109ab2b8f0"
+        },
+        {
+          "path": "api/app/inventory_text.py",
+          "sha256": "81148818dc234dd142cabeab3ebdbefe8a2b4515ce898e4f7d39a4249bb28861"
+        },
+        {
+          "path": "api/app/models.py",
+          "sha256": "af2bb0b8dd9ea6c97d0a1e14ca9093ef68152b9bc6b413c0b31cd013ae7e5347"
+        },
+        {
+          "path": "api/app/routers/inventory.py",
+          "sha256": "d2c7f427f1d716a39c6c6c3258830ab6d32be759224f92f2be551eb254935f9b"
+        },
+        {
+          "path": "api/app/routers/runs.py",
+          "sha256": "af2366fb6ffff68ac67cd36e8c797fa7777690fad14a5acd5c8d726466eaca45"
+        },
+        {
+          "path": "api/app/services/inventory_search.py",
+          "sha256": "efb992a78767707793d710b1368d86a99a850b605b763bbc62ef18fd483e8948"
+        },
+        {
+          "path": "api/tests/test_inventory_search_postgres.py",
+          "sha256": "8de22672cc88aaf242e76f9b743352b63b6c82f486ab426d8873c4413800aab6"
+        },
+        {
+          "path": "api/tests/test_profile_format.py",
+          "sha256": "5f228fbe70fe40b3fa90eef596a7a2370dca2cf3c74cdf7971cbe088c4db3bf6"
+        },
+        {
+          "path": "docker-compose.yml",
+          "sha256": "37d2437698fb5b279eb7c673b3ca2d2e9e3518b6c7c2f75ef7ae1608f8bef307"
+        },
+        {
+          "path": "scripts/benchmark-app.py",
+          "sha256": "bf9fcf59509268b347446ca94ddd720ab248958885a8fc033e665999c88089da"
+        },
+        {
+          "path": "scripts/profile_format.py",
+          "sha256": "abd720627071f56996632e6250fbdb1f43a53acbda910c8c5f455f63c7f980b4"
+        }
+      ],
+      "verification": "All13candidatehashesmatch; AST comparison against164ed44 changes onlyinventory_items/list_runs/get_run, plus imports/modelindex/settings; Compose/env onlynewrollbackflag.18B3safe-loghunks excluded.",
+      "native_result": "52passed,0skipped exactPython3.15.3 finalcoherentcandidate",
+      "native_log": "/tmp/share-sentinel-implementation-20261220/ui-c5-coherent-independent-final.log",
+      "native_log_sha256": "6a168a18681ef66e6f06af58a0f2ab37bf8f3181e6e73d562c18676056240146",
+      "last_delta": "Verified13hashes after importordering-only change inventory_search import moved afterinventory_query. Function AST unchanged from reviewed4a2candidate. Root exact-staged1179/migration/702profile evidence reported separately; no extra reviewer replay needed for importordering.",
+      "staged_tree_owner_report": "fa8c9db300e8e8bbce360f63ecfd4a4300ef3e61"
+    }
+  },
+  "validation": {
+    "complete_coherent_api": {
+      "passed": 1179,
+      "skipped": 0,
+      "seconds": 27.32,
+      "database": "new disposable empty PostgreSQL19 database; all8 integration URLs",
+      "note": "Initial coherent candidate; actual staged gate independently recorded below"
+    },
+    "independent_final_coherent": {
+      "passed": 52,
+      "skipped": 0,
+      "runtime": "nativePython3.15.3/PostgreSQL19",
+      "scope": "C1format+C5 search/index/cursor/rollback/session-expiry tests"
+    },
+    "migration_roundtrip": "0025up/down0024/up passed on new disposable DB",
+    "query_expiry_negative": "Native previous serialization fails:5runpage12queries,50runpage57queries; candidate passes",
+    "index_interruption": {
+      "interrupted_build_sqlstate": "57014",
+      "invalid_index_left_by_interruption": true,
+      "expression_matches": true,
+      "predicate_matches": true,
+      "recovery_build_seconds": 0.193,
+      "final_valid": true,
+      "index_bytes": 16384,
+      "repeat_upgrade_valid": true
+    },
+    "bounded_final_harness_execution": {
+      "samples": {
+        "rows": 702,
+        "bytes": 480579,
+        "omitted": 0
+      },
+      "status": "complete",
+      "source_unchanged": true,
+      "non_2xx": 0,
+      "constraints": "2CPU/2GiB APIcontainer, samefixturePG/Redis; single repetition validates currentformat/operation paths, not matchedhistoricalbenchmark",
+      "source_delta_after_execution": "inventoryimportorderingonly; noquerybody/harnesschange"
+    },
+    "ruff": "Scoped finalcoherentcode passes",
+    "actual_staged_api": {
+      "passed": 1179,
+      "skipped": 0,
+      "seconds": 27.62,
+      "staged_tree": "fa8c9db300e8e8bbce360f63ecfd4a4300ef3e61",
+      "database_integration_urls": 8,
+      "source": "Exact staged archive afterimport-onlyclosure",
+      "log_sha256": "3bb655bcb624a2f8f92ea0667d9c795be0b3359949a119ed15b02aaf456996a1"
+    }
+  },
+  "historical_measurements": [
+    {
+      "label": "baseline",
+      "profile_directory": "/tmp/share-sentinel-implementation-20261220/profiles/profile-0c4752f4fd3a48819e2f6cb47e839712",
+      "samples": {
+        "rows": 2106,
+        "bytes": 1427217,
+        "omitted": 0
+      },
+      "metadata": {
+        "application_revision": "fd732cb174b7d7ec363c95b631d60554738e2739",
+        "application_tree_sha256": "7d8faf3db310a5822b887487cbc15da0580a45bb1d64cba6e5783a9f5d9e54a4",
+        "python_version": "3.15.3",
+        "database_version": "19.0",
+        "driver": "asgi-testclient",
+        "data_seed": "share-sentinel-synthetic-benchmark-v1",
+        "source_unchanged": true,
+        "cpu_count": 24,
+        "api_pool_size": 10,
+        "api_pool_overflow": 10,
+        "dataset_items": [
+          10000,
+          100000,
+          1000000
+        ],
+        "reader_levels": [
+          1,
+          5,
+          20
+        ],
+        "package_versions": {
+          "fastapi": "0.168.3",
+          "starlette": "1.11.2",
+          "sqlalchemy": "2.0.59",
+          "psycopg": "3.3.10",
+          "pydantic": "2.14.4",
+          "passlib": "1.9.6",
+          "redis": "5.3.1"
+        }
+      },
+      "manifest_sha256": "1c81f19c53a030f18acd32e7e705ecd67a0233d31a422ea727eea5bfedad14ff",
+      "samples_sha256": "81dd23704da0373d4ee06e5ade50ba5039e0ab3182bffa9d98a1629f98611088",
+      "summary_nearest_rank": [
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 307.549,
+          "p95_ms": 318.291,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 39.959,
+          "p95_ms": 40.951,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 58.226,
+          "p95_ms": 84.556,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 711.606,
+          "p95_ms": 822.843,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 70.397,
+          "p95_ms": 92.719,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 232.462,
+          "p95_ms": 470.338,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 2223.663,
+          "p95_ms": 3500.281,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 312.84,
+          "p95_ms": 533.097,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 1077.952,
+          "p95_ms": 2037.173,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 238.897,
+          "p95_ms": 243.906,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 193.269,
+          "p95_ms": 205.458,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 45.204,
+          "p95_ms": 45.677,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 610.76,
+          "p95_ms": 662.309,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 496.708,
+          "p95_ms": 514.939,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 218.121,
+          "p95_ms": 279.827,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 2383.285,
+          "p95_ms": 3347.229,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 1653.136,
+          "p95_ms": 2639.786,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 1057.214,
+          "p95_ms": 2283.2,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 24.664,
+          "p95_ms": 26.524,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 2265.043,
+          "p95_ms": 2267.924,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 46.586,
+          "p95_ms": 46.642,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 92.911,
+          "p95_ms": 110.239,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 6959.231,
+          "p95_ms": 7226.525,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 226.687,
+          "p95_ms": 324.26,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 306.265,
+          "p95_ms": 488.757,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 28969.531,
+          "p95_ms": 30295.332,
+          "max_sql_queries": 6,
+          "non_2xx": 15
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 1009.805,
+          "p95_ms": 2029.135,
+          "max_sql_queries": 57,
+          "non_2xx": 0
+        }
+      ],
+      "sql_plans": [
+        {
+          "fingerprint": "454242fc6bbccb1c07f8586459a17e553d9c4a6f18544093ef507771530d69c2",
+          "count": 219,
+          "total_ms": 1240848.152,
+          "maximum_ms": 30051.329,
+          "plan": {
+            "Planning Time": 2.843,
+            "Execution Time": 2027.767,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 2027.639,
+              "Actual Total Time": 2027.691,
+              "Actual Rows": 101.0,
+              "Actual Loops": 1,
+              "Plan Rows": 19,
+              "Shared Hit Blocks": 110939,
+              "Shared Read Blocks": 319729,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Result",
+                  "Actual Startup Time": 2027.637,
+                  "Actual Total Time": 2027.684,
+                  "Actual Rows": 101.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 19,
+                  "Shared Hit Blocks": 110939,
+                  "Shared Read Blocks": 319729,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Sort",
+                      "Actual Startup Time": 2027.632,
+                      "Actual Total Time": 2027.645,
+                      "Actual Rows": 101.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 19,
+                      "Shared Hit Blocks": 110939,
+                      "Shared Read Blocks": 319729,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Nested Loop",
+                          "Join Type": "Inner",
+                          "Actual Startup Time": 2.143,
+                          "Actual Total Time": 2026.948,
+                          "Actual Rows": 1045.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 19,
+                          "Shared Hit Blocks": 110936,
+                          "Shared Read Blocks": 319729,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Nested Loop",
+                              "Join Type": "Inner",
+                              "Actual Startup Time": 0.253,
+                              "Actual Total Time": 1.892,
+                              "Actual Rows": 1000.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 333,
+                              "Shared Hit Blocks": 407,
+                              "Shared Read Blocks": 401,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0,
+                              "Plans": [
+                                {
+                                  "Node Type": "Nested Loop",
+                                  "Join Type": "Inner",
+                                  "Actual Startup Time": 0.226,
+                                  "Actual Total Time": 0.373,
+                                  "Actual Rows": 20.0,
+                                  "Actual Loops": 1,
+                                  "Plan Rows": 20,
+                                  "Shared Hit Blocks": 25,
+                                  "Shared Read Blocks": 0,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0,
+                                  "Plans": [
+                                    {
+                                      "Node Type": "Seq Scan",
+                                      "Relation Name": "endpoints",
+                                      "Actual Startup Time": 0.012,
+                                      "Actual Total Time": 0.05,
+                                      "Actual Rows": 60.0,
+                                      "Actual Loops": 1,
+                                      "Plan Rows": 60,
+                                      "Shared Hit Blocks": 2,
+                                      "Shared Read Blocks": 0,
+                                      "Temp Read Blocks": 0,
+                                      "Temp Written Blocks": 0
+                                    },
+                                    {
+                                      "Node Type": "Materialize",
+                                      "Actual Startup Time": 0.001,
+                                      "Actual Total Time": 0.003,
+                                      "Actual Rows": 50.0,
+                                      "Actual Loops": 60,
+                                      "Plan Rows": 50,
+                                      "Shared Hit Blocks": 23,
+                                      "Shared Read Blocks": 0,
+                                      "Temp Read Blocks": 0,
+                                      "Temp Written Blocks": 0,
+                                      "Plans": [
+                                        {
+                                          "Node Type": "Seq Scan",
+                                          "Relation Name": "scan_runs",
+                                          "Actual Startup Time": 0.041,
+                                          "Actual Total Time": 0.06,
+                                          "Actual Rows": 50.0,
+                                          "Actual Loops": 1,
+                                          "Plan Rows": 50,
+                                          "Rows Removed by Filter": 100,
+                                          "Shared Hit Blocks": 23,
+                                          "Shared Read Blocks": 0,
+                                          "Temp Read Blocks": 0,
+                                          "Temp Written Blocks": 0
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "Node Type": "Index Scan",
+                                  "Relation Name": "resources",
+                                  "Index Name": "ix_resources_endpoint_id",
+                                  "Actual Startup Time": 0.008,
+                                  "Actual Total Time": 0.069,
+                                  "Actual Rows": 50.0,
+                                  "Actual Loops": 20,
+                                  "Plan Rows": 17,
+                                  "Rows Removed by Filter": 0,
+                                  "Shared Hit Blocks": 382,
+                                  "Shared Read Blocks": 401,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0
+                                }
+                              ]
+                            },
+                            {
+                              "Node Type": "Index Scan",
+                              "Relation Name": "items",
+                              "Index Name": "ix_items_run_resource_id",
+                              "Actual Startup Time": 0.004,
+                              "Actual Total Time": 0.804,
+                              "Actual Rows": 941.18,
+                              "Actual Loops": 1000,
+                              "Plan Rows": 740,
+                              "Rows Removed by Filter": 59,
+                              "Shared Hit Blocks": 110529,
+                              "Shared Read Blocks": 319328,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        },
+        {
+          "fingerprint": "edffef04308ad7ca948c40e69f3f6ea8e1da3fa8552f229f7401d99759789284",
+          "count": 234,
+          "total_ms": 253140.718,
+          "maximum_ms": 3289.431,
+          "plan": {
+            "Planning Time": 2.107,
+            "Execution Time": 0.227,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 0.049,
+              "Actual Total Time": 0.174,
+              "Actual Rows": 101.0,
+              "Actual Loops": 1,
+              "Plan Rows": 101,
+              "Shared Hit Blocks": 84,
+              "Shared Read Blocks": 8,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Nested Loop",
+                  "Join Type": "Inner",
+                  "Actual Startup Time": 0.048,
+                  "Actual Total Time": 0.168,
+                  "Actual Rows": 101.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 38706,
+                  "Shared Hit Blocks": 84,
+                  "Shared Read Blocks": 8,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Nested Loop",
+                      "Join Type": "Inner",
+                      "Actual Startup Time": 0.034,
+                      "Actual Total Time": 0.124,
+                      "Actual Rows": 101.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 116118,
+                      "Shared Hit Blocks": 70,
+                      "Shared Read Blocks": 7,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Nested Loop",
+                          "Join Type": "Inner",
+                          "Actual Startup Time": 0.024,
+                          "Actual Total Time": 0.059,
+                          "Actual Rows": 101.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 348353,
+                          "Shared Hit Blocks": 4,
+                          "Shared Read Blocks": 4,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Index Scan",
+                              "Relation Name": "items",
+                              "Index Name": "items_pkey",
+                              "Actual Startup Time": 0.015,
+                              "Actual Total Time": 0.031,
+                              "Actual Rows": 101.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 1045060,
+                              "Rows Removed by Filter": 6,
+                              "Shared Hit Blocks": 3,
+                              "Shared Read Blocks": 3,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            },
+                            {
+                              "Node Type": "Memoize",
+                              "Actual Startup Time": 0.0,
+                              "Actual Total Time": 0.0,
+                              "Actual Rows": 1.0,
+                              "Actual Loops": 101,
+                              "Plan Rows": 1,
+                              "Shared Hit Blocks": 1,
+                              "Shared Read Blocks": 1,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0,
+                              "Plans": [
+                                {
+                                  "Node Type": "Index Scan",
+                                  "Relation Name": "scan_runs",
+                                  "Index Name": "scan_runs_pkey",
+                                  "Actual Startup Time": 0.006,
+                                  "Actual Total Time": 0.006,
+                                  "Actual Rows": 1.0,
+                                  "Actual Loops": 1,
+                                  "Plan Rows": 1,
+                                  "Rows Removed by Filter": 0,
+                                  "Shared Hit Blocks": 1,
+                                  "Shared Read Blocks": 1,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "Node Type": "Memoize",
+                          "Actual Startup Time": 0.0,
+                          "Actual Total Time": 0.0,
+                          "Actual Rows": 1.0,
+                          "Actual Loops": 101,
+                          "Plan Rows": 1,
+                          "Shared Hit Blocks": 66,
+                          "Shared Read Blocks": 3,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Index Scan",
+                              "Relation Name": "resources",
+                              "Index Name": "resources_pkey",
+                              "Actual Startup Time": 0.001,
+                              "Actual Total Time": 0.001,
+                              "Actual Rows": 1.0,
+                              "Actual Loops": 30,
+                              "Plan Rows": 1,
+                              "Rows Removed by Filter": 0,
+                              "Shared Hit Blocks": 66,
+                              "Shared Read Blocks": 3,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Memoize",
+                      "Actual Startup Time": 0.0,
+                      "Actual Total Time": 0.0,
+                      "Actual Rows": 1.0,
+                      "Actual Loops": 101,
+                      "Plan Rows": 1,
+                      "Shared Hit Blocks": 14,
+                      "Shared Read Blocks": 1,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "endpoints",
+                          "Index Name": "ix_endpoints_run_id",
+                          "Actual Startup Time": 0.001,
+                          "Actual Total Time": 0.001,
+                          "Actual Rows": 1.0,
+                          "Actual Loops": 12,
+                          "Plan Rows": 1,
+                          "Shared Hit Blocks": 14,
+                          "Shared Read Blocks": 1,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        },
+        {
+          "fingerprint": "1d6fa607c15f5e6c978085fc2798a4b593a3eecbe206f9b6e617e52104b473d7",
+          "count": 234,
+          "total_ms": 17711.232,
+          "maximum_ms": 577.517,
+          "plan": {
+            "Planning Time": 0.389,
+            "Execution Time": 19.186,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 0.902,
+              "Actual Total Time": 19.143,
+              "Actual Rows": 201.0,
+              "Actual Loops": 1,
+              "Plan Rows": 201,
+              "Shared Hit Blocks": 41725,
+              "Shared Read Blocks": 325,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Nested Loop",
+                  "Join Type": "Inner",
+                  "Actual Startup Time": 0.9,
+                  "Actual Total Time": 19.126,
+                  "Actual Rows": 201.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 333,
+                  "Shared Hit Blocks": 41725,
+                  "Shared Read Blocks": 325,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Nested Loop",
+                      "Join Type": "Inner",
+                      "Actual Startup Time": 0.307,
+                      "Actual Total Time": 0.976,
+                      "Actual Rows": 201.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 1000,
+                      "Shared Hit Blocks": 13,
+                      "Shared Read Blocks": 22,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "resources",
+                          "Index Name": "resources_pkey",
+                          "Actual Startup Time": 0.003,
+                          "Actual Total Time": 0.059,
+                          "Actual Rows": 201.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 3000,
+                          "Shared Hit Blocks": 12,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        },
+                        {
+                          "Node Type": "Materialize",
+                          "Actual Startup Time": 0.001,
+                          "Actual Total Time": 0.003,
+                          "Actual Rows": 50.0,
+                          "Actual Loops": 201,
+                          "Plan Rows": 50,
+                          "Shared Hit Blocks": 1,
+                          "Shared Read Blocks": 22,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Seq Scan",
+                              "Relation Name": "scan_runs",
+                              "Actual Startup Time": 0.289,
+                              "Actual Total Time": 0.294,
+                              "Actual Rows": 50.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 50,
+                              "Rows Removed by Filter": 100,
+                              "Shared Hit Blocks": 1,
+                              "Shared Read Blocks": 22,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Materialize",
+                      "Actual Startup Time": 0.0,
+                      "Actual Total Time": 0.002,
+                      "Actual Rows": 50.55,
+                      "Actual Loops": 201,
+                      "Plan Rows": 60,
+                      "Shared Hit Blocks": 2,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Seq Scan",
+                          "Relation Name": "endpoints",
+                          "Actual Startup Time": 0.004,
+                          "Actual Total Time": 0.007,
+                          "Actual Rows": 60.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 60,
+                          "Shared Hit Blocks": 2,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Aggregate",
+                      "Strategy": "Plain",
+                      "Actual Startup Time": 0.086,
+                      "Actual Total Time": 0.086,
+                      "Actual Rows": 1.0,
+                      "Actual Loops": 201,
+                      "Plan Rows": 1,
+                      "Shared Hit Blocks": 41710,
+                      "Shared Read Blocks": 303,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "items",
+                          "Index Name": "ix_items_run_resource_id",
+                          "Actual Startup Time": 0.002,
+                          "Actual Total Time": 0.08,
+                          "Actual Rows": 191.98,
+                          "Actual Loops": 201,
+                          "Plan Rows": 740,
+                          "Rows Removed by Filter": 12,
+                          "Shared Hit Blocks": 41710,
+                          "Shared Read Blocks": 303,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        }
+      ]
+    },
+    {
+      "label": "query_branches_only",
+      "profile_directory": "/tmp/share-sentinel-implementation-20261220/profiles/profile-798a09cb0d814716bd02a42b05286904",
+      "samples": {
+        "rows": 2106,
+        "bytes": 1398711,
+        "omitted": 0
+      },
+      "metadata": {
+        "application_revision": "a31388483c6e8270decd662898ef29c26cd536d5",
+        "application_tree_sha256": "fb6556cc9fb95b217affdb83a4d9bb0f4096dcc08f33f991b6c6388d9f21a116",
+        "python_version": "3.15.3",
+        "database_version": "19.0",
+        "driver": "asgi-testclient",
+        "data_seed": "share-sentinel-synthetic-benchmark-v1",
+        "source_unchanged": true,
+        "cpu_count": 24,
+        "api_pool_size": 10,
+        "api_pool_overflow": 10,
+        "dataset_items": [
+          10000,
+          100000,
+          1000000
+        ],
+        "reader_levels": [
+          1,
+          5,
+          20
+        ],
+        "package_versions": {
+          "fastapi": "0.168.3",
+          "starlette": "1.11.2",
+          "sqlalchemy": "2.0.59",
+          "psycopg": "3.3.10",
+          "pydantic": "2.14.4",
+          "passlib": "1.9.6",
+          "redis": "5.3.1"
+        }
+      },
+      "manifest_sha256": "77da4b99496d7d148f6d43da35666e7ae7d6fcef006618393fc56e3cf3cf8e1a",
+      "samples_sha256": "c8e1951834da7b23c58f3da37cb3f2869d755d4fcf7e823221e8b26232c6d54f",
+      "summary_nearest_rank": [
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 1068.178,
+          "p95_ms": 3104.695,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 2407.838,
+          "p95_ms": 3145.37,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 28.68,
+          "p95_ms": 83.306,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 796.489,
+          "p95_ms": 885.498,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 147.79,
+          "p95_ms": 214.068,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 90.961,
+          "p95_ms": 204.866,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 2932.259,
+          "p95_ms": 3418.892,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 711.091,
+          "p95_ms": 1067.026,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 403.749,
+          "p95_ms": 1315.326,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 252.222,
+          "p95_ms": 256.495,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 130.186,
+          "p95_ms": 134.607,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 21.037,
+          "p95_ms": 21.552,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 683.208,
+          "p95_ms": 788.749,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 279.991,
+          "p95_ms": 373.055,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 95.007,
+          "p95_ms": 183.232,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 2284.833,
+          "p95_ms": 3186.32,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 892.955,
+          "p95_ms": 1420.113,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 441.803,
+          "p95_ms": 995.383,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 23.801,
+          "p95_ms": 27.584,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 843.985,
+          "p95_ms": 1263.988,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 20.226,
+          "p95_ms": 21.664,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 76.703,
+          "p95_ms": 113.893,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 3025.83,
+          "p95_ms": 3870.941,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 75.406,
+          "p95_ms": 163.74,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 370.459,
+          "p95_ms": 556.299,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 12639.403,
+          "p95_ms": 13676.065,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 378.577,
+          "p95_ms": 792.946,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        }
+      ],
+      "sql_plans": [
+        {
+          "fingerprint": "f8bd162593ff9fe0af6b4c7836f5e3bea621863bea12e2eb86bba7981ddfcccd",
+          "count": 234,
+          "total_ms": 757966.142,
+          "maximum_ms": 13248.587,
+          "plan": {
+            "Planning Time": 7.366,
+            "Execution Time": 809.422,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 809.237,
+              "Actual Total Time": 809.274,
+              "Actual Rows": 101.0,
+              "Actual Loops": 1,
+              "Plan Rows": 4,
+              "Shared Hit Blocks": 109750,
+              "Shared Read Blocks": 326475,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Result",
+                  "Actual Startup Time": 809.235,
+                  "Actual Total Time": 809.266,
+                  "Actual Rows": 101.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 4,
+                  "Shared Hit Blocks": 109750,
+                  "Shared Read Blocks": 326475,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Sort",
+                      "Actual Startup Time": 809.232,
+                      "Actual Total Time": 809.25,
+                      "Actual Rows": 101.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 4,
+                      "Shared Hit Blocks": 109750,
+                      "Shared Read Blocks": 326475,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Nested Loop",
+                          "Join Type": "Inner",
+                          "Actual Startup Time": 808.838,
+                          "Actual Total Time": 809.208,
+                          "Actual Rows": 101.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 4,
+                          "Shared Hit Blocks": 109750,
+                          "Shared Read Blocks": 326475,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Nested Loop",
+                              "Join Type": "Inner",
+                              "Actual Startup Time": 808.788,
+                              "Actual Total Time": 808.976,
+                              "Actual Rows": 101.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 39,
+                              "Shared Hit Blocks": 109745,
+                              "Shared Read Blocks": 326472,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0,
+                              "Plans": [
+                                {
+                                  "Node Type": "Nested Loop",
+                                  "Join Type": "Inner",
+                                  "Actual Startup Time": 808.777,
+                                  "Actual Total Time": 808.896,
+                                  "Actual Rows": 101.0,
+                                  "Actual Loops": 1,
+                                  "Plan Rows": 116,
+                                  "Shared Hit Blocks": 109525,
+                                  "Shared Read Blocks": 326468,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0,
+                                  "Plans": [
+                                    {
+                                      "Node Type": "Unique",
+                                      "Actual Startup Time": 808.753,
+                                      "Actual Total Time": 808.783,
+                                      "Actual Rows": 101.0,
+                                      "Actual Loops": 1,
+                                      "Plan Rows": 123,
+                                      "Shared Hit Blocks": 109221,
+                                      "Shared Read Blocks": 326465,
+                                      "Temp Read Blocks": 0,
+                                      "Temp Written Blocks": 0,
+                                      "Plans": [
+                                        {
+                                          "Node Type": "Sort",
+                                          "Actual Startup Time": 808.751,
+                                          "Actual Total Time": 808.769,
+                                          "Actual Rows": 101.0,
+                                          "Actual Loops": 1,
+                                          "Plan Rows": 123,
+                                          "Shared Hit Blocks": 109221,
+                                          "Shared Read Blocks": 326465,
+                                          "Temp Read Blocks": 0,
+                                          "Temp Written Blocks": 0,
+                                          "Plans": [
+                                            {
+                                              "Node Type": "Append",
+                                              "Actual Startup Time": 53.312,
+                                              "Actual Total Time": 808.757,
+                                              "Actual Rows": 101.0,
+                                              "Actual Loops": 1,
+                                              "Plan Rows": 123,
+                                              "Shared Hit Blocks": 109221,
+                                              "Shared Read Blocks": 326465,
+                                              "Temp Read Blocks": 0,
+                                              "Temp Written Blocks": 0,
+                                              "Plans": [
+                                                {
+                                                  "Node Type": "Limit",
+                                                  "Actual Startup Time": 53.311,
+                                                  "Actual Total Time": 53.327,
+                                                  "Actual Rows": 101.0,
+                                                  "Actual Loops": 1,
+                                                  "Plan Rows": 8,
+                                                  "Shared Hit Blocks": 2841,
+                                                  "Shared Read Blocks": 2803,
+                                                  "Temp Read Blocks": 0,
+                                                  "Temp Written Blocks": 0,
+                                                  "Plans": [
+                                                    {
+                                                      "Node Type": "Sort",
+                                                      "Actual Startup Time": 53.31,
+                                                      "Actual Total Time": 53.32,
+                                                      "Actual Rows": 101.0,
+                                                      "Actual Loops": 1,
+                                                      "Plan Rows": 8,
+                                                      "Shared Hit Blocks": 2841,
+                                                      "Shared Read Blocks": 2803,
+                                                      "Temp Read Blocks": 0,
+                                                      "Temp Written Blocks": 0,
+                                                      "Plans": [
+                                                        {
+                                                          "Node Type": "Hash Join",
+                                                          "Join Type": "Inner",
+                                                          "Actual Startup Time": 52.549,
+                                                          "Actual Total Time": 53.223,
+                                                          "Actual Rows": 1045.0,
+                                                          "Actual Loops": 1,
+                                                          "Plan Rows": 8,
+                                                          "Shared Hit Blocks": 2841,
+                                                          "Shared Read Blocks": 2803,
+                                                          "Temp Read Blocks": 0,
+                                                          "Temp Written Blocks": 0,
+                                                          "Plans": [
+                                                            {},
+                                                            {}
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "Node Type": "Limit",
+                                                  "Actual Startup Time": 753.694,
+                                                  "Actual Total Time": 753.696,
+                                                  "Actual Rows": 0.0,
+                                                  "Actual Loops": 1,
+                                                  "Plan Rows": 1,
+                                                  "Shared Hit Blocks": 106378,
+                                                  "Shared Read Blocks": 323550,
+                                                  "Temp Read Blocks": 0,
+                                                  "Temp Written Blocks": 0,
+                                                  "Plans": [
+                                                    {
+                                                      "Node Type": "Sort",
+                                                      "Actual Startup Time": 753.692,
+                                                      "Actual Total Time": 753.694,
+                                                      "Actual Rows": 0.0,
+                                                      "Actual Loops": 1,
+                                                      "Plan Rows": 1,
+                                                      "Shared Hit Blocks": 106378,
+                                                      "Shared Read Blocks": 323550,
+                                                      "Temp Read Blocks": 0,
+                                                      "Temp Written Blocks": 0,
+                                                      "Plans": [
+                                                        {
+                                                          "Node Type": "Nested Loop",
+                                                          "Join Type": "Inner",
+                                                          "Actual Startup Time": 753.682,
+                                                          "Actual Total Time": 753.684,
+                                                          "Actual Rows": 0.0,
+                                                          "Actual Loops": 1,
+                                                          "Plan Rows": 1,
+                                                          "Shared Hit Blocks": 106378,
+                                                          "Shared Read Blocks": 323550,
+                                                          "Temp Read Blocks": 0,
+                                                          "Temp Written Blocks": 0,
+                                                          "Plans": [
+                                                            {},
+                                                            {}
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "Node Type": "Limit",
+                                                  "Actual Startup Time": 1.615,
+                                                  "Actual Total Time": 1.616,
+                                                  "Actual Rows": 0.0,
+                                                  "Actual Loops": 1,
+                                                  "Plan Rows": 13,
+                                                  "Shared Hit Blocks": 1,
+                                                  "Shared Read Blocks": 111,
+                                                  "Temp Read Blocks": 0,
+                                                  "Temp Written Blocks": 0,
+                                                  "Plans": [
+                                                    {
+                                                      "Node Type": "Sort",
+                                                      "Actual Startup Time": 1.613,
+                                                      "Actual Total Time": 1.614,
+                                                      "Actual Rows": 0.0,
+                                                      "Actual Loops": 1,
+                                                      "Plan Rows": 13,
+                                                      "Shared Hit Blocks": 1,
+                                                      "Shared Read Blocks": 111,
+                                                      "Temp Read Blocks": 0,
+                                                      "Temp Written Blocks": 0,
+                                                      "Plans": [
+                                                        {
+                                                          "Node Type": "Nested Loop",
+                                                          "Join Type": "Inner",
+                                                          "Actual Startup Time": 1.602,
+                                                          "Actual Total Time": 1.603,
+                                                          "Actual Rows": 0.0,
+                                                          "Actual Loops": 1,
+                                                          "Plan Rows": 13,
+                                                          "Shared Hit Blocks": 1,
+                                                          "Shared Read Blocks": 111,
+                                                          "Temp Read Blocks": 0,
+                                                          "Temp Written Blocks": 0,
+                                                          "Plans": [
+                                                            {},
+                                                            {}
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "Node Type": "Limit",
+                                                  "Actual Startup Time": 0.103,
+                                                  "Actual Total Time": 0.104,
+                                                  "Actual Rows": 0.0,
+                                                  "Actual Loops": 1,
+                                                  "Plan Rows": 101,
+                                                  "Shared Hit Blocks": 1,
+                                                  "Shared Read Blocks": 1,
+                                                  "Temp Read Blocks": 0,
+                                                  "Temp Written Blocks": 0,
+                                                  "Plans": [
+                                                    {
+                                                      "Node Type": "Sort",
+                                                      "Actual Startup Time": 0.101,
+                                                      "Actual Total Time": 0.103,
+                                                      "Actual Rows": 0.0,
+                                                      "Actual Loops": 1,
+                                                      "Plan Rows": 645,
+                                                      "Shared Hit Blocks": 1,
+                                                      "Shared Read Blocks": 1,
+                                                      "Temp Read Blocks": 0,
+                                                      "Temp Written Blocks": 0,
+                                                      "Plans": [
+                                                        {
+                                                          "Node Type": "Nested Loop",
+                                                          "Join Type": "Inner",
+                                                          "Actual Startup Time": 0.096,
+                                                          "Actual Total Time": 0.097,
+                                                          "Actual Rows": 0.0,
+                                                          "Actual Loops": 1,
+                                                          "Plan Rows": 645,
+                                                          "Shared Hit Blocks": 1,
+                                                          "Shared Read Blocks": 1,
+                                                          "Temp Read Blocks": 0,
+                                                          "Temp Written Blocks": 0,
+                                                          "Plans": [
+                                                            {},
+                                                            {}
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "Node Type": "Index Scan",
+                                      "Relation Name": "items",
+                                      "Index Name": "items_pkey",
+                                      "Actual Startup Time": 0.001,
+                                      "Actual Total Time": 0.001,
+                                      "Actual Rows": 1.0,
+                                      "Actual Loops": 101,
+                                      "Plan Rows": 1,
+                                      "Rows Removed by Filter": 0,
+                                      "Shared Hit Blocks": 304,
+                                      "Shared Read Blocks": 3,
+                                      "Temp Read Blocks": 0,
+                                      "Temp Written Blocks": 0
+                                    }
+                                  ]
+                                },
+                                {
+                                  "Node Type": "Index Scan",
+                                  "Relation Name": "resources",
+                                  "Index Name": "resources_pkey",
+                                  "Actual Startup Time": 0.001,
+                                  "Actual Total Time": 0.001,
+                                  "Actual Rows": 1.0,
+                                  "Actual Loops": 101,
+                                  "Plan Rows": 1,
+                                  "Rows Removed by Filter": 0,
+                                  "Shared Hit Blocks": 220,
+                                  "Shared Read Blocks": 4,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0
+                                }
+                              ]
+                            },
+                            {
+                              "Node Type": "Materialize",
+                              "Actual Startup Time": 0.0,
+                              "Actual Total Time": 0.001,
+                              "Actual Rows": 20.0,
+                              "Actual Loops": 101,
+                              "Plan Rows": 20,
+                              "Shared Hit Blocks": 5,
+                              "Shared Read Blocks": 3,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0,
+                              "Plans": [
+                                {
+                                  "Node Type": "Nested Loop",
+                                  "Join Type": "Inner",
+                                  "Actual Startup Time": 0.04,
+                                  "Actual Total Time": 0.045,
+                                  "Actual Rows": 20.0,
+                                  "Actual Loops": 1,
+                                  "Plan Rows": 20,
+                                  "Shared Hit Blocks": 5,
+                                  "Shared Read Blocks": 3,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0,
+                                  "Plans": [
+                                    {
+                                      "Node Type": "Seq Scan",
+                                      "Relation Name": "endpoints",
+                                      "Actual Startup Time": 0.003,
+                                      "Actual Total Time": 0.006,
+                                      "Actual Rows": 60.0,
+                                      "Actual Loops": 1,
+                                      "Plan Rows": 60,
+                                      "Shared Hit Blocks": 2,
+                                      "Shared Read Blocks": 0,
+                                      "Temp Read Blocks": 0,
+                                      "Temp Written Blocks": 0
+                                    },
+                                    {
+                                      "Node Type": "Memoize",
+                                      "Actual Startup Time": 0.001,
+                                      "Actual Total Time": 0.001,
+                                      "Actual Rows": 0.33,
+                                      "Actual Loops": 60,
+                                      "Plan Rows": 1,
+                                      "Shared Hit Blocks": 3,
+                                      "Shared Read Blocks": 3,
+                                      "Temp Read Blocks": 0,
+                                      "Temp Written Blocks": 0,
+                                      "Plans": [
+                                        {
+                                          "Node Type": "Index Scan",
+                                          "Relation Name": "scan_runs",
+                                          "Index Name": "scan_runs_pkey",
+                                          "Actual Startup Time": 0.007,
+                                          "Actual Total Time": 0.007,
+                                          "Actual Rows": 0.33,
+                                          "Actual Loops": 3,
+                                          "Plan Rows": 1,
+                                          "Rows Removed by Filter": 1,
+                                          "Shared Hit Blocks": 3,
+                                          "Shared Read Blocks": 3,
+                                          "Temp Read Blocks": 0,
+                                          "Temp Written Blocks": 0
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        },
+        {
+          "fingerprint": "edffef04308ad7ca948c40e69f3f6ea8e1da3fa8552f229f7401d99759789284",
+          "count": 234,
+          "total_ms": 263686.55,
+          "maximum_ms": 3066.94,
+          "plan": {
+            "Planning Time": 1.321,
+            "Execution Time": 0.189,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 0.032,
+              "Actual Total Time": 0.149,
+              "Actual Rows": 101.0,
+              "Actual Loops": 1,
+              "Plan Rows": 101,
+              "Shared Hit Blocks": 91,
+              "Shared Read Blocks": 1,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Nested Loop",
+                  "Join Type": "Inner",
+                  "Actual Startup Time": 0.032,
+                  "Actual Total Time": 0.143,
+                  "Actual Rows": 101.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 38706,
+                  "Shared Hit Blocks": 91,
+                  "Shared Read Blocks": 1,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Nested Loop",
+                      "Join Type": "Inner",
+                      "Actual Startup Time": 0.021,
+                      "Actual Total Time": 0.102,
+                      "Actual Rows": 101.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 116118,
+                      "Shared Hit Blocks": 77,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Nested Loop",
+                          "Join Type": "Inner",
+                          "Actual Startup Time": 0.014,
+                          "Actual Total Time": 0.047,
+                          "Actual Rows": 101.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 348353,
+                          "Shared Hit Blocks": 8,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Index Scan",
+                              "Relation Name": "items",
+                              "Index Name": "items_pkey",
+                              "Actual Startup Time": 0.007,
+                              "Actual Total Time": 0.021,
+                              "Actual Rows": 101.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 1045060,
+                              "Rows Removed by Filter": 6,
+                              "Shared Hit Blocks": 6,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            },
+                            {
+                              "Node Type": "Memoize",
+                              "Actual Startup Time": 0.0,
+                              "Actual Total Time": 0.0,
+                              "Actual Rows": 1.0,
+                              "Actual Loops": 101,
+                              "Plan Rows": 1,
+                              "Shared Hit Blocks": 2,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0,
+                              "Plans": [
+                                {
+                                  "Node Type": "Index Scan",
+                                  "Relation Name": "scan_runs",
+                                  "Index Name": "scan_runs_pkey",
+                                  "Actual Startup Time": 0.004,
+                                  "Actual Total Time": 0.004,
+                                  "Actual Rows": 1.0,
+                                  "Actual Loops": 1,
+                                  "Plan Rows": 1,
+                                  "Rows Removed by Filter": 0,
+                                  "Shared Hit Blocks": 2,
+                                  "Shared Read Blocks": 0,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "Node Type": "Memoize",
+                          "Actual Startup Time": 0.0,
+                          "Actual Total Time": 0.0,
+                          "Actual Rows": 1.0,
+                          "Actual Loops": 101,
+                          "Plan Rows": 1,
+                          "Shared Hit Blocks": 69,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Index Scan",
+                              "Relation Name": "resources",
+                              "Index Name": "resources_pkey",
+                              "Actual Startup Time": 0.001,
+                              "Actual Total Time": 0.001,
+                              "Actual Rows": 1.0,
+                              "Actual Loops": 30,
+                              "Plan Rows": 1,
+                              "Rows Removed by Filter": 0,
+                              "Shared Hit Blocks": 69,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Memoize",
+                      "Actual Startup Time": 0.0,
+                      "Actual Total Time": 0.0,
+                      "Actual Rows": 1.0,
+                      "Actual Loops": 101,
+                      "Plan Rows": 1,
+                      "Shared Hit Blocks": 14,
+                      "Shared Read Blocks": 1,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "endpoints",
+                          "Index Name": "ix_endpoints_run_id",
+                          "Actual Startup Time": 0.001,
+                          "Actual Total Time": 0.001,
+                          "Actual Rows": 1.0,
+                          "Actual Loops": 12,
+                          "Plan Rows": 1,
+                          "Shared Hit Blocks": 14,
+                          "Shared Read Blocks": 1,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        },
+        {
+          "fingerprint": "1d6fa607c15f5e6c978085fc2798a4b593a3eecbe206f9b6e617e52104b473d7",
+          "count": 234,
+          "total_ms": 18413.298,
+          "maximum_ms": 310.979,
+          "plan": {
+            "Planning Time": 0.583,
+            "Execution Time": 20.155,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 0.909,
+              "Actual Total Time": 20.099,
+              "Actual Rows": 201.0,
+              "Actual Loops": 1,
+              "Plan Rows": 201,
+              "Shared Hit Blocks": 41727,
+              "Shared Read Blocks": 323,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Nested Loop",
+                  "Join Type": "Inner",
+                  "Actual Startup Time": 0.909,
+                  "Actual Total Time": 20.081,
+                  "Actual Rows": 201.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 333,
+                  "Shared Hit Blocks": 41727,
+                  "Shared Read Blocks": 323,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Nested Loop",
+                      "Join Type": "Inner",
+                      "Actual Startup Time": 0.327,
+                      "Actual Total Time": 1.067,
+                      "Actual Rows": 201.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 1000,
+                      "Shared Hit Blocks": 15,
+                      "Shared Read Blocks": 20,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "resources",
+                          "Index Name": "resources_pkey",
+                          "Actual Startup Time": 0.006,
+                          "Actual Total Time": 0.075,
+                          "Actual Rows": 201.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 3000,
+                          "Shared Hit Blocks": 12,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        },
+                        {
+                          "Node Type": "Materialize",
+                          "Actual Startup Time": 0.002,
+                          "Actual Total Time": 0.003,
+                          "Actual Rows": 50.0,
+                          "Actual Loops": 201,
+                          "Plan Rows": 50,
+                          "Shared Hit Blocks": 3,
+                          "Shared Read Blocks": 20,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Seq Scan",
+                              "Relation Name": "scan_runs",
+                              "Actual Startup Time": 0.304,
+                              "Actual Total Time": 0.312,
+                              "Actual Rows": 50.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 50,
+                              "Rows Removed by Filter": 100,
+                              "Shared Hit Blocks": 3,
+                              "Shared Read Blocks": 20,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Materialize",
+                      "Actual Startup Time": 0.0,
+                      "Actual Total Time": 0.001,
+                      "Actual Rows": 50.55,
+                      "Actual Loops": 201,
+                      "Plan Rows": 60,
+                      "Shared Hit Blocks": 2,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Seq Scan",
+                          "Relation Name": "endpoints",
+                          "Actual Startup Time": 0.004,
+                          "Actual Total Time": 0.006,
+                          "Actual Rows": 60.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 60,
+                          "Shared Hit Blocks": 2,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Aggregate",
+                      "Strategy": "Plain",
+                      "Actual Startup Time": 0.09,
+                      "Actual Total Time": 0.09,
+                      "Actual Rows": 1.0,
+                      "Actual Loops": 201,
+                      "Plan Rows": 1,
+                      "Shared Hit Blocks": 41710,
+                      "Shared Read Blocks": 303,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "items",
+                          "Index Name": "ix_items_run_resource_id",
+                          "Actual Startup Time": 0.002,
+                          "Actual Total Time": 0.084,
+                          "Actual Rows": 191.98,
+                          "Actual Loops": 201,
+                          "Plan Rows": 740,
+                          "Rows Removed by Filter": 12,
+                          "Shared Hit Blocks": 41710,
+                          "Shared Read Blocks": 303,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        }
+      ]
+    },
+    {
+      "label": "branches_with_index",
+      "profile_directory": "/tmp/share-sentinel-implementation-20261220/profiles/profile-a485f94eb2ee4032a178c36e172e35eb",
+      "samples": {
+        "rows": 2106,
+        "bytes": 1398849,
+        "omitted": 0
+      },
+      "metadata": {
+        "application_revision": "a31388483c6e8270decd662898ef29c26cd536d5",
+        "application_tree_sha256": "2b6b2f03acfa758d1f1970e39d9f892b231ba41922674f86ce6d38b6d2d90443",
+        "python_version": "3.15.3",
+        "database_version": "19.0",
+        "driver": "asgi-testclient",
+        "data_seed": "share-sentinel-synthetic-benchmark-v1",
+        "source_unchanged": true,
+        "cpu_count": 24,
+        "api_pool_size": 10,
+        "api_pool_overflow": 10,
+        "dataset_items": [
+          10000,
+          100000,
+          1000000
+        ],
+        "reader_levels": [
+          1,
+          5,
+          20
+        ],
+        "package_versions": {
+          "fastapi": "0.168.3",
+          "starlette": "1.11.2",
+          "sqlalchemy": "2.0.59",
+          "psycopg": "3.3.10",
+          "pydantic": "2.14.4",
+          "passlib": "1.9.6",
+          "redis": "5.3.1"
+        }
+      },
+      "manifest_sha256": "d569e7fee3e25debab6d5824f5f4d00031558433717e0689d88df10a504f2f86",
+      "samples_sha256": "d746ccaaa9f84cf862b91d116247bcbaf14b59da38b0c01d8e4f8a4e832d72b3",
+      "summary_nearest_rank": [
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 255.522,
+          "p95_ms": 286.601,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 79.08,
+          "p95_ms": 86.581,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 19.209,
+          "p95_ms": 57.579,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 722.506,
+          "p95_ms": 838.041,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 150.828,
+          "p95_ms": 182.289,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 72.193,
+          "p95_ms": 124.478,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 2934.687,
+          "p95_ms": 3330.473,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 638.832,
+          "p95_ms": 957.22,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 10000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 322.162,
+          "p95_ms": 1435.312,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 243.463,
+          "p95_ms": 286.069,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 88.548,
+          "p95_ms": 187.099,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 19.244,
+          "p95_ms": 20.823,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 616.92,
+          "p95_ms": 721.044,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 195.525,
+          "p95_ms": 218.486,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 79.74,
+          "p95_ms": 270.458,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 2778.574,
+          "p95_ms": 3151.087,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 643.982,
+          "p95_ms": 1092.437,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 100000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 346.059,
+          "p95_ms": 1220.224,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 24.01,
+          "p95_ms": 33.997,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 78.495,
+          "p95_ms": 82.843,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 20.322,
+          "p95_ms": 22.912,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 78.58,
+          "p95_ms": 211.18,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 143.847,
+          "p95_ms": 198.642,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 73.551,
+          "p95_ms": 251.73,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 365.415,
+          "p95_ms": 635.241,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 510.293,
+          "p95_ms": 843.752,
+          "max_sql_queries": 6,
+          "non_2xx": 0
+        },
+        {
+          "dataset_items": 1000000,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 377.118,
+          "p95_ms": 1170.901,
+          "max_sql_queries": 7,
+          "non_2xx": 0
+        }
+      ],
+      "sql_plans": [
+        {
+          "fingerprint": "edffef04308ad7ca948c40e69f3f6ea8e1da3fa8552f229f7401d99759789284",
+          "count": 234,
+          "total_ms": 280382.603,
+          "maximum_ms": 3062.289,
+          "plan": {
+            "Planning Time": 1.365,
+            "Execution Time": 0.216,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 0.039,
+              "Actual Total Time": 0.174,
+              "Actual Rows": 101.0,
+              "Actual Loops": 1,
+              "Plan Rows": 101,
+              "Shared Hit Blocks": 92,
+              "Shared Read Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Nested Loop",
+                  "Join Type": "Inner",
+                  "Actual Startup Time": 0.039,
+                  "Actual Total Time": 0.168,
+                  "Actual Rows": 101.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 38707,
+                  "Shared Hit Blocks": 92,
+                  "Shared Read Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Nested Loop",
+                      "Join Type": "Inner",
+                      "Actual Startup Time": 0.03,
+                      "Actual Total Time": 0.126,
+                      "Actual Rows": 101.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 116122,
+                      "Shared Hit Blocks": 77,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Nested Loop",
+                          "Join Type": "Inner",
+                          "Actual Startup Time": 0.021,
+                          "Actual Total Time": 0.058,
+                          "Actual Rows": 101.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 348367,
+                          "Shared Hit Blocks": 8,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Index Scan",
+                              "Relation Name": "items",
+                              "Index Name": "items_pkey",
+                              "Actual Startup Time": 0.012,
+                              "Actual Total Time": 0.028,
+                              "Actual Rows": 101.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 1045102,
+                              "Rows Removed by Filter": 6,
+                              "Shared Hit Blocks": 6,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            },
+                            {
+                              "Node Type": "Memoize",
+                              "Actual Startup Time": 0.0,
+                              "Actual Total Time": 0.0,
+                              "Actual Rows": 1.0,
+                              "Actual Loops": 101,
+                              "Plan Rows": 1,
+                              "Shared Hit Blocks": 2,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0,
+                              "Plans": [
+                                {
+                                  "Node Type": "Index Scan",
+                                  "Relation Name": "scan_runs",
+                                  "Index Name": "scan_runs_pkey",
+                                  "Actual Startup Time": 0.004,
+                                  "Actual Total Time": 0.004,
+                                  "Actual Rows": 1.0,
+                                  "Actual Loops": 1,
+                                  "Plan Rows": 1,
+                                  "Rows Removed by Filter": 0,
+                                  "Shared Hit Blocks": 2,
+                                  "Shared Read Blocks": 0,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "Node Type": "Memoize",
+                          "Actual Startup Time": 0.001,
+                          "Actual Total Time": 0.001,
+                          "Actual Rows": 1.0,
+                          "Actual Loops": 101,
+                          "Plan Rows": 1,
+                          "Shared Hit Blocks": 69,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Index Scan",
+                              "Relation Name": "resources",
+                              "Index Name": "resources_pkey",
+                              "Actual Startup Time": 0.001,
+                              "Actual Total Time": 0.001,
+                              "Actual Rows": 1.0,
+                              "Actual Loops": 30,
+                              "Plan Rows": 1,
+                              "Rows Removed by Filter": 0,
+                              "Shared Hit Blocks": 69,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Memoize",
+                      "Actual Startup Time": 0.0,
+                      "Actual Total Time": 0.0,
+                      "Actual Rows": 1.0,
+                      "Actual Loops": 101,
+                      "Plan Rows": 1,
+                      "Shared Hit Blocks": 15,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "endpoints",
+                          "Index Name": "ix_endpoints_run_id",
+                          "Actual Startup Time": 0.001,
+                          "Actual Total Time": 0.001,
+                          "Actual Rows": 1.0,
+                          "Actual Loops": 12,
+                          "Plan Rows": 1,
+                          "Shared Hit Blocks": 15,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        },
+        {
+          "fingerprint": "1af89ae8890596d3bb48e25d942c1c3fa25dfcca4beec594b8ac1d78aaad24e8",
+          "count": 234,
+          "total_ms": 62817.958,
+          "maximum_ms": 1195.81,
+          "plan": {
+            "Planning Time": 6.224,
+            "Execution Time": 48.556,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 48.376,
+              "Actual Total Time": 48.409,
+              "Actual Rows": 101.0,
+              "Actual Loops": 1,
+              "Plan Rows": 4,
+              "Shared Hit Blocks": 6405,
+              "Shared Read Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Result",
+                  "Actual Startup Time": 48.375,
+                  "Actual Total Time": 48.403,
+                  "Actual Rows": 101.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 4,
+                  "Shared Hit Blocks": 6405,
+                  "Shared Read Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Sort",
+                      "Actual Startup Time": 48.372,
+                      "Actual Total Time": 48.388,
+                      "Actual Rows": 101.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 4,
+                      "Shared Hit Blocks": 6405,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Nested Loop",
+                          "Join Type": "Inner",
+                          "Actual Startup Time": 48.134,
+                          "Actual Total Time": 48.33,
+                          "Actual Rows": 101.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 4,
+                          "Shared Hit Blocks": 6405,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Seq Scan",
+                              "Relation Name": "endpoints",
+                              "Actual Startup Time": 0.008,
+                              "Actual Total Time": 0.016,
+                              "Actual Rows": 60.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 60,
+                              "Shared Hit Blocks": 2,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            },
+                            {
+                              "Node Type": "Materialize",
+                              "Actual Startup Time": 0.792,
+                              "Actual Total Time": 0.799,
+                              "Actual Rows": 101.0,
+                              "Actual Loops": 60,
+                              "Plan Rows": 13,
+                              "Shared Hit Blocks": 6403,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0,
+                              "Plans": [
+                                {
+                                  "Node Type": "Nested Loop",
+                                  "Join Type": "Inner",
+                                  "Actual Startup Time": 47.532,
+                                  "Actual Total Time": 47.74,
+                                  "Actual Rows": 101.0,
+                                  "Actual Loops": 1,
+                                  "Plan Rows": 13,
+                                  "Shared Hit Blocks": 6403,
+                                  "Shared Read Blocks": 0,
+                                  "Temp Read Blocks": 0,
+                                  "Temp Written Blocks": 0,
+                                  "Plans": [
+                                    {
+                                      "Node Type": "Nested Loop",
+                                      "Join Type": "Inner",
+                                      "Actual Startup Time": 47.524,
+                                      "Actual Total Time": 47.668,
+                                      "Actual Rows": 101.0,
+                                      "Actual Loops": 1,
+                                      "Plan Rows": 39,
+                                      "Shared Hit Blocks": 6179,
+                                      "Shared Read Blocks": 0,
+                                      "Temp Read Blocks": 0,
+                                      "Temp Written Blocks": 0,
+                                      "Plans": [
+                                        {
+                                          "Node Type": "Nested Loop",
+                                          "Join Type": "Inner",
+                                          "Actual Startup Time": 47.513,
+                                          "Actual Total Time": 47.612,
+                                          "Actual Rows": 101.0,
+                                          "Actual Loops": 1,
+                                          "Plan Rows": 116,
+                                          "Shared Hit Blocks": 6077,
+                                          "Shared Read Blocks": 0,
+                                          "Temp Read Blocks": 0,
+                                          "Temp Written Blocks": 0,
+                                          "Plans": [
+                                            {
+                                              "Node Type": "Unique",
+                                              "Actual Startup Time": 47.493,
+                                              "Actual Total Time": 47.519,
+                                              "Actual Rows": 101.0,
+                                              "Actual Loops": 1,
+                                              "Plan Rows": 123,
+                                              "Shared Hit Blocks": 5770,
+                                              "Shared Read Blocks": 0,
+                                              "Temp Read Blocks": 0,
+                                              "Temp Written Blocks": 0,
+                                              "Plans": [
+                                                {
+                                                  "Node Type": "Sort",
+                                                  "Actual Startup Time": 47.49,
+                                                  "Actual Total Time": 47.505,
+                                                  "Actual Rows": 101.0,
+                                                  "Actual Loops": 1,
+                                                  "Plan Rows": 123,
+                                                  "Shared Hit Blocks": 5770,
+                                                  "Shared Read Blocks": 0,
+                                                  "Temp Read Blocks": 0,
+                                                  "Temp Written Blocks": 0,
+                                                  "Plans": [
+                                                    {
+                                                      "Node Type": "Append",
+                                                      "Actual Startup Time": 46.331,
+                                                      "Actual Total Time": 47.495,
+                                                      "Actual Rows": 101.0,
+                                                      "Actual Loops": 1,
+                                                      "Plan Rows": 123,
+                                                      "Shared Hit Blocks": 5770,
+                                                      "Shared Read Blocks": 0,
+                                                      "Temp Read Blocks": 0,
+                                                      "Temp Written Blocks": 0,
+                                                      "Plans": [
+                                                        {
+                                                          "Node Type": "Limit",
+                                                          "Actual Startup Time": 46.33,
+                                                          "Actual Total Time": 46.344,
+                                                          "Actual Rows": 101.0,
+                                                          "Actual Loops": 1,
+                                                          "Plan Rows": 8,
+                                                          "Shared Hit Blocks": 5644,
+                                                          "Shared Read Blocks": 0,
+                                                          "Temp Read Blocks": 0,
+                                                          "Temp Written Blocks": 0,
+                                                          "Plans": [
+                                                            {}
+                                                          ]
+                                                        },
+                                                        {
+                                                          "Node Type": "Limit",
+                                                          "Actual Startup Time": 0.03,
+                                                          "Actual Total Time": 0.032,
+                                                          "Actual Rows": 0.0,
+                                                          "Actual Loops": 1,
+                                                          "Plan Rows": 1,
+                                                          "Shared Hit Blocks": 12,
+                                                          "Shared Read Blocks": 0,
+                                                          "Temp Read Blocks": 0,
+                                                          "Temp Written Blocks": 0,
+                                                          "Plans": [
+                                                            {}
+                                                          ]
+                                                        },
+                                                        {
+                                                          "Node Type": "Limit",
+                                                          "Actual Startup Time": 1.061,
+                                                          "Actual Total Time": 1.063,
+                                                          "Actual Rows": 0.0,
+                                                          "Actual Loops": 1,
+                                                          "Plan Rows": 13,
+                                                          "Shared Hit Blocks": 112,
+                                                          "Shared Read Blocks": 0,
+                                                          "Temp Read Blocks": 0,
+                                                          "Temp Written Blocks": 0,
+                                                          "Plans": [
+                                                            {}
+                                                          ]
+                                                        },
+                                                        {
+                                                          "Node Type": "Limit",
+                                                          "Actual Startup Time": 0.047,
+                                                          "Actual Total Time": 0.048,
+                                                          "Actual Rows": 0.0,
+                                                          "Actual Loops": 1,
+                                                          "Plan Rows": 101,
+                                                          "Shared Hit Blocks": 2,
+                                                          "Shared Read Blocks": 0,
+                                                          "Temp Read Blocks": 0,
+                                                          "Temp Written Blocks": 0,
+                                                          "Plans": [
+                                                            {}
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "Node Type": "Index Scan",
+                                              "Relation Name": "items",
+                                              "Index Name": "items_pkey",
+                                              "Actual Startup Time": 0.001,
+                                              "Actual Total Time": 0.001,
+                                              "Actual Rows": 1.0,
+                                              "Actual Loops": 101,
+                                              "Plan Rows": 1,
+                                              "Rows Removed by Filter": 0,
+                                              "Shared Hit Blocks": 307,
+                                              "Shared Read Blocks": 0,
+                                              "Temp Read Blocks": 0,
+                                              "Temp Written Blocks": 0
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "Node Type": "Index Scan",
+                                          "Relation Name": "scan_runs",
+                                          "Index Name": "scan_runs_pkey",
+                                          "Actual Startup Time": 0.0,
+                                          "Actual Total Time": 0.0,
+                                          "Actual Rows": 1.0,
+                                          "Actual Loops": 101,
+                                          "Plan Rows": 1,
+                                          "Rows Removed by Filter": 0,
+                                          "Shared Hit Blocks": 102,
+                                          "Shared Read Blocks": 0,
+                                          "Temp Read Blocks": 0,
+                                          "Temp Written Blocks": 0
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "Node Type": "Index Scan",
+                                      "Relation Name": "resources",
+                                      "Index Name": "resources_pkey",
+                                      "Actual Startup Time": 0.001,
+                                      "Actual Total Time": 0.001,
+                                      "Actual Rows": 1.0,
+                                      "Actual Loops": 101,
+                                      "Plan Rows": 1,
+                                      "Rows Removed by Filter": 0,
+                                      "Shared Hit Blocks": 224,
+                                      "Shared Read Blocks": 0,
+                                      "Temp Read Blocks": 0,
+                                      "Temp Written Blocks": 0
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        },
+        {
+          "fingerprint": "1d6fa607c15f5e6c978085fc2798a4b593a3eecbe206f9b6e617e52104b473d7",
+          "count": 234,
+          "total_ms": 13658.789,
+          "maximum_ms": 220.543,
+          "plan": {
+            "Planning Time": 0.55,
+            "Execution Time": 22.647,
+            "Plan": {
+              "Node Type": "Limit",
+              "Actual Startup Time": 1.174,
+              "Actual Total Time": 22.595,
+              "Actual Rows": 201.0,
+              "Actual Loops": 1,
+              "Plan Rows": 201,
+              "Shared Hit Blocks": 42050,
+              "Shared Read Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Nested Loop",
+                  "Join Type": "Inner",
+                  "Actual Startup Time": 1.174,
+                  "Actual Total Time": 22.579,
+                  "Actual Rows": 201.0,
+                  "Actual Loops": 1,
+                  "Plan Rows": 333,
+                  "Shared Hit Blocks": 42050,
+                  "Shared Read Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Nested Loop",
+                      "Join Type": "Inner",
+                      "Actual Startup Time": 0.057,
+                      "Actual Total Time": 0.794,
+                      "Actual Rows": 201.0,
+                      "Actual Loops": 1,
+                      "Plan Rows": 1000,
+                      "Shared Hit Blocks": 35,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "resources",
+                          "Index Name": "resources_pkey",
+                          "Actual Startup Time": 0.006,
+                          "Actual Total Time": 0.094,
+                          "Actual Rows": 201.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 3000,
+                          "Shared Hit Blocks": 12,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        },
+                        {
+                          "Node Type": "Materialize",
+                          "Actual Startup Time": 0.0,
+                          "Actual Total Time": 0.002,
+                          "Actual Rows": 50.0,
+                          "Actual Loops": 201,
+                          "Plan Rows": 50,
+                          "Shared Hit Blocks": 23,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0,
+                          "Plans": [
+                            {
+                              "Node Type": "Seq Scan",
+                              "Relation Name": "scan_runs",
+                              "Actual Startup Time": 0.032,
+                              "Actual Total Time": 0.042,
+                              "Actual Rows": 50.0,
+                              "Actual Loops": 1,
+                              "Plan Rows": 50,
+                              "Rows Removed by Filter": 100,
+                              "Shared Hit Blocks": 23,
+                              "Shared Read Blocks": 0,
+                              "Temp Read Blocks": 0,
+                              "Temp Written Blocks": 0
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Materialize",
+                      "Actual Startup Time": 0.0,
+                      "Actual Total Time": 0.001,
+                      "Actual Rows": 50.55,
+                      "Actual Loops": 201,
+                      "Plan Rows": 60,
+                      "Shared Hit Blocks": 2,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Seq Scan",
+                          "Relation Name": "endpoints",
+                          "Actual Startup Time": 0.002,
+                          "Actual Total Time": 0.005,
+                          "Actual Rows": 60.0,
+                          "Actual Loops": 1,
+                          "Plan Rows": 60,
+                          "Shared Hit Blocks": 2,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    },
+                    {
+                      "Node Type": "Aggregate",
+                      "Strategy": "Plain",
+                      "Actual Startup Time": 0.104,
+                      "Actual Total Time": 0.104,
+                      "Actual Rows": 1.0,
+                      "Actual Loops": 201,
+                      "Plan Rows": 1,
+                      "Shared Hit Blocks": 42013,
+                      "Shared Read Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0,
+                      "Plans": [
+                        {
+                          "Node Type": "Index Scan",
+                          "Relation Name": "items",
+                          "Index Name": "ix_items_run_resource_id",
+                          "Actual Startup Time": 0.002,
+                          "Actual Total Time": 0.098,
+                          "Actual Rows": 191.98,
+                          "Actual Loops": 201,
+                          "Plan Rows": 740,
+                          "Rows Removed by Filter": 12,
+                          "Shared Hit Blocks": 42013,
+                          "Shared Read Blocks": 0,
+                          "Temp Read Blocks": 0,
+                          "Temp Written Blocks": 0
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "plan_unavailable": false
+        }
+      ]
+    }
+  ],
+  "dense_provider_index_microprobe": {
+    "rows_per_table": 50000,
+    "repetitions": 3,
+    "scope": "isolated synthetic regular-table insert/update/index-size microprobe, shared host; not worker throughput or WAL accounting",
+    "rounds": [
+      {
+        "plain": {
+          "insert_seconds": 0.1312,
+          "update_10000_seconds": 0.0416,
+          "table_bytes": 7684096,
+          "index_bytes": 2252800,
+          "queries": {
+            "rare": {
+              "matches": 1,
+              "duration_ms": [
+                31.722,
+                31.155,
+                30.298
+              ]
+            },
+            "broad": {
+              "matches": 50000,
+              "duration_ms": [
+                24.912,
+                25.12,
+                24.826
+              ]
+            },
+            "short": {
+              "matches": 23756,
+              "duration_ms": [
+                22.684,
+                23.735,
+                28.009
+              ]
+            }
+          }
+        },
+        "indexed": {
+          "insert_seconds": 0.7254,
+          "update_10000_seconds": 0.1729,
+          "table_bytes": 7684096,
+          "index_bytes": 11698176,
+          "queries": {
+            "rare": {
+              "matches": 1,
+              "duration_ms": [
+                2.637,
+                2.259,
+                2.019
+              ]
+            },
+            "broad": {
+              "matches": 50000,
+              "duration_ms": [
+                35.26,
+                35.056,
+                35.153
+              ]
+            },
+            "short": {
+              "matches": 23756,
+              "duration_ms": [
+                24.501,
+                22.529,
+                24.487
+              ]
+            }
+          }
+        }
+      },
+      {
+        "indexed": {
+          "insert_seconds": 0.7043,
+          "update_10000_seconds": 0.1865,
+          "table_bytes": 7684096,
+          "index_bytes": 11698176,
+          "queries": {
+            "rare": {
+              "matches": 1,
+              "duration_ms": [
+                2.39,
+                1.975,
+                2.64
+              ]
+            },
+            "broad": {
+              "matches": 50000,
+              "duration_ms": [
+                37.2,
+                35.187,
+                34.938
+              ]
+            },
+            "short": {
+              "matches": 23756,
+              "duration_ms": [
+                23.158,
+                24.376,
+                24.249
+              ]
+            }
+          }
+        },
+        "plain": {
+          "insert_seconds": 0.1267,
+          "update_10000_seconds": 0.0472,
+          "table_bytes": 7684096,
+          "index_bytes": 2252800,
+          "queries": {
+            "rare": {
+              "matches": 1,
+              "duration_ms": [
+                33.944,
+                29.831,
+                30.412
+              ]
+            },
+            "broad": {
+              "matches": 50000,
+              "duration_ms": [
+                26.434,
+                25.404,
+                23.891
+              ]
+            },
+            "short": {
+              "matches": 23756,
+              "duration_ms": [
+                22.584,
+                23.064,
+                22.969
+              ]
+            }
+          }
+        }
+      },
+      {
+        "plain": {
+          "insert_seconds": 0.1173,
+          "update_10000_seconds": 0.0457,
+          "table_bytes": 7684096,
+          "index_bytes": 2252800,
+          "queries": {
+            "rare": {
+              "matches": 1,
+              "duration_ms": [
+                27.884,
+                27.263,
+                27.986
+              ]
+            },
+            "broad": {
+              "matches": 50000,
+              "duration_ms": [
+                25.004,
+                24.413,
+                24.025
+              ]
+            },
+            "short": {
+              "matches": 23756,
+              "duration_ms": [
+                23.626,
+                22.966,
+                22.154
+              ]
+            }
+          }
+        },
+        "indexed": {
+          "insert_seconds": 0.7,
+          "update_10000_seconds": 0.1911,
+          "table_bytes": 7684096,
+          "index_bytes": 11698176,
+          "queries": {
+            "rare": {
+              "matches": 1,
+              "duration_ms": [
+                2.596,
+                2.133,
+                2.495
+              ]
+            },
+            "broad": {
+              "matches": 50000,
+              "duration_ms": [
+                36.081,
+                37.167,
+                36.088
+              ]
+            },
+            "short": {
+              "matches": 23756,
+              "duration_ms": [
+                26.965,
+                22.51,
+                22.64
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Short empirical nearest-rank percentiles on sharedhost; not network/browser/SLO/capacity measurements.",
+    "Historical APIs uncapped separately on24logicalCPUhost; database2CPU/2GiB, samecandidate315dependencies onbothsides; somebaselineoverlapwithotherlocalnative tests.",
+    "Current raw SQL instrumentation records successful statements; failed statement time contributes to totalrequestduration, not SQLtotal/querycount.",
+    "Main1.11m-itemfixture is sparse-provider/SMB-like, with50retainedruns; denseprovider50k microprobe is not fullworker ingestion throughput.",
+    "Initialharness pool replacement/shared-login failures rejected; baseline valid15timeouts are product503s, notrejectedrun.",
+    "Early logicalsearch label/small-cohort floorpercentiles corrected in derivedsummaries without rewriting retainedrawsamples.",
+    "C1browserLCP/interaction, workerRSS/queueage, largeaggregate and densepermission/history skew, fullmergedsource repetition remain pending; D1extractions and B4campaign continue.",
+    "Queryrollbackflag doesnotremovewritecost; operatorreviewed concurrentindexdrop/rebuild is separate and neverautomatic."
+  ],
+  "artifacts": [
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/c5-coherent-source.json",
+      "sha256": "81cb4438a8bddcc484d074f69c1e556f37b3bef8d66403ff59c3209081b48c53"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/c5-coherent-complete-api.log",
+      "sha256": "d41ef70e73a37b0cb49f4a59717ee5e59b2bed953c3776239e2c8bccbac8205a"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/c5-coherent-migration.log",
+      "sha256": "1a1739d61947b195af91f322c6e98b9b59e984f5f86aa95a95a9e4d07d16420f"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/c5-query-expiry-negative.log",
+      "sha256": "0dfc5bb5ee0e7301497ff516e9bf40c43670db0c00f563ee7ade91fe7a19440a"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/c5-query-expiry-positive.log",
+      "sha256": "b632ba3b5d75d336650a26fbf5403abf707ec37cfb411ae61bc5620f7427d6ca"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/search-index-cost.json",
+      "sha256": "3e9c32ab47572880b1d5a101aa02d5cefae634fdb47c2072459c695cf615795d"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/search-index-recovery.json",
+      "sha256": "6f956f9d41813c02273ef384f538238bc73649c27b4faece3c68bb73d2323dfc"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/c5-final-profile-format-execution.log",
+      "sha256": "684f293672b306601e97f1ed00dc1ed272dfc15c3b06e47fa3ab31bf0af02d45"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui-c5-coherent-independent-final.log",
+      "sha256": "6a168a18681ef66e6f06af58a0f2ab37bf8f3181e6e73d562c18676056240146"
+    }
+  ],
+  "independent_review_artifact_sha256": "de13f27b9c662221da5fbb0c46851c95c69fe1d0362fad478af92d9a27f5c077"
+}

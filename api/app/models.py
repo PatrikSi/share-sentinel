@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 from app.enums import AccessLevel, ErrorSeverity, ProjectRole, ResourceType, RunStatus, UITheme
+from app.inventory_text import has_provider_text, provider_text_expression
 from app.maintenance.lifecycle_models import MaintenancePlan, MaintenanceRun, MaintenanceSchedule  # noqa: F401
 
 # Register cohesive feature models with the same Alembic/SQLAlchemy metadata.
@@ -358,6 +359,15 @@ class Item(Base):
         nullable=False,
         server_default=sa.text("'{}'::jsonb"),
     )
+
+
+Index(
+    "ix_items_provider_text_trgm",
+    provider_text_expression(Item).label("provider_text"),
+    postgresql_using="gin",
+    postgresql_ops={"provider_text": "gin_trgm_ops"},
+    postgresql_where=has_provider_text(Item),
+)
 
 
 class PermissionAssessment(Base):
