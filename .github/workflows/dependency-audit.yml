@@ -1,0 +1,82 @@
+name: Scheduled dependency advisory refresh
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+    inputs:
+      application_tag:
+        description: "Exact published sha-<40 hex> tag; blank uses the current commit"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: advisory-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: |
+            scripts/requirements-tools.txt
+            scripts/requirements-tools-linux-py315.lock
+      - name: Install reviewed audit tooling
+        run: python -m pip install --require-hashes -r scripts/requirements-tools-linux-py315.lock
+      - name: Audit every supported Python lock
+        run: python scripts/audit-dependencies.py --output-dir "${RUNNER_TEMP}/python-audits"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: always()
+        with:
+          node-version: "26"
+      - name: Audit the locked UI tree without installing or running package scripts
+        if: always()
+        working-directory: ui
+        run: npm audit --json --package-lock-only > "${RUNNER_TEMP}/npm-audit.json"
+      - name: Preserve reports on advisory or infrastructure failures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-manifest-audits
+          path: |
+            ${{ runner.temp }}/python-audits
+            ${{ runner.temp }}/npm-audit.json
+          retention-days: 30
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Authenticate only for package reads
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refresh and scan exact application and service artifacts
+        env:
+          AUDIT_APPLICATION_TAG: ${{ inputs.application_tag || format('sha-{0}', github.sha) }}
+        run: python scripts/audit-images.py --application-tag "$AUDIT_APPLICATION_TAG" --output-dir "${RUNNER_TEMP}/image-audits"
+      - name: Preserve full and filtered findings plus artifact identities
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exact-image-audits
+          path: |
+            ${{ runner.temp }}/image-audits/*.json
+            ${{ runner.temp }}/image-audits/*.log
+          retention-days: 30

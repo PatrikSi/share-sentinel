@@ -49,6 +49,7 @@ from app.security import (
     hash_password,
     make_access_token,
     next_session_version,
+    password_needs_rehash,
     random_token,
     set_auth_cookies,
     set_refresh_cookie,
@@ -273,6 +274,12 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid credentials")
 
     clear_login_failures(email, client_ip)
+
+    # The user row remains locked through this transaction. Rehash only after
+    # credential, approval and active-state checks; this preserves the password
+    # and session version while bringing older Argon2 parameters up to policy.
+    if password_needs_rehash(user.password_hash):
+        user.password_hash = hash_password(payload.password)
 
     refresh_raw = random_token(48)
     refresh_hash = hash_external_token(refresh_raw)

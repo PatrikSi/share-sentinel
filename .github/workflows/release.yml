@@ -16,21 +16,39 @@ concurrency:
 
 jobs:
   sharepoint-windows:
-    name: SharePoint collector on Windows
+    name: SharePoint Windows ${{ matrix.python }} (${{ matrix.support }})
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.14"
+            lock: windows-py314
+            support: supported
+          - python: "3.15"
+            lock: windows-py315
+            support: candidate
     steps:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: collector/requirements-dev.txt
+          cache-dependency-path: |
+            collector/requirements.txt
+            collector/requirements-dev.txt
+            collector/requirements-build.lock
+            collector/requirements*-${{ matrix.lock }}.lock
       - name: Install collector dependencies
         working-directory: collector
-        run: pip install -r requirements-dev.txt
+        run: |
+          python -m pip install --require-hashes -r requirements-build.lock
+          python -m pip install --require-hashes --no-build-isolation -r requirements-dev-${{ matrix.lock }}.lock
+      - name: Import the native broker wheel (no authentication)
+        run: python -c "import msal, pymsalruntime; print(msal.__version__)"
       - name: Lint SharePoint collector
         run: ruff check collector/share_sentinel_sharepoint.py collector/collector_entrypoint.py collector/sharepoint collector/tests/test_sharepoint_auth.py collector/tests/test_sharepoint_cli.py collector/tests/test_sharepoint_collection.py collector/tests/test_sharepoint_graph.py collector/tests/test_sharepoint_state.py collector/tests/test_collector_writer.py
       - name: Test Windows and SharePoint contracts
@@ -44,7 +62,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
         env:
           POSTGRES_DB: share_sentinel_test
           POSTGRES_USER: share_sentinel
@@ -65,14 +83,19 @@ jobs:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
           cache: pip
-          cache-dependency-path: api/requirements-dev.txt
+          cache-dependency-path: |
+            api/requirements.txt
+            api/requirements-dev.txt
+            api/requirements*.lock
       - name: Install API dependencies
         working-directory: api
-        run: pip install -r requirements-dev.txt
+        run: |
+          python -m pip install --require-hashes -r requirements-build.lock
+          python -m pip install --require-hashes --no-build-isolation -r requirements-dev-linux-py315.lock
       - name: Exercise audit attribution DDL, triggers, and bounded backfill
         working-directory: api
         run: pytest -q -p no:cacheprovider tests/test_audit_attribution_migration.py
@@ -116,40 +139,48 @@ jobs:
           docker compose --env-file "${RUNNER_TEMP}/share-sentinel-dev.env" config --quiet
           docker compose --env-file "${RUNNER_TEMP}/share-sentinel-prod.env" config --quiet
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
           cache: pip
           cache-dependency-path: |
-            api/requirements-dev.txt
-            worker/requirements-dev.txt
-            collector/requirements-dev.txt
+            api/requirements*.txt
+            api/requirements*.lock
+            worker/requirements*.txt
+            worker/requirements*.lock
+            collector/requirements*.txt
+            collector/requirements*.lock
+            scripts/requirements*.txt
+            scripts/requirements*.lock
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - name: Install dependency auditor
-        run: pip install pip-audit
+        run: python -m pip install --require-hashes -r scripts/requirements-tools-linux-py315.lock
       - name: Verify release metadata
         run: python scripts/check-release.py --tag "${GITHUB_REF_NAME}"
       - name: Test API
         working-directory: api
         run: |
-          pip install -r requirements-dev.txt
+          python -m pip install --require-hashes -r requirements-build.lock
+          python -m pip install --require-hashes --no-build-isolation -r requirements-dev-linux-py315.lock
           # Unit tests exercise configuration defaults and must not inherit the
           # production-style values used by the Compose smoke tests in this job.
           env -i HOME="$HOME" PATH="$PATH" python -m pytest -q -p no:cacheprovider
       - name: Test worker
         working-directory: worker
         run: |
-          pip install -r requirements-dev.txt
+          python -m pip install --require-hashes -r requirements-build.lock
+          python -m pip install --require-hashes --no-build-isolation -r requirements-dev-linux-py315.lock
           env -i HOME="$HOME" PATH="$PATH" python -m pytest -q -p no:cacheprovider
       - name: Test collector
         working-directory: collector
         run: |
-          pip install -r requirements-dev.txt
+          python -m pip install --require-hashes -r requirements-build.lock
+          python -m pip install --require-hashes --no-build-isolation -r requirements-dev-linux-py315.lock
           env -i HOME="$HOME" PATH="$PATH" python -m pytest -q -p no:cacheprovider
       - name: Lint Python
         run: ruff check api worker collector scripts
@@ -172,9 +203,14 @@ jobs:
             <<<"$capacity_summary" >/dev/null
       - name: Audit Python dependencies
         run: |
-          pip-audit -r api/requirements-dev.txt
-          pip-audit -r worker/requirements-dev.txt
-          pip-audit -r collector/requirements-dev.txt
+          python scripts/audit-dependencies.py --output-dir "${RUNNER_TEMP}/python-audits"
+      - name: Preserve Python dependency audit reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-audits-${{ github.job }}
+          path: ${{ runner.temp }}/python-audits
+          retention-days: 14
       - name: Build and audit UI
         working-directory: ui
         run: npm ci && npm audit --audit-level=high && npm test && npm run build
@@ -263,9 +299,9 @@ jobs:
       packages: write
     steps:
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -333,7 +369,7 @@ jobs:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -390,7 +426,7 @@ jobs:
       packages: read
     steps:
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

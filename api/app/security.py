@@ -13,7 +13,19 @@ from passlib.exc import UnknownHashError
 from app.config import get_settings
 from app.password_policy import validate_password_strength as validate_password_strength
 
-pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
+# Keep the established encoded-hash parameters across library upgrades. Existing
+# Argon2 hashes remain verifiable; only a successful login can request a rehash.
+_PASSWORD_MEMORY_KIB = 65536
+_PASSWORD_TIME_COST = 3
+pwd_context = CryptContext(
+    schemes=["argon2"],
+    deprecated="auto",
+    argon2__type="ID",
+    argon2__memory_cost=_PASSWORD_MEMORY_KIB,
+    argon2__time_cost=_PASSWORD_TIME_COST,
+    argon2__min_rounds=_PASSWORD_TIME_COST,
+    argon2__parallelism=4,
+)
 
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
@@ -25,6 +37,21 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
 
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
+
+
+def password_needs_rehash(password_hash: str) -> bool:
+    try:
+        record = pwd_context.handler("argon2").from_string(password_hash)
+        if record.checksum is None:
+            return False
+        # A previously configured stronger hash keeps its parameters; changing
+        # the policy must not silently reduce its memory/time/output cost.
+        if (record.memory_cost > _PASSWORD_MEMORY_KIB or record.rounds > _PASSWORD_TIME_COST
+                or len(record.checksum) > 32):
+            return False
+        return pwd_context.needs_update(password_hash)
+    except (UnknownHashError, ValueError):
+        return False
 
 
 def session_version_value(value: Any) -> int:

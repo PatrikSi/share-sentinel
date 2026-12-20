@@ -136,6 +136,52 @@ def test_login_returns_generic_error_for_unapproved_user(monkeypatch) -> None:
     assert fake_db.commit_count == 1
 
 
+@pytest.mark.parametrize("needs_rehash", [False, True])
+def test_login_rehashes_only_an_authenticated_active_approved_user(monkeypatch, needs_rehash) -> None:
+    user = SimpleNamespace(
+        id=uuid.uuid4(), email="user@example.com", password_hash="old-encoded-hash",
+        session_version=8, is_active=True, is_sysadmin=False, is_approved=True,
+        approved_at=None, approved_by_user_id=None, ui_theme=UITheme.SYSTEM,
+    )
+    fake_db = _FakeDb(execute_row=user)
+    events = []
+    monkeypatch.setattr(auth_router, "check_login_throttle", lambda *_a, **_kw: SimpleNamespace(blocked=False, retry_after_seconds=None))
+    monkeypatch.setattr(auth_router.rate_limiter, "check", lambda *_a, **_kw: None)
+    monkeypatch.setattr(auth_router, "verify_password", lambda password, encoded: events.append(("verify", encoded)) or True)
+    monkeypatch.setattr(auth_router, "password_needs_rehash", lambda encoded: events.append(("check", encoded)) or needs_rehash)
+    monkeypatch.setattr(auth_router, "hash_password", lambda password: events.append(("hash", password)) or "new-encoded-hash")
+    monkeypatch.setattr(auth_router, "clear_login_failures", lambda *_a, **_kw: None)
+    monkeypatch.setattr(auth_router, "write_audit_event", lambda *_a, **_kw: None)
+    monkeypatch.setattr(auth_router, "make_access_token", lambda *_a, **_kw: "access")
+    monkeypatch.setattr(auth_router, "set_auth_cookies", lambda *_a, **_kw: None)
+    monkeypatch.setattr(auth_router, "set_refresh_cookie", lambda *_a, **_kw: None)
+
+    auth_router.login(LoginIn(email=user.email, password="SyntheticPassword123!"), _request(), Response(), fake_db)
+
+    assert events[:2] == [("verify", "old-encoded-hash"), ("check", "old-encoded-hash")]
+    assert events[2:] == ([("hash", "SyntheticPassword123!")] if needs_rehash else [])
+    assert user.password_hash == ("new-encoded-hash" if needs_rehash else "old-encoded-hash")
+    assert user.session_version == 8
+    assert fake_db.commit_count == 1
+
+
+@pytest.mark.parametrize(("verified", "active", "approved"), [(False, True, True), (True, False, True), (True, True, False)])
+def test_rejected_login_does_not_inspect_or_rehash_password(monkeypatch, verified, active, approved) -> None:
+    user = SimpleNamespace(id=uuid.uuid4(), email="user@example.com", password_hash="old", is_active=active, is_approved=approved)
+    fake_db = _FakeDb(execute_row=user)
+    monkeypatch.setattr(auth_router, "check_login_throttle", lambda *_a, **_kw: SimpleNamespace(blocked=False, retry_after_seconds=None))
+    monkeypatch.setattr(auth_router.rate_limiter, "check", lambda *_a, **_kw: None)
+    monkeypatch.setattr(auth_router, "verify_password", lambda *_a: verified)
+    monkeypatch.setattr(auth_router, "record_login_failure", lambda *_a: None)
+    monkeypatch.setattr(auth_router, "write_audit_event", lambda *_a, **_kw: None)
+    monkeypatch.setattr(auth_router, "password_needs_rehash", lambda *_a: pytest.fail("rejected login inspected rehash policy"))
+    monkeypatch.setattr(auth_router, "hash_password", lambda *_a: pytest.fail("rejected login rehashed password"))
+    with pytest.raises(auth_router.HTTPException) as exc:
+        auth_router.login(LoginIn(email=user.email, password="SyntheticPassword123!"), _request(), Response(), fake_db)
+    assert exc.value.status_code == 401
+    assert user.password_hash == "old"
+
+
 def test_login_returns_generic_error_for_disabled_user(monkeypatch) -> None:
     user = SimpleNamespace(
         id=uuid.uuid4(),

@@ -5,40 +5,77 @@ updates:
     schedule:
       interval: weekly
     groups:
-      github-actions:
+      compatible-actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: npm
     directory: /ui
     schedule:
       interval: weekly
     groups:
-      ui-dependencies:
+      security-fixes:
+        applies-to: security-updates
         patterns: ["*"]
+      compatible-runtime:
+        dependency-type: production
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      compatible-development:
+        dependency-type: development
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: pip
     directory: /api
     schedule:
       interval: weekly
     groups:
-      api-dependencies:
+      security-fixes:
+        applies-to: security-updates
         patterns: ["*"]
+      compatible-runtime:
+        dependency-type: production
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      compatible-development:
+        dependency-type: development
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: pip
     directory: /worker
     schedule:
       interval: weekly
     groups:
-      worker-dependencies:
+      security-fixes:
+        applies-to: security-updates
         patterns: ["*"]
+      compatible-runtime:
+        dependency-type: production
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      compatible-development:
+        dependency-type: development
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: pip
     directory: /collector
     schedule:
       interval: weekly
     groups:
-      collector-dependencies:
+      security-fixes:
+        applies-to: security-updates
         patterns: ["*"]
+      compatible-runtime:
+        dependency-type: production
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      compatible-development:
+        dependency-type: development
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: docker
     directory: /
