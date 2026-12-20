@@ -16,6 +16,12 @@ from worker import main
 
 
 @pytest.fixture(autouse=True)
+def _policy_snapshot_for_legacy_connection_fakes(monkeypatch):
+    """SQL/first-claim invariants use dedicated native PostgreSQL tests."""
+    monkeypatch.setattr(main, "freeze_policy_snapshot", lambda *_args, **_kwargs: None)
+
+
+@pytest.fixture(autouse=True)
 def _bypass_integrity_for_legacy_stream_fakes(monkeypatch):
     """Keep legacy process tests focused; integrity has dedicated real-byte tests."""
 
@@ -445,6 +451,12 @@ def test_process_job_uses_database_artifact_over_stale_queue_payload(monkeypatch
     fake_conn = _FakeConn(run_row)
     opened_keys: list[str] = []
     audit_projects: list[str] = []
+    snapshot_claims = []
+
+    def _freeze(_conn, **kwargs):
+        assert opened_keys == [], "policy settings must freeze before reading the artifact"
+        snapshot_claims.append(kwargs)
+        return None
 
     def _open(key: str):
         opened_keys.append(key)
@@ -454,6 +466,7 @@ def test_process_job_uses_database_artifact_over_stale_queue_payload(monkeypatch
         audit_projects.append(project_id)
 
     monkeypatch.setattr(main.psycopg, "connect", lambda *_args, **_kwargs: fake_conn)
+    monkeypatch.setattr(main, "freeze_policy_snapshot", _freeze)
     monkeypatch.setattr(main, "open_artifact_stream", _open)
     monkeypatch.setattr(main, "update_run_status", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(main, "write_audit", _audit)
@@ -470,6 +483,7 @@ def test_process_job_uses_database_artifact_over_stale_queue_payload(monkeypatch
     assert result == "complete"
     assert opened_keys == ["current-artifact.ndjson", "current-artifact.ndjson"]
     assert audit_projects == [database_project_id, database_project_id]
+    assert snapshot_claims == [{"project_id": database_project_id, "run_id": run_id}]
 
 
 def test_process_job_terminalizes_unexpected_poison_exception(monkeypatch) -> None:

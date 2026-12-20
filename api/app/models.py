@@ -18,6 +18,12 @@ from app.notification_models import (  # noqa: F401
     NotificationRateBucket,
     NotificationRuntime,
 )
+from app.policy_models import (  # noqa: F401
+    PolicyConfigurationRuntime,
+    PolicyEvaluationSnapshot,
+    ProjectPolicyConfiguration,
+    ProjectPolicyRevision,
+)
 
 
 def value_enum(enum_cls: type[Enum], name: str) -> sa.Enum:

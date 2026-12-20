@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from worker import main
 
 
+@pytest.fixture(autouse=True)
+def _policy_snapshot_for_legacy_connection_fakes(monkeypatch):
+    """SQL/first-claim invariants use dedicated native PostgreSQL tests."""
+    monkeypatch.setattr(main, "freeze_policy_snapshot", lambda *_args, **_kwargs: None)
+
+
 class _Result:
     def __init__(self, row: Any):
         self.row = row

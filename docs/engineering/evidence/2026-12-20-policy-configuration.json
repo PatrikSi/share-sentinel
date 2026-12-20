@@ -1,0 +1,218 @@
+{
+  "baseline": "f8481f5ae77ff986a66cad495bd27edfe894a4b8",
+  "head_at_freeze": "c20e7fe9fe9b071aa5118d622685e18254cd32d1",
+  "reviewed_scoped_diff_sha256": "9aee7d5ccc02daac221103ac28e4ed347d4d6a987068672ef2b5364e86cf6351",
+  "files": {
+    "api/alembic/versions/0023_policy_configuration.py": "97d5b131c0cc7bbde81d68d69ab57494fec0f409170f06c5fdd4c254397b84c2",
+    "api/app/bounded_body.py": "a30ec6a4d2164da387a6970beaec92e946d35e63453fb1470a19e8774d13a1c8",
+    "api/app/finding-policies-v1.json": "172c8810e1964d8b9e242e7376c3df0555a74fccba16a48b897c0486ff0c034e",
+    "api/app/policy_contract.py": "524a9b8287558b45235c9438a1b6bf294d2937a0cf2958c762660439a84ac77f",
+    "api/app/policy_models.py": "d3347bfb28b39e6cba87bbd297665969186bd7bd3c9c054fb402ec3e5d7b0bdf",
+    "api/app/routers/policy_configuration.py": "5fac273b65781adde108b0c870712cbcb861f732caea6e2eebe515638b732cf0",
+    "api/app/services/monitoring.py": "bd2689d8aa35efed5636278d99041a7902f0c20e5084e537e66915d692c582d2",
+    "api/app/services/policy_configuration.py": "dd9c11dfb1b2e1301d2ac0e2f7cf8af17482f35b11c7bac595a5c5ffdace1106",
+    "api/tests/test_bounded_body.py": "10eec1ac930c6783708cf9ff180e93eee4e06f7c3a22b140868ef4d5f46183c1",
+    "api/tests/test_policy_configuration.py": "02e526d32d64adf480c96371c0675eb3e053b49ec9c37f5cc71c2a98b291bdd8",
+    "api/tests/test_policy_configuration_postgres.py": "ebd5fb2cdf1e37dc4789d9d26d2c2d2db7342c1f078887712da87f0b1c453abc",
+    "contracts/finding-policies-v1.json": "172c8810e1964d8b9e242e7376c3df0555a74fccba16a48b897c0486ff0c034e",
+    "scripts/check-policy-contract.py": "cb7ce63079b083399de1bcbc7c33b4ade6d59c272ed08f3b64a75b14e3b07474",
+    "worker/tests/test_artifact_integrity.py": "7e382feddb2ccf13047dd13e3bd41ca293be1d1b08dea02e0d33fd48e15f91e9",
+    "worker/tests/test_main_process_job.py": "f11879d802432bc01abe662feb617c8ff26df485d54b822d12215c94ab61c1c5",
+    "worker/tests/test_monitoring_workflows.py": "32dc334afaf42578b4bc20e093f4361e48554353ab5c56b69b2e7133b7c5b92b",
+    "worker/worker/finding-policies-v1.json": "172c8810e1964d8b9e242e7376c3df0555a74fccba16a48b897c0486ff0c034e",
+    "worker/worker/main.py": "2d3fefc672a64fe122702f2f14375556d8d5fc5495307c9681d05ed8ad238a03",
+    "worker/worker/monitoring.py": "ca46f65fefda246b2d29bdfb045543110906b966eae46c2b195faf06916298f6",
+    "worker/worker/policy_configuration.py": "70961493b4a53f6f309e1e1f02bf542c88dc5f1ccaa6f4fb800d637c47058fa0",
+    "worker/worker/policy_contract.py": "524a9b8287558b45235c9438a1b6bf294d2937a0cf2958c762660439a84ac77f"
+  },
+  "validation": {
+    "native315_api": "113 passed in3.89s (includes41 actual PostgreSQL19/ASGI tests and30 existing monitoring tests)",
+    "native315_worker": "415 passed in8.53s",
+    "ruff": "All owned Python paths pass",
+    "parity": "Authoritative JSON and isolated adapter copies pass",
+    "whitespace": "All tracked and untracked paths pass; one EOF blank removed after tests (no semantic delta)"
+  },
+  "independent_review": {
+    "baseline": "f8481f5ae77ff986a66cad495bd27edfe894a4b8",
+    "reviewed_scoped_diff_sha256": "9aee7d5ccc02daac221103ac28e4ed347d4d6a987068672ef2b5364e86cf6351",
+    "files": {
+      "api/alembic/versions/0023_policy_configuration.py": "97d5b131c0cc7bbde81d68d69ab57494fec0f409170f06c5fdd4c254397b84c2",
+      "api/app/bounded_body.py": "a30ec6a4d2164da387a6970beaec92e946d35e63453fb1470a19e8774d13a1c8",
+      "api/app/finding-policies-v1.json": "172c8810e1964d8b9e242e7376c3df0555a74fccba16a48b897c0486ff0c034e",
+      "api/app/policy_contract.py": "524a9b8287558b45235c9438a1b6bf294d2937a0cf2958c762660439a84ac77f",
+      "api/app/policy_models.py": "d3347bfb28b39e6cba87bbd297665969186bd7bd3c9c054fb402ec3e5d7b0bdf",
+      "api/app/routers/policy_configuration.py": "5fac273b65781adde108b0c870712cbcb861f732caea6e2eebe515638b732cf0",
+      "api/app/services/monitoring.py": "bd2689d8aa35efed5636278d99041a7902f0c20e5084e537e66915d692c582d2",
+      "api/app/services/policy_configuration.py": "dd9c11dfb1b2e1301d2ac0e2f7cf8af17482f35b11c7bac595a5c5ffdace1106",
+      "api/tests/test_bounded_body.py": "10eec1ac930c6783708cf9ff180e93eee4e06f7c3a22b140868ef4d5f46183c1",
+      "api/tests/test_policy_configuration.py": "02e526d32d64adf480c96371c0675eb3e053b49ec9c37f5cc71c2a98b291bdd8",
+      "api/tests/test_policy_configuration_postgres.py": "ebd5fb2cdf1e37dc4789d9d26d2c2d2db7342c1f078887712da87f0b1c453abc",
+      "contracts/finding-policies-v1.json": "172c8810e1964d8b9e242e7376c3df0555a74fccba16a48b897c0486ff0c034e",
+      "scripts/check-policy-contract.py": "cb7ce63079b083399de1bcbc7c33b4ade6d59c272ed08f3b64a75b14e3b07474",
+      "worker/tests/test_artifact_integrity.py": "7e382feddb2ccf13047dd13e3bd41ca293be1d1b08dea02e0d33fd48e15f91e9",
+      "worker/tests/test_main_process_job.py": "f11879d802432bc01abe662feb617c8ff26df485d54b822d12215c94ab61c1c5",
+      "worker/tests/test_monitoring_workflows.py": "32dc334afaf42578b4bc20e093f4361e48554353ab5c56b69b2e7133b7c5b92b",
+      "worker/worker/finding-policies-v1.json": "172c8810e1964d8b9e242e7376c3df0555a74fccba16a48b897c0486ff0c034e",
+      "worker/worker/main.py": "2d3fefc672a64fe122702f2f14375556d8d5fc5495307c9681d05ed8ad238a03",
+      "worker/worker/monitoring.py": "ca46f65fefda246b2d29bdfb045543110906b966eae46c2b195faf06916298f6",
+      "worker/worker/policy_configuration.py": "70961493b4a53f6f309e1e1f02bf542c88dc5f1ccaa6f4fb800d637c47058fa0",
+      "worker/worker/policy_contract.py": "524a9b8287558b45235c9438a1b6bf294d2937a0cf2958c762660439a84ac77f"
+    },
+    "source_unchanged": true,
+    "commands": [
+      {
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "host",
+          "--memory=4g",
+          "--cpus=2",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--tmpfs",
+          "/tmp:size=256m,mode=1777",
+          "--user",
+          "1000:1000",
+          "--mount",
+          "type=bind,src=/home/patrik/share-sentinel,dst=/src,readonly",
+          "--mount",
+          "type=bind,src=/tmp/share-sentinel-implementation-20261220,dst=/validation,readonly",
+          "--workdir",
+          "/src/api",
+          "-e",
+          "POLICY_CONFIGURATION_TEST_DATABASE_URL",
+          "-e",
+          "NOTIFICATIONS_TEST_DATABASE_URL",
+          "-e",
+          "PYTHONDONTWRITEBYTECODE=1",
+          "python@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+          "/validation/native315/bin/python",
+          "-m",
+          "pytest",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--tb=short",
+          "tests/test_policy_configuration.py",
+          "tests/test_policy_configuration_postgres.py",
+          "tests/test_monitoring_backend.py",
+          "tests/test_bounded_body.py",
+          "tests/test_notifications.py",
+          "tests/test_notifications_postgres.py",
+          "tests/test_notification_network.py"
+        ],
+        "exit_code": 0,
+        "log_sha256": "67bc085578236c99ec42d1f7e7dabc219d427359e3de8a14c35a93a675a93473",
+        "result": "........................................................................ [ 41%]\n........................................................................ [ 82%]\n..............................                                           [100%]\n174 passed in 25.22s\n"
+      },
+      {
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--network",
+          "host",
+          "--memory=4g",
+          "--cpus=2",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--tmpfs",
+          "/tmp:size=256m,mode=1777",
+          "--user",
+          "1000:1000",
+          "--mount",
+          "type=bind,src=/home/patrik/share-sentinel,dst=/src,readonly",
+          "--mount",
+          "type=bind,src=/tmp/share-sentinel-implementation-20261220,dst=/validation,readonly",
+          "--workdir",
+          "/src/worker",
+          "-e",
+          "POLICY_CONFIGURATION_TEST_DATABASE_URL",
+          "-e",
+          "NOTIFICATIONS_TEST_DATABASE_URL",
+          "-e",
+          "PYTHONDONTWRITEBYTECODE=1",
+          "python@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+          "/validation/native315/bin/python",
+          "-m",
+          "pytest",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "--tb=short"
+        ],
+        "exit_code": 0,
+        "log_sha256": "ee319d4919d9bccf15f0c61736c0c1023da2fa9a3dcdc7a6186be4d4a4677426",
+        "result": "........................................................................ [ 17%]\n........................................................................ [ 34%]\n........................................................................ [ 52%]\n........................................................................ [ 69%]\n........................................................................ [ 86%]\n.......................................................                  [100%]\n415 passed in 8.11s\n"
+      }
+    ],
+    "review_status": "Source review complete; no blocking finding identified; final body-guard notification wiring also exercised.",
+    "limitations": [
+      "No fullstack/production rollout or active external campaign performed in this unit; root owns final global gates.",
+      "Worker native PG evaluation tests use real SQL/snapshots and a stub audit callback; policy publication audit has native SQL/HTTP assertions. Full process claim ordering has a unit fake event assertion plus actual snapshot race SQL.",
+      "Legacy pre-cutover subjects freeze V1/default revision0; no historical occurrence backfill.",
+      "Coordinate new API/worker rollout after migration0023; old workers cannot honor project overrides.",
+      "Preview is retained-only, max200rows/two8KiBJSONcells per resource/5samples per policy; complete=false and counts are not project totals.",
+      "Shared body guard tested natively and ready for root-owned notification wiring.",
+      "E2team/SLA and FlocalAI excluded; wider B security mesh/restore campaign and other D1 extractions remain other work units."
+    ]
+  },
+  "additional_root_integration": [
+    "Registered4policy models andHTTProuter.",
+    "AppliedsharedBoundedJSONRoute tonotificationswith2nativeoversize/deepJSONnegativecases; rootreplay174API +415worker pass."
+  ],
+  "limits": [
+    "No fullstack/production rollout or active external campaign performed in this unit; root owns final global gates.",
+    "Worker native PG evaluation tests use real SQL/snapshots and a stub audit callback; policy publication audit has native SQL/HTTP assertions. Full process claim ordering has a unit fake event assertion plus actual snapshot race SQL.",
+    "Legacy pre-cutover subjects freeze V1/default revision0; no historical occurrence backfill.",
+    "Coordinate new API/worker rollout after migration0023; old workers cannot honor project overrides.",
+    "Preview is retained-only, max200rows/two8KiBJSONcells per resource/5samples per policy; complete=false and counts are not project totals.",
+    "Shared body guard tested natively and ready for root-owned notification wiring.",
+    "E2team/SLA and FlocalAI excluded; wider B security mesh/restore campaign and other D1 extractions remain other work units."
+  ],
+  "migrations": [
+    {
+      "command": [
+        "upgrade",
+        "0023_policy_configuration"
+      ],
+      "exit_code": 0,
+      "output": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade 0022_notifications -> 0023_policy_configuration, Immutable project policy revisions and first-claim evaluation snapshots."
+    },
+    {
+      "command": [
+        "downgrade",
+        "0022_notifications"
+      ],
+      "exit_code": 0,
+      "output": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running downgrade 0023_policy_configuration -> 0022_notifications, Immutable project policy revisions and first-claim evaluation snapshots."
+    },
+    {
+      "command": [
+        "upgrade",
+        "0023_policy_configuration"
+      ],
+      "exit_code": 0,
+      "output": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade 0022_notifications -> 0023_policy_configuration, Immutable project policy revisions and first-claim evaluation snapshots."
+    }
+  ],
+  "staged_snapshot_validation": {
+    "index_tree_before_result_documentation": "2c95369206b13b58edff74e37dddc177a4b3c20b",
+    "api_suite": "1077passed,no skips,21.97seconds; six optionalPostgreSQL integrationsconfigured",
+    "log_sha256": "8a6dbc4458c1275c9876c09d67534577b6c478c86ebcf8553b2a10592d658f75",
+    "scope": "Exact stagedcheckoutexcludesunfinishedUI/maintenance/C1 work,Python3.15.3/2CPU/4GiB; fullworker415 independentlyreplayed."
+  },
+  "notification_body_integration_independent": {
+    "reviewed_diff_sha256": "c498b163d03c96ab44868b557082d2003a6fac6e56e56e66312e6d3d892d6a3a",
+    "result": "2native315/PGcases pass; nofunctionalfindings. SubsequentRuff-onlyimportorderingincludedinstaged1077-testpass.",
+    "log_sha256": "56041c15bda5ccfa05ea907d093af21e007aeec84510a0f0ef1227db71b07712"
+  }
+}

@@ -9,86 +9,9 @@ from sqlalchemy.orm import Session
 from app.comparison_contract import COMPARISON_ALGORITHM_VERSION, comparison_algorithm_is_current
 from app.locking import lock_monitoring_source
 from app.models import CollectionSource, Finding, RunComparison
+from app.policy_contract import CATALOGUE
 
-BUILT_IN_FINDING_POLICIES: tuple[dict[str, Any], ...] = (
-    {
-        "id": "sharepoint.anonymous_access",
-        "version": 1,
-        "title": "Anonymous SharePoint access",
-        "description": "A SharePoint resource has explicit evidence of an anonymous sharing link.",
-        "severity": "critical",
-        "category": "exposure",
-        "enabled": True,
-        "mode": "state",
-        "evidence_requirements": ["explicit anonymous link scope"],
-    },
-    {
-        "id": "sharepoint.broad_internal_access",
-        "version": 1,
-        "title": "Organization-wide SharePoint access",
-        "description": "A SharePoint resource has explicit organization-wide sharing evidence.",
-        "severity": "medium",
-        "category": "exposure",
-        "enabled": True,
-        "mode": "state",
-        "evidence_requirements": ["explicit organization link scope"],
-    },
-    {
-        "id": "smb.write_observed",
-        "version": 1,
-        "title": "SMB write capability observed",
-        "description": "One or more bounded, non-mutating SMB capability probes indicate write access.",
-        "severity": "high",
-        "category": "access",
-        "enabled": True,
-        "mode": "state",
-        "evidence_requirements": ["allowed or mixed write capability observation", "finalized probe evidence"],
-    },
-    {
-        "id": "resource.appeared",
-        "version": 1,
-        "title": "Resource appeared",
-        "description": "A resource appeared between structurally comparable collection runs.",
-        "severity": "info",
-        "category": "change",
-        "enabled": True,
-        "mode": "event",
-        "evidence_requirements": ["structurally comparable runs"],
-    },
-    {
-        "id": "resource.disappeared",
-        "version": 1,
-        "title": "Resource disappeared",
-        "description": "A resource disappeared between structurally comparable collection runs.",
-        "severity": "low",
-        "category": "change",
-        "enabled": True,
-        "mode": "event",
-        "evidence_requirements": ["authoritative structurally comparable runs"],
-    },
-    {
-        "id": "permission.evidence_changed",
-        "version": 1,
-        "title": "Permission evidence changed",
-        "description": "Comparable direct-permission or bounded capability evidence changed.",
-        "severity": "high",
-        "category": "access_change",
-        "enabled": True,
-        "mode": "event",
-        "evidence_requirements": ["comparable permission or capability evidence"],
-    },
-    {
-        "id": "comparison.indeterminate",
-        "version": 1,
-        "title": "Change is indeterminate",
-        "description": "Collection coverage or identity continuity does not support a definitive change conclusion.",
-        "severity": "low",
-        "category": "coverage",
-        "enabled": True,
-        "mode": "event",
-        "evidence_requirements": ["materialized comparison with an indeterminate result"],
-    },
-)
+BUILT_IN_FINDING_POLICIES: tuple[dict[str, Any], ...] = tuple(dict(policy) for policy in CATALOGUE["policies"])
 
 
 class AutomaticSourceDisabledError(RuntimeError):

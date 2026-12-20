@@ -424,6 +424,16 @@ def test_long_destination_hint_and_malformed_unicode_have_deliberate_api_outcome
         assert invalid.status_code == 400 and invalid.json()["detail"]["code"] == "INVALID_WEBHOOK_TARGET"
 
 
+@pytest.mark.parametrize("body,code", [(b' '*32769,413), ((b'['*66)+b'0'+(b']'*66),400)])
+def test_notification_requests_are_bounded_before_decoding_or_destination_writes(data,body,code):
+    with client(data) as api:
+        response=api.post(f"/projects/{data.project.id}/notifications/destinations",content=body,
+            headers={"Content-Type":"application/json"})
+        assert response.status_code==code
+    with data.factory() as db:
+        assert db.execute(select(func.count()).select_from(NotificationDestination).where(NotificationDestination.project_id==data.project.id)).scalar_one()==1
+
+
 @pytest.mark.parametrize("change,code", [("session",401),("membership",403)])
 def test_mutation_rechecks_revocation_after_initial_role_read(data, monkeypatch, change, code):
     def revoke(*args, **kwargs):

@@ -26,6 +26,10 @@ import ijson
 import psycopg
 import redis
 
+from worker import monitoring
+from worker.policy_configuration import freeze_policy_snapshot
+from worker.policy_contract import POLICY_BY_ID
+
 logging.basicConfig(
     level=getattr(logging, os.getenv("LOG_LEVEL", "INFO").upper(), logging.INFO),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -479,50 +483,7 @@ FINDING_EVALUATION_BATCH_SIZE = _read_int_env(
 FINDING_RESOLUTION_BATCH_SIZE = _read_int_env(
     "FINDING_RESOLUTION_BATCH_SIZE", 250, min_value=25, max_value=1000
 )
-FINDING_POLICIES = {
-    "sharepoint.anonymous_access": {
-        "version": 1,
-        "title": "Anonymous SharePoint access",
-        "description": "A SharePoint resource has explicit evidence of an anonymous sharing link.",
-        "severity": "critical",
-    },
-    "sharepoint.broad_internal_access": {
-        "version": 1,
-        "title": "Organization-wide SharePoint access",
-        "description": "A SharePoint resource has explicit organization-wide sharing evidence.",
-        "severity": "medium",
-    },
-    "smb.write_observed": {
-        "version": 1,
-        "title": "SMB write capability observed",
-        "description": "One or more bounded, non-mutating SMB capability probes indicate write access.",
-        "severity": "high",
-    },
-    "resource.appeared": {
-        "version": 1,
-        "title": "Resource appeared",
-        "description": "A resource appeared between structurally comparable collection runs.",
-        "severity": "info",
-    },
-    "resource.disappeared": {
-        "version": 1,
-        "title": "Resource disappeared",
-        "description": "A resource disappeared between structurally comparable collection runs.",
-        "severity": "low",
-    },
-    "permission.evidence_changed": {
-        "version": 1,
-        "title": "Permission evidence changed",
-        "description": "Comparable direct-permission or bounded capability evidence changed.",
-        "severity": "high",
-    },
-    "comparison.indeterminate": {
-        "version": 1,
-        "title": "Change is indeterminate",
-        "description": "Collection coverage or identity continuity does not support a definitive change conclusion.",
-        "severity": "low",
-    },
-}
+FINDING_POLICIES = {key: dict(value) for key, value in POLICY_BY_ID.items()}
 
 
 def _record_validation_error_code(record: dict[str, Any]) -> str:
@@ -8726,639 +8687,38 @@ def _item_change_summary(
     }
 
 
+def _monitoring_runtime() -> monitoring.MonitoringRuntime:
+    return monitoring.MonitoringRuntime(
+        policies=FINDING_POLICIES, consumer_name=CONSUMER_NAME, evaluation_batch_size=FINDING_EVALUATION_BATCH_SIZE,
+        write_audit=write_audit, provider=_monitoring_provider, checkpoint=_checkpoint_worker_activity,
+        upsert=_upsert_finding, resolve=_resolve_absent_state_findings, persist=_persist_finding_evaluation_progress,
+    )
+
+
 def _finding_dedupe_key(policy_id: str, source_id: str, subject_key: str) -> str:
-    return hashlib.sha256(f"{policy_id}\0{source_id}\0{subject_key}".encode("utf-8")).hexdigest()
+    return monitoring._finding_dedupe_key(policy_id, source_id, subject_key)
 
 
-def _upsert_finding(
-    conn: psycopg.Connection,
-    *,
-    project_id: str,
-    source_id: str,
-    policy_id: str,
-    subject_key: str,
-    resource_identity_key: str | None,
-    resource_type: str | None,
-    provider: str | None,
-    resource_name: str | None,
-    run_id: str,
-    comparison_id: str | None,
-    evidence_state: str,
-    evidence: dict[str, Any],
-    authoritative_state: bool = True,
-) -> tuple[str, bool, str]:
-    policy = FINDING_POLICIES[policy_id]
-    dedupe_key = _finding_dedupe_key(policy_id, source_id, subject_key)
-    occurrence_key = hashlib.sha256(
-        f"run={run_id}\0comparison={comparison_id or ''}".encode("utf-8")
-    ).hexdigest()
-    finding_id = str(uuid.uuid4())
-    serialized_evidence = json.dumps(evidence, ensure_ascii=True, separators=(",", ":"))
-    search_text = " ".join(
-        str(value).strip()
-        for value in (
-            policy_id,
-            policy["title"],
-            policy["description"],
-            provider,
-            resource_type,
-            resource_name,
-        )
-        if value is not None and str(value).strip()
-    ).casefold()
-    prior_row = conn.execute(
-        """
-        SELECT id::text, status, accepted_risk_expires_at
-        FROM findings
-        WHERE project_id = %s AND dedupe_key = %s
-        FOR UPDATE
-        """,
-        (project_id, dedupe_key),
-    ).fetchone()
-    prior_status = str(prior_row[1]) if prior_row is not None else None
-    prior_accepted_risk_expires_at = prior_row[2] if prior_row is not None else None
-    row = conn.execute(
-        """
-        INSERT INTO findings (
-            id, project_id, source_id, policy_id, policy_version, dedupe_key,
-            title, description, severity, status, resource_identity_key,
-            resource_type, provider, resource_name, search_text, first_seen_at, last_seen_at,
-            resolved_at, latest_run_id, latest_comparison_id, evidence, occurrence_count,
-            revision, created_at, updated_at
-        ) VALUES (
-            %(finding_id)s, %(project_id)s, %(source_id)s, %(policy_id)s,
-            %(policy_version)s, %(dedupe_key)s, %(title)s, %(description)s,
-            %(severity)s, CASE WHEN %(authoritative_state)s THEN 'open' ELSE 'resolved' END,
-            %(resource_identity_key)s, %(resource_type)s, %(provider)s, %(resource_name)s,
-            %(search_text)s, (SELECT created_at FROM scan_runs WHERE id = %(run_id)s),
-            (SELECT created_at FROM scan_runs WHERE id = %(run_id)s),
-            CASE WHEN %(authoritative_state)s THEN NULL
-                 ELSE (SELECT created_at FROM scan_runs WHERE id = %(run_id)s) END,
-            %(run_id)s, %(comparison_id)s, %(evidence)s::jsonb, 1, 1, NOW(), NOW()
-        )
-        ON CONFLICT (project_id, dedupe_key) DO UPDATE SET
-            policy_version = EXCLUDED.policy_version,
-            title = EXCLUDED.title,
-            description = EXCLUDED.description,
-            severity = EXCLUDED.severity,
-            source_id = CASE WHEN %(authoritative_state)s THEN EXCLUDED.source_id ELSE findings.source_id END,
-            resource_identity_key = CASE WHEN %(authoritative_state)s
-                THEN EXCLUDED.resource_identity_key ELSE findings.resource_identity_key END,
-            resource_type = CASE WHEN %(authoritative_state)s
-                THEN EXCLUDED.resource_type ELSE findings.resource_type END,
-            provider = CASE WHEN %(authoritative_state)s THEN EXCLUDED.provider ELSE findings.provider END,
-            resource_name = CASE WHEN %(authoritative_state)s
-                THEN EXCLUDED.resource_name ELSE findings.resource_name END,
-            search_text = CASE WHEN %(authoritative_state)s THEN EXCLUDED.search_text ELSE findings.search_text END,
-            first_seen_at = LEAST(findings.first_seen_at, EXCLUDED.first_seen_at),
-            last_seen_at = CASE
-                WHEN NOT %(authoritative_state)s THEN findings.last_seen_at
-                WHEN EXISTS (
-                    SELECT 1 FROM finding_occurrences
-                    WHERE finding_id = findings.id AND occurrence_key = %(occurrence_key)s
-                ) THEN findings.last_seen_at ELSE GREATEST(findings.last_seen_at, EXCLUDED.last_seen_at)
-            END,
-            latest_run_id = CASE WHEN %(authoritative_state)s
-                THEN EXCLUDED.latest_run_id ELSE findings.latest_run_id END,
-            latest_comparison_id = CASE WHEN %(authoritative_state)s
-                THEN EXCLUDED.latest_comparison_id ELSE findings.latest_comparison_id END,
-            evidence = CASE WHEN %(authoritative_state)s THEN EXCLUDED.evidence ELSE findings.evidence END,
-            occurrence_count = findings.occurrence_count + CASE
-                WHEN EXISTS (
-                    SELECT 1 FROM finding_occurrences
-                    WHERE finding_id = findings.id AND occurrence_key = %(occurrence_key)s
-                ) THEN 0 ELSE 1
-            END,
-            revision = findings.revision + CASE
-                WHEN EXISTS (
-                    SELECT 1 FROM finding_occurrences
-                    WHERE finding_id = findings.id AND occurrence_key = %(occurrence_key)s
-                ) THEN 0 ELSE 1
-            END,
-            status = CASE
-                WHEN %(authoritative_state)s AND NOT EXISTS (
-                    SELECT 1 FROM finding_occurrences
-                    WHERE finding_id = findings.id AND occurrence_key = %(occurrence_key)s
-                ) AND (
-                    findings.status = 'resolved'
-                    OR (
-                        findings.status = 'accepted_risk'
-                        AND findings.accepted_risk_expires_at <= NOW()
-                    )
-                ) THEN 'open'
-                ELSE findings.status
-            END,
-            resolved_at = CASE
-                WHEN %(authoritative_state)s AND NOT EXISTS (
-                    SELECT 1 FROM finding_occurrences
-                    WHERE finding_id = findings.id AND occurrence_key = %(occurrence_key)s
-                ) AND findings.status = 'resolved' THEN NULL
-                ELSE findings.resolved_at
-            END,
-            accepted_risk_expires_at = CASE
-                WHEN %(authoritative_state)s
-                     AND findings.status = 'accepted_risk'
-                     AND findings.accepted_risk_expires_at <= NOW() THEN NULL
-                ELSE findings.accepted_risk_expires_at
-            END,
-            updated_at = CASE
-                WHEN EXISTS (
-                    SELECT 1 FROM finding_occurrences
-                    WHERE finding_id = findings.id AND occurrence_key = %(occurrence_key)s
-                ) THEN findings.updated_at ELSE NOW()
-            END
-        RETURNING id::text, status
-        """,
-        {
-            "finding_id": finding_id,
-            "project_id": project_id,
-            "source_id": source_id,
-            "policy_id": policy_id,
-            "policy_version": policy["version"],
-            "dedupe_key": dedupe_key,
-            "title": policy["title"],
-            "description": policy["description"],
-            "severity": policy["severity"],
-            "resource_identity_key": resource_identity_key,
-            "resource_type": resource_type,
-            "provider": provider,
-            "resource_name": resource_name,
-            "search_text": search_text,
-            "run_id": run_id,
-            "comparison_id": comparison_id,
-            "evidence": serialized_evidence,
-            "occurrence_key": occurrence_key,
-            "authoritative_state": authoritative_state,
-        },
-    ).fetchone()
-    if row is None:
-        raise RuntimeError("finding upsert returned no row")
-    persisted_finding_id, finding_status = str(row[0]), str(row[1])
-    inserted_occurrence = conn.execute(
-        """
-        INSERT INTO finding_occurrences (
-            finding_id, run_id, comparison_id, occurrence_key, policy_id,
-            policy_version, evidence_state, evidence, observed_at
-        ) VALUES (
-            %s, %s, %s, %s, %s, %s, %s, %s::jsonb,
-            (SELECT created_at FROM scan_runs WHERE id = %s)
-        )
-        ON CONFLICT (finding_id, occurrence_key) DO NOTHING
-        RETURNING id
-        """,
-        (
-            persisted_finding_id,
-            run_id,
-            comparison_id,
-            occurrence_key,
-            policy_id,
-            policy["version"],
-            evidence_state,
-            serialized_evidence,
-            run_id,
-        ),
-    ).fetchone()
-    if inserted_occurrence is not None:
-        write_audit(
-            conn,
-            project_id,
-            "FINDING_OBSERVED",
-            "finding",
-            persisted_finding_id,
-            {
-                "worker": CONSUMER_NAME,
-                "policy_id": policy_id,
-                "policy_version": policy["version"],
-                "source_id": source_id,
-                "run_id": run_id,
-                "comparison_id": comparison_id,
-                "evidence_state": evidence_state,
-                "status": finding_status,
-                "old_status": prior_status,
-                "new_status": finding_status,
-                "authoritative_state": authoritative_state,
-            },
-        )
-        if prior_status is not None and prior_status != finding_status and finding_status == "open":
-            write_audit(
-                conn,
-                project_id,
-                "FINDING_AUTO_REOPENED",
-                "finding",
-                persisted_finding_id,
-                {
-                    "worker": CONSUMER_NAME,
-                    "policy_id": policy_id,
-                    "policy_version": policy["version"],
-                    "source_id": source_id,
-                    "run_id": run_id,
-                    "comparison_id": comparison_id,
-                    "old_status": prior_status,
-                    "new_status": finding_status,
-                    "old_accepted_risk_expires_at": prior_accepted_risk_expires_at,
-                    "reason": "authoritative_recurrence",
-                },
-            )
-    return persisted_finding_id, inserted_occurrence is not None, dedupe_key
+def _upsert_finding(conn: psycopg.Connection, **kwargs):
+    return monitoring.upsert_finding(conn, runtime=_monitoring_runtime(), **kwargs)
 
 
-def _resolve_absent_state_findings(
-    conn: psycopg.Connection,
-    *,
-    project_id: str,
-    source_id: str,
-    policy_id: str,
-    run_id: str,
-    limit: int = FINDING_RESOLUTION_BATCH_SIZE,
-) -> tuple[int, bool]:
-    rows = conn.execute(
-        """
-        WITH candidates AS (
-            SELECT finding.id, finding.status AS old_status
-            FROM findings AS finding
-            WHERE finding.project_id = %s
-              AND finding.source_id = %s
-              AND finding.policy_id = %s
-              AND finding.status <> 'resolved'
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM finding_occurrences AS occurrence
-                  WHERE occurrence.finding_id = finding.id
-                    AND occurrence.run_id = %s
-              )
-            ORDER BY finding.id
-            FOR UPDATE SKIP LOCKED
-            LIMIT %s
-        )
-        UPDATE findings AS finding
-        SET status = 'resolved', resolved_at = NOW(), accepted_risk_expires_at = NULL,
-            updated_at = NOW(), revision = finding.revision + 1
-        FROM candidates
-        WHERE finding.id = candidates.id
-        RETURNING finding.id::text, candidates.old_status
-        """,
-        (project_id, source_id, policy_id, run_id, max(1, min(int(limit), 1000))),
-    ).fetchall()
-    for finding_id, old_status in rows:
-        write_audit(
-            conn,
-            project_id,
-            "FINDING_AUTO_RESOLVED",
-            "finding",
-            str(finding_id),
-            {
-                "worker": CONSUMER_NAME,
-                "policy_id": policy_id,
-                "source_id": source_id,
-                "run_id": run_id,
-                "old_status": str(old_status),
-                "new_status": "resolved",
-            },
-        )
-    return len(rows), len(rows) >= max(1, min(int(limit), 1000))
+def _resolve_absent_state_findings(conn: psycopg.Connection, **kwargs):
+    return monitoring.resolve_absent_state_findings(
+        conn, runtime=_monitoring_runtime(), limit=kwargs.pop("limit", FINDING_RESOLUTION_BATCH_SIZE), **kwargs)
 
 
-def _persist_finding_evaluation_progress(
-    conn: psycopg.Connection,
-    run_id: str,
-    progress: dict[str, Any],
-) -> None:
-    conn.execute(
-        """
-        UPDATE scan_runs
-        SET ingest_progress = COALESCE(ingest_progress, '{}'::jsonb)
-            || jsonb_build_object(
-                'heartbeat_at', NOW(),
-                'monitoring_worker', %s::text,
-                'monitoring_findings', %s::jsonb
-            )
-        WHERE id = %s
-        """,
-        (CONSUMER_NAME, json.dumps(progress, ensure_ascii=True, separators=(",", ":")), run_id),
-    )
+def _persist_finding_evaluation_progress(conn: psycopg.Connection, run_id: str, progress: dict[str, Any]) -> None:
+    monitoring.persist_finding_evaluation_progress(conn, run_id, progress, runtime=_monitoring_runtime())
 
 
-def evaluate_run_findings(
-    conn: psycopg.Connection,
-    *,
-    project_id: str,
-    source_id: str,
-    run_id: str,
-    shutdown_checkpoint: Callable[[], None] | None = None,
-) -> dict[str, int]:
-    run_row = conn.execute(
-        "SELECT collection_context, ingest_progress FROM scan_runs WHERE id = %s AND project_id = %s",
-        (run_id, project_id),
-    ).fetchone()
-    context = dict(run_row[0]) if run_row and isinstance(run_row[0], dict) else {}
-    ingest_progress = dict(run_row[1]) if run_row and isinstance(run_row[1], dict) else {}
-    persisted_progress = (
-        dict(ingest_progress.get("monitoring_findings"))
-        if isinstance(ingest_progress.get("monitoring_findings"), dict)
-        else {}
-    )
-    metadata = context.get("metadata") if isinstance(context.get("metadata"), dict) else {}
-    permission_scope_complete = metadata.get("permissions_complete") is True
-    structural_scope_complete = metadata.get("structural_complete") is True and context.get("partial") is not True
-    context_providers = set(_monitoring_provider(context).split("+"))
-    after_resource_id = int(persisted_progress.get("after_resource_id") or 0)
-    observed_count = int(persisted_progress.get("observed") or 0)
-    resolved_count = int(persisted_progress.get("resolved") or 0)
-    write_capabilities = {"create_file", "create_directory", "modify_file", "delete", "write_acl", "write_owner"}
-    if shutdown_checkpoint is not None:
-        shutdown_checkpoint()
-    while True:
-        rows = conn.execute(
-            """
-            SELECT resource.id, resource.identity_key, resource.resource_type::text,
-                   COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) AS provider,
-                   resource.name, resource.exposure::text, resource.exposure_evidence,
-                   resource.access_capabilities
-            FROM resources AS resource
-            WHERE resource.run_id = %s
-              AND resource.id > %s
-              AND (
-                    (
-                        COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) = 'sharepoint'
-                        AND resource.exposure::text IN ('ANONYMOUS', 'BROAD_INTERNAL')
-                    )
-                    OR (
-                        COALESCE(resource.provider, split_part(resource.resource_type::text, '_', 1)) = 'smb'
-                        AND EXISTS (
-                            SELECT 1
-                            FROM jsonb_each(COALESCE(resource.access_capabilities, '{}'::jsonb)) AS capability
-                            WHERE capability.key = ANY(%s::text[])
-                              AND capability.value->>'status' IN ('allowed', 'mixed')
-                        )
-                    )
-              )
-            ORDER BY resource.id
-            LIMIT %s
-            """,
-            (run_id, after_resource_id, sorted(write_capabilities), FINDING_EVALUATION_BATCH_SIZE),
-        ).fetchall()
-        if not rows:
-            break
-        for resource_id, identity_key, resource_type, provider, name, exposure, exposure_evidence, raw_capabilities in rows:
-            identity = str(identity_key or hashlib.sha256(f"resource:{resource_id}".encode()).hexdigest())
-            policy_id: str | None = None
-            evidence_state = "exact"
-            summary: dict[str, Any] = {}
-            limitations: list[str] = []
-            if provider == "sharepoint" and exposure == "ANONYMOUS":
-                policy_id = "sharepoint.anonymous_access"
-                summary = {"exposure": exposure, "positive_evidence": exposure_evidence or {}}
-            elif provider == "sharepoint" and exposure == "BROAD_INTERNAL":
-                policy_id = "sharepoint.broad_internal_access"
-                summary = {"exposure": exposure, "positive_evidence": exposure_evidence or {}}
-            capabilities = raw_capabilities if isinstance(raw_capabilities, dict) else {}
-            if provider == "smb":
-                capability_metadata = (
-                    capabilities.get("_metadata") if isinstance(capabilities.get("_metadata"), dict) else {}
-                )
-                probe_complete = (
-                    capability_metadata.get("complete") is True
-                    and capability_metadata.get("degraded") is not True
-                )
-                allowed_writes = sorted(
-                    capability
-                    for capability in write_capabilities
-                    if isinstance(capabilities.get(capability), dict)
-                    and str(capabilities[capability].get("status") or "") in {"allowed", "mixed"}
-                )
-                if allowed_writes:
-                    policy_id = "smb.write_observed"
-                    evidence_state = "bounded"
-                    summary = {
-                        "allowed_capabilities": allowed_writes,
-                        "probe_method": capability_metadata.get("probe_method"),
-                        "complete": probe_complete,
-                    }
-                    limitations = ["Capability probes apply only to the assessed identity and tested operations."]
-            if policy_id is None:
-                continue
-            evidence = {
-                "state": evidence_state,
-                "summary": summary,
-                "refs": {"run_id": run_id, "resource_id": int(resource_id)},
-                "limitations": limitations,
-            }
-            _finding_id, inserted, _dedupe_key = _upsert_finding(
-                conn,
-                project_id=project_id,
-                source_id=source_id,
-                policy_id=policy_id,
-                subject_key=identity,
-                resource_identity_key=identity,
-                resource_type=str(resource_type),
-                provider=str(provider),
-                resource_name=str(name),
-                run_id=run_id,
-                comparison_id=None,
-                evidence_state=evidence_state,
-                evidence=evidence,
-            )
-            observed_count += int(inserted)
-        after_resource_id = int(rows[-1][0])
-        _persist_finding_evaluation_progress(
-            conn,
-            run_id,
-            {
-                "state": "evaluating",
-                "phase": "candidates",
-                "after_resource_id": after_resource_id,
-                "observed": observed_count,
-                "resolved": resolved_count,
-            },
-        )
-        conn.commit()
-        _checkpoint_worker_activity(phase="monitoring_candidates_committed", progress=True)
-        if shutdown_checkpoint is not None:
-            shutdown_checkpoint()
-
-    if shutdown_checkpoint is not None:
-        shutdown_checkpoint()
-    smb_scope_row = conn.execute(
-        """
-        SELECT COUNT(*), COALESCE(
-            BOOL_AND(
-                COALESCE(access_capabilities->'_metadata'->>'complete', 'false') = 'true'
-                AND COALESCE(access_capabilities->'_metadata'->>'degraded', 'false') <> 'true'
-            ),
-            TRUE
-        )
-        FROM resources
-        WHERE run_id = %s
-          AND COALESCE(provider, split_part(resource_type::text, '_', 1)) = 'smb'
-        """,
-        (run_id,),
-    ).fetchone()
-    smb_resource_count = int(smb_scope_row[0]) if smb_scope_row else 0
-    smb_probe_scope_complete = bool(
-        smb_scope_row
-        and (
-            (smb_resource_count == 0 and structural_scope_complete)
-            or (smb_resource_count > 0 and smb_scope_row[1] is True)
-        )
-    )
-    resolution_policies: list[str] = []
-    if "sharepoint" in context_providers and structural_scope_complete and permission_scope_complete:
-        resolution_policies.extend(("sharepoint.anonymous_access", "sharepoint.broad_internal_access"))
-    if "smb" in context_providers and structural_scope_complete and smb_probe_scope_complete:
-        resolution_policies.append("smb.write_observed")
-    completed_policy_index = int(persisted_progress.get("completed_policy_index") or 0)
-    for policy_index, policy_id in enumerate(resolution_policies):
-        if policy_index < completed_policy_index:
-            continue
-        while True:
-            resolved, has_more = _resolve_absent_state_findings(
-                conn,
-                project_id=project_id,
-                source_id=source_id,
-                policy_id=policy_id,
-                run_id=run_id,
-            )
-            resolved_count += resolved
-            _persist_finding_evaluation_progress(
-                conn,
-                run_id,
-                {
-                    "state": "evaluating",
-                    "phase": "resolving",
-                    "after_resource_id": after_resource_id,
-                    "completed_policy_index": policy_index if has_more else policy_index + 1,
-                    "policy_id": policy_id,
-                    "observed": observed_count,
-                    "resolved": resolved_count,
-                },
-            )
-            conn.commit()
-            _checkpoint_worker_activity(phase="monitoring_resolution_committed", progress=True)
-            if shutdown_checkpoint is not None:
-                shutdown_checkpoint()
-            if not has_more:
-                break
-    # The caller owns the terminal transition. Keeping the last checkpoint in
-    # ``evaluating`` lets stale-work discovery recover a process kill until run
-    # progress, source coverage, and the terminal audit commit together.
-    return {"observed": observed_count, "resolved": resolved_count}
+def evaluate_run_findings(conn: psycopg.Connection, **kwargs):
+    return monitoring.evaluate_run_findings(conn, runtime=_monitoring_runtime(), **kwargs)
 
 
-def evaluate_comparison_findings(
-    conn: psycopg.Connection,
-    *,
-    comparison_id: str,
-    project_id: str,
-    source_id: str | None,
-    current_run_id: str,
-    after_id: int = 0,
-    limit: int = FINDING_EVALUATION_BATCH_SIZE,
-    authoritative_state: bool = True,
-) -> tuple[int, int, bool]:
-    if not source_id:
-        return 0, after_id, False
-    bounded_limit = max(1, min(int(limit), 5000))
-    rows = conn.execute(
-        """
-        SELECT id, identity_key, change_type, provider, resource_type,
-               COALESCE(resource_name_after, resource_name_before),
-               change_categories, match_quality, before_snapshot, after_snapshot,
-               structural_state, access_state, content_state
-        FROM comparison_resource_changes
-        WHERE comparison_id = %s
-          AND id > %s
-          AND (
-                (change_type = 'appeared' AND structural_state = 'appeared')
-                OR (change_type = 'disappeared' AND structural_state = 'disappeared')
-                OR (
-                    (change_categories ?| ARRAY['access', 'permission_evidence'])
-                    AND change_type <> 'indeterminate'
-                    AND access_state = 'changed'
-                )
-                OR change_type = 'indeterminate'
-                OR access_state = 'indeterminate'
-          )
-        ORDER BY id
-        LIMIT %s
-        """,
-        (comparison_id, after_id, bounded_limit + 1),
-    ).fetchall()
-    has_more = len(rows) > bounded_limit
-    rows = rows[:bounded_limit]
-    inserted_count = 0
-    for row in rows:
-        (
-            row_id,
-            identity_key,
-            change_type,
-            provider,
-            resource_type,
-            resource_name,
-            raw_categories,
-            match_quality,
-            before_snapshot,
-            after_snapshot,
-            structural_state,
-            access_state,
-            content_state,
-        ) = row
-        categories = {str(category) for category in (raw_categories or [])}
-        policy_id: str | None = None
-        if change_type == "appeared" and structural_state == "appeared":
-            policy_id = "resource.appeared"
-        elif change_type == "disappeared" and structural_state == "disappeared":
-            policy_id = "resource.disappeared"
-        elif (
-            {"access", "permission_evidence"}.intersection(categories)
-            and change_type != "indeterminate"
-            and access_state == "changed"
-        ):
-            policy_id = "permission.evidence_changed"
-        elif change_type == "indeterminate" or access_state == "indeterminate":
-            policy_id = "comparison.indeterminate"
-        if policy_id is None:
-            continue
-        evidence_state = "indeterminate" if policy_id == "comparison.indeterminate" else (
-            "exact" if match_quality == "strong" else "bounded"
-        )
-        limitations = []
-        if evidence_state == "bounded":
-            limitations.append("The resource was matched by a location-bound or otherwise non-strong identity.")
-        if evidence_state == "indeterminate":
-            limitations.append("Collection coverage or evidence compatibility does not support a definitive conclusion.")
-        evidence = {
-            "state": evidence_state,
-            "summary": {
-                "change_type": str(change_type),
-                "categories": sorted(categories),
-                "structural_state": str(structural_state),
-                "access_state": str(access_state),
-                "content_state": str(content_state),
-                "before": before_snapshot or {},
-                "after": after_snapshot or {},
-            },
-            "refs": {"run_id": current_run_id, "comparison_id": comparison_id},
-            "limitations": limitations,
-        }
-        _finding_id, inserted, _dedupe = _upsert_finding(
-            conn,
-            project_id=project_id,
-            source_id=source_id,
-            policy_id=policy_id,
-            subject_key=str(identity_key),
-            resource_identity_key=str(identity_key),
-            resource_type=str(resource_type),
-            provider=str(provider),
-            resource_name=str(resource_name or "resource"),
-            run_id=current_run_id,
-            comparison_id=comparison_id,
-            evidence_state=evidence_state,
-            evidence=evidence,
-            authoritative_state=authoritative_state,
-        )
-        inserted_count += int(inserted)
-        after_id = int(row_id)
-    return inserted_count, after_id, has_more
+def evaluate_comparison_findings(conn: psycopg.Connection, **kwargs):
+    return monitoring.evaluate_comparison_findings(
+        conn, runtime=_monitoring_runtime(), limit=kwargs.pop("limit", FINDING_EVALUATION_BATCH_SIZE), **kwargs)
 
 
 def _build_comparison_summary(
@@ -9649,6 +9009,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                 _commit_worker_checkpoint(conn, phase="comparison_source_disabled")
                 return "failed"
             _checkpoint_worker_activity(phase="comparison_source_policy_passed", progress=False)
+            policy_snapshot = freeze_policy_snapshot(conn, project_id=project_id, comparison_id=comparison_id)
             progress = dict(raw_progress) if isinstance(raw_progress, dict) else {}
             operator_retry = progress.get("operator_retry") is True
             resume_phase = str(progress.get("phase") or "")
@@ -10253,6 +9614,7 @@ def process_comparison_job(fields: dict[str, str]) -> str:
                 while not _shutdown_event.is_set():
                     inserted, finding_cursor, has_more = evaluate_comparison_findings(
                         conn,
+                        policy_snapshot=policy_snapshot,
                         comparison_id=comparison_id,
                         project_id=project_id,
                         source_id=source_id,
@@ -10650,6 +10012,7 @@ def process_monitoring_evaluation_job(fields: dict[str, str]) -> str:
                 )
                 _commit_worker_checkpoint(conn, phase="monitoring_disabled")
                 return "complete"
+            policy_snapshot = freeze_policy_snapshot(conn, project_id=project_id, run_id=run_id)
             evaluating = {**findings_progress, "state": "evaluating"}
             evaluating.pop("next_retry_at", None)
             _persist_finding_evaluation_progress(conn, run_id, evaluating)
@@ -10668,6 +10031,7 @@ def process_monitoring_evaluation_job(fields: dict[str, str]) -> str:
             try:
                 summary = evaluate_run_findings(
                     conn,
+                    policy_snapshot=policy_snapshot,
                     project_id=project_id,
                     source_id=source_id,
                     run_id=run_id,
@@ -10919,6 +10283,7 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                     current_run_id=current_run_id,
                 )
             )
+            policy_snapshot = freeze_policy_snapshot(conn, project_id=project_id, comparison_id=comparison_id)
             progress = dict(raw_progress) if isinstance(raw_progress, dict) else {}
             cursor = int(progress.get("findings_cursor") or 0)
             observed = int(progress.get("findings_observed") or 0)
@@ -10930,6 +10295,7 @@ def process_comparison_finding_evaluation_job(fields: dict[str, str]) -> str:
                 while not _shutdown_event.is_set():
                     inserted, cursor, has_more = evaluate_comparison_findings(
                         conn,
+                        policy_snapshot=policy_snapshot,
                         comparison_id=comparison_id,
                         project_id=project_id,
                         source_id=source_id,
@@ -11406,6 +10772,7 @@ def process_job(fields: dict[str, str]) -> str:
             last_counts = counts.copy()
             last_worker_heartbeat = 0.0
             artifact_integrity = _require_artifact_integrity(artifact_size, artifact_sha256)
+            policy_snapshot = freeze_policy_snapshot(conn, project_id=project_id, run_id=run_id)
 
             def ingest_progress_extra(**extra: Any) -> dict[str, Any]:
                 progress = {"attempt_count": attempt_count}
@@ -12173,6 +11540,7 @@ def process_job(fields: dict[str, str]) -> str:
                 try:
                     finding_summary = evaluate_run_findings(
                         conn,
+                        policy_snapshot=policy_snapshot,
                         project_id=project_id,
                         source_id=source_id,
                         run_id=run_id,

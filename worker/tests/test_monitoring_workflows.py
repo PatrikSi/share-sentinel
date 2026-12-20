@@ -10,7 +10,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from worker import main
+from worker.policy_contract import comparison_candidate
+
+from worker import main, monitoring
+
+
+@pytest.fixture(autouse=True)
+def _policy_snapshot_for_legacy_connection_fakes(monkeypatch):
+    """SQL/first-claim invariants use dedicated native PostgreSQL tests."""
+    monkeypatch.setattr(main, "freeze_policy_snapshot", lambda *_args, **_kwargs: None)
 
 
 class Result:
@@ -172,7 +180,7 @@ def test_authoritative_empty_smb_snapshot_resolves_prior_write_findings(monkeypa
 
 
 def test_sharepoint_findings_require_structural_and_permission_completeness_to_resolve():
-    source = inspect.getsource(main.evaluate_run_findings)
+    source = inspect.getsource(monitoring.evaluate_run_findings)
     assert (
         '"sharepoint" in context_providers and structural_scope_complete and permission_scope_complete'
         in source
@@ -674,7 +682,7 @@ def test_obsolete_comparison_findings_are_degraded_without_evaluation(monkeypatc
 
 
 def test_comparison_finding_does_not_treat_indeterminate_access_as_changed():
-    source = inspect.getsource(main.evaluate_comparison_findings)
+    source = inspect.getsource(comparison_candidate)
     assert 'change_type != "indeterminate"' in source
     assert 'access_state == "changed"' in source
     assert 'access_state == "indeterminate"' in source
@@ -814,14 +822,14 @@ def test_worker_audit_sanitizer_matches_api_sensitive_key_contract(sensitive_key
 
 
 def test_findings_evaluators_use_durable_bounded_batches():
-    run_source = inspect.getsource(main.evaluate_run_findings)
+    run_source = inspect.getsource(monitoring.evaluate_run_findings)
     comparison_source = inspect.getsource(main.process_comparison_job)
-    assert "FINDING_EVALUATION_BATCH_SIZE" in run_source
-    assert "_persist_finding_evaluation_progress" in run_source
+    assert "runtime.evaluation_batch_size" in run_source
+    assert "runtime.persist" in run_source
     assert "conn.commit()" in run_source
     assert '"phase": "evaluating_findings"' in comparison_source
     assert '"findings_cursor"' in comparison_source
-    checkpoint_source = inspect.getsource(main._persist_finding_evaluation_progress)
+    checkpoint_source = inspect.getsource(monitoring.persist_finding_evaluation_progress)
     assert "'heartbeat_at', NOW()" in checkpoint_source
     assert "'monitoring_worker'" in checkpoint_source
 
@@ -1070,7 +1078,7 @@ def test_monitoring_source_scope_is_credential_free_and_secret_rotation_does_not
 
 
 def test_finding_observation_timestamps_follow_run_chronology():
-    source = inspect.getsource(main._upsert_finding)
+    source = inspect.getsource(monitoring.upsert_finding)
     assert "SELECT created_at FROM scan_runs WHERE id = %(run_id)s" in source
     assert "GREATEST(findings.last_seen_at, EXCLUDED.last_seen_at)" in source
     assert "first_seen_at = LEAST(findings.first_seen_at, EXCLUDED.first_seen_at)" in source

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.bounded_body import BoundedJSONRoute
 from app.config import get_settings
 from app.db import get_db
 from app.deps import AuthContext, get_auth_context, require_project_role, require_session_user, revalidate_auth_context
@@ -30,7 +31,8 @@ from app.services.notification_queue import MAX_EVENT_AGE, utc
 from app.services.notification_transport import DeliveryError, encrypt, keyring, target_hint
 
 router = APIRouter(
-    prefix="/projects/{project_id}/notifications", tags=["notifications"], dependencies=[Depends(require_session_user)]
+    prefix="/projects/{project_id}/notifications", tags=["notifications"], dependencies=[Depends(require_session_user)],
+    route_class=BoundedJSONRoute,
 )
 rate_limiter = RateLimiter()
 
