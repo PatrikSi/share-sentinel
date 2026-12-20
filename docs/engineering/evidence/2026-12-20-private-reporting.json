@@ -1,0 +1,21 @@
+{
+  "observed_at": "2026-12-20T23:03:44.483577+00:00",
+  "repository": "PatrikSi/share-sentinel",
+  "scope": "Approved December20 plan private reporting setting; no report/advisory created and no source pushed.",
+  "before": {
+    "enabled": false
+  },
+  "enable_exit_code": 0,
+  "after": {
+    "enabled": true
+  },
+  "api_documentation": "https://docs.github.com/en/rest/repos/repos?apiVersion=2026-03-10#enable-private-vulnerability-reporting-for-a-repository",
+  "form_url": "https://github.com/PatrikSi/share-sentinel/security/advisories/new",
+  "limitation": "Setting read-back only; actual private report delivery/notification not exercised.",
+  "public_check": {
+    "url": "https://github.com/PatrikSi/share-sentinel/security",
+    "observed_button": "Report a vulnerability",
+    "method": "Public GitHub security page read after enabling; no form submitted."
+  },
+  "setting_evidence_sha256": "470dc6ce016e787c822f6dddf512f02983ab05e1dd3b2f20b4d1c244cdf88368"
+}

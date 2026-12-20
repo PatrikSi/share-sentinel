@@ -8,7 +8,7 @@ Please do not open a public issue for a suspected vulnerability.
 
 Use a private reporting path instead:
 
-- Use the primary repository host's private security advisory or vulnerability-reporting feature when it is available.
+- On the primary GitHub repository, use [Report a vulnerability](https://github.com/PatrikSi/share-sentinel/security/advisories/new). Private vulnerability reporting is enabled; GitHub requires sign-in to submit a report.
 - If you are working from a mirror or fork without that feature, use the private maintainer contact path published by that fork before public disclosure.
 
 When reporting, include:
