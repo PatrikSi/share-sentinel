@@ -1,0 +1,150 @@
+{
+  "unit": "E3 project policy UI and provenance",
+  "baseline_commit": "262c2f5b75fb7b40fbc07d00616e41b29c05e54a",
+  "source_manifest_sha256": "5ef2fa90efaf866321f49e4799a78d5913144235545c1a34b92daefdff6dd28b",
+  "files": [
+    {
+      "path": "ui/src/App.tsx",
+      "sha256": "654f8ae66db96f825e55405ecc575b7bd040e779220e03744bf3a8d35b85faee"
+    },
+    {
+      "path": "ui/src/components/project-nav.tsx",
+      "sha256": "94e736c7ef874c370c241cf92a3968c775767420648ea0f09e44480f8996a922"
+    },
+    {
+      "path": "ui/src/lib/dashboard-workspace.tsx",
+      "sha256": "4d992d9c4dc8f08e73aa23195e51848f31ece54524261a1a18d2ac7ce14ff821"
+    },
+    {
+      "path": "ui/src/lib/monitoring.ts",
+      "sha256": "19aec9e6bc7f6cd1e42b255685ba74cc2920adbf8760ffc39f0d958cda4235ac"
+    },
+    {
+      "path": "ui/src/lib/route-modules.ts",
+      "sha256": "5a74e0e9de1dc652cf57fbe0fe1c7876ba09966bea4d7373b639574e1652c002"
+    },
+    {
+      "path": "ui/src/pages/findings-page.tsx",
+      "sha256": "c30090b5c1f6e0649dad199a2f1c2d19de917e298de5c3048d66c20138c7972a"
+    },
+    {
+      "path": "ui/src/styles.css",
+      "sha256": "a66c2ba72f60f096ac396c9a8c37635c8c17c767ff938e84d344f7d0c07a6a8c"
+    },
+    {
+      "path": "ui/src/components/policy-configuration-history.tsx",
+      "sha256": "1e475573d0086c48468e8899e44efa89efc5da71842b92a07af9cf656811705d"
+    },
+    {
+      "path": "ui/src/components/policy-configuration-provenance.test.tsx",
+      "sha256": "a8341cbab672817477a03fdda12d12ec90b4d09a82799233612a382b29c4b57c"
+    },
+    {
+      "path": "ui/src/components/policy-configuration-provenance.tsx",
+      "sha256": "d25dea0a225941252cfd58701b8e3da80cafd6353a53dea0d48b41637baba240"
+    },
+    {
+      "path": "ui/src/components/policy-preview-panel.tsx",
+      "sha256": "86d39fca4fc74f16c6e3b00fad3b042f7962ab879fdd55a36b28daf26a28d29e"
+    },
+    {
+      "path": "ui/src/components/policy-settings-editor.tsx",
+      "sha256": "d517584b52feb76d8df45e5afe759c4673803e5f8b2ea0deac05ccde484f1ca9"
+    },
+    {
+      "path": "ui/src/components/project-nav.test.tsx",
+      "sha256": "3dff9a66284a14fdfd578a221766d4eec1a0e3c47ad749944a4b7e2d227424a2"
+    },
+    {
+      "path": "ui/src/lib/policy-configuration.test.ts",
+      "sha256": "618cf9c426b30bfa4c622200ceb2f2b933f5ff0cbf05127a5225d50b01ad510f"
+    },
+    {
+      "path": "ui/src/lib/policy-configuration.ts",
+      "sha256": "95ae359021493defae72b37ce12563dd9d300d6c33acb5da76b36b03faa7c4cc"
+    },
+    {
+      "path": "ui/src/lib/policy-publication.test.tsx",
+      "sha256": "3d83dd47bedce28d7cdb36bd8f6bdf39bb5156a087ff07a5d0a2b2588ba690ed"
+    },
+    {
+      "path": "ui/src/lib/policy-publication.tsx",
+      "sha256": "f2cbb34fb1c41dd67447d0f5bc256c11058a164554d70a62640d4ae0fd9f28ac"
+    },
+    {
+      "path": "ui/src/lib/use-policy-settings.ts",
+      "sha256": "8e347ee7dea2175b833508d058c184c8d6771c33144a61685d1c2cfa1d58ef23"
+    },
+    {
+      "path": "ui/src/pages/project-policies-page.test.tsx",
+      "sha256": "74efcf69d74301d3350d72b4571a9c619f98c83f2d3e6b8fd25acc22dade90ae"
+    },
+    {
+      "path": "ui/src/pages/project-policies-page.tsx",
+      "sha256": "5db695b62fef311112c19487934b49f157c6240e5191c2d4daf8707377c9954c"
+    },
+    {
+      "path": "ui/src/test/policy-fixtures.ts",
+      "sha256": "fea7a947f58b945200018bde6b84bf1cdce84fe2cae3c67b250a87bf2e18dff1"
+    }
+  ],
+  "images": {
+    "test": "sha256:22e7a6709fd524fa3eb6a095e81333b6cac6d14c539d0d73ea97e794e3424a7d",
+    "runtime": "sha256:30ca88f84c1a5444c987596a25a229367941f4bd82c780c06a5037b886ada3df"
+  },
+  "author_validation": [
+    {
+      "check": "Exact Node 26.15.1: 292 tests in 48 files, typecheck/build; all 21 source/image hashes match.",
+      "artifact_sha256": "295e7d20260e85e6878fd860cd33b716277949807600e9a14f5a80f04d1c7990",
+      "artifact_name": "exact-node-tests-final-notice.log"
+    },
+    {
+      "check": "Final three-engine production-asset workflows: 11 desktop/mobile axe scans, native pending-write warning, project-switch refetch, manual conflict/outage reconciliation, no replay, late notice and provenance.",
+      "artifact_sha256": "2c36467e78523a5e156558ad8c247b1181958797798844fbab14f1a37c338180",
+      "artifact_name": "browser-results.json"
+    },
+    {
+      "check": "Final Chromium mobile light/dark/hover and expanded provenance: three axe scans, 390 px geometry, 21 px badge height and bounded metadata wrapping.",
+      "artifact_sha256": "c60b43f009e2f38b90b2ca3f876d48d25adc54c2d04eb70d952ed9536ada0c33",
+      "artifact_name": "browser-final-visual-results.json"
+    },
+    {
+      "check": "Pinned-Node public-only static delivery check against the final private Nginx container.",
+      "artifact_sha256": "b4e236967b1a82c0f25c9f776eedaf4f7f9dca8f35a7636b7cf8075eaec152ba",
+      "artifact_name": "static-delivery.json"
+    },
+    {
+      "check": "Negative proof of the prior policy-notice/secret modal focus conflict; nonmodal notice and mixed-provider regression close it.",
+      "artifact_sha256": "3627fc09cad767e4339e48ee52b0392248b5ee0d38a9e410b154c8de152aa9a6",
+      "artifact_name": "policy-notification-overlap.log"
+    }
+  ],
+  "independent_review": {
+    "reviewer": "root, separate from UI implementation owner",
+    "scope": "All 21 source paths, session/project handoff, current authorization withdrawal, partial-draft reconciliation, historical provenance, shared notification modal interaction and mobile light/dark screenshots. All 21 working-tree and test-image hashes match the manifest.",
+    "findings_closed": [
+      "A confirmed policy-outcome modal and notification-secret modal focus conflict was closed with a dismissible nonmodal outcome notice; actual mixed-provider regression passes.",
+      "Owner browser checks also corrected shared primary hover contrast and occurrence state-badge stretching."
+    ],
+    "test_replay": {
+      "state": "passed",
+      "runtime": "Exact Node 26.15.1 test image; network disabled; read-only root with bounded temporary test caches; 2 CPUs, 2 GiB RAM.",
+      "command": "npm test -- --maxWorkers=2",
+      "passed": 292,
+      "test_files": 48,
+      "duration_seconds": 29.83,
+      "log_sha256": "7167c837055a1dda6024df936240998a33c4cbf24a51340f7f29d4d477df19a7",
+      "harness_corrections": "Two earlier runner attempts lacked writable Vite/Vitest cache directories. These startup failures are retained and are not product failures or test passes."
+    },
+    "typecheck": {
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "runtime": "Exact final Node 26.15.1 test image, network disabled"
+    }
+  },
+  "limitations": [
+    "Synthetic browser API responses do not establish actual backend latency, delivery, vendor or production acceptance.",
+    "Native leave-page warnings depend on browser policy; forced closure cannot guarantee pending-outcome recovery.",
+    "Coordinated final API/worker/UI feature and recovery gates remain pending."
+  ]
+}

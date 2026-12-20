@@ -20,7 +20,7 @@ This is the live completion ledger. `pending` and `in progress` are not completi
 | D2 | Shared verified policy catalogue/version contract | Backend committed7f7b6da: shared versioned catalogue, verifiedbuild-context copies and firstclaim provenance |
 | D3 | Tooling, support matrix, evidence and build maintenance | In progress with A/C |
 | E1 | Durable notifications, clock-driven transitions, destinations/delivery UI | Backend c20e7fe plus UI complete in scope:260tests/43files, independent13-source review/denial replay and final26tests;3browserengines/syntheticflows/axe; real-backend end-to-end gate remains pending |
-| E3 | Revisioned project policy settings, bounded preview, history/rollback UI | Backend committed7f7b6da:1077complete stagedAPI tests+415worker, independentreview; UI pending |
+| E3 | Revisioned project policy settings, bounded preview, history/rollback UI | Backend `7f7b6da` plus reviewed policy/provenance UI: independent 292 tests/48 files, exact Node typecheck/build, three browser engines/14 axe scans and final 21 source/image hashes; final real-backend feature integration remains pending |
 | E4 | Operator retention/backup/restore scheduling, status/history and recovery | Verified in scope:95focused/native, independent final-fix review/replay and exact-staged1127API tests(no skips), actual TTL/PEL restore; final merged-worker/evaluation recovery remains pending B4 |
 | E5 | Provider identity/group snapshots, bounded evidence and conservative explanations | Pending |
 | E2 | Team queues and SLAs | Deferred explicitly by user |

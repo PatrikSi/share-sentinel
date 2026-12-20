@@ -8,6 +8,7 @@ import { TopNav } from "@/components/top-nav";
 import { bootstrapSession, resetSession, useSession } from "@/lib/auth";
 import { DashboardWorkspaceProvider } from "@/lib/dashboard-workspace";
 import { NotificationDisclosureProvider } from "@/lib/notification-disclosure";
+import { PolicyPublicationProvider } from "@/lib/policy-publication";
 import { lazyRoute, prepareRequestedRoute } from "@/lib/route-modules";
 import { LoginPage } from "@/pages/login-page";
 
@@ -30,6 +31,7 @@ const ProjectInventoryPage = lazyRoute("ProjectInventoryPage");
 const RunDetailPage = lazyRoute("RunDetailPage");
 const ProjectImportPage = lazyRoute("ProjectImportPage");
 const ProjectNotificationsPage = lazyRoute("ProjectNotificationsPage");
+const ProjectPoliciesPage = lazyRoute("ProjectPoliciesPage");
 
 function RequireAuth({ children }: { children: ReactElement }) {
   const location = useLocation();
@@ -121,6 +123,11 @@ function ProjectNotificationsRoute() {
   return <Suspense fallback={<StatePanel description="Loading notification configuration and delivery recovery." title="Loading notifications" />}><ProjectNotificationsPage key={projectId || ""} /></Suspense>;
 }
 
+function ProjectPoliciesRoute() {
+  const { projectId } = useParams<{ projectId: string }>();
+  return <Suspense fallback={<StatePanel description="Loading current policy settings and immutable history." title="Loading policy settings" />}><ProjectPoliciesPage key={projectId || ""} /></Suspense>;
+}
+
 function SettingsIamUserRoute() {
   const { userId } = useParams<{ userId: string }>();
   return <SettingsIamUserPage key={userId || ""} />;
@@ -162,6 +169,8 @@ export function App() {
   useEffect(() => {
     const section = location.pathname.startsWith("/settings")
       ? "Settings"
+      : location.pathname.includes("/policies")
+        ? "Policy settings"
       : location.pathname.includes("/notifications")
         ? "Notifications"
       : location.pathname.includes("/findings")
@@ -219,6 +228,10 @@ export function App() {
                   <ProjectOverviewRoute />
                 </RequireAuth>
               }
+            />
+            <Route
+              path="/projects/:projectId/policies"
+              element={<RequireAuth><ProjectPoliciesRoute /></RequireAuth>}
             />
             <Route
               path="/projects/:projectId/notifications"
@@ -332,5 +345,5 @@ export function App() {
     </div>
   );
 
-  return <NotificationDisclosureProvider>{showNav ? <DashboardWorkspaceProvider>{appShell}</DashboardWorkspaceProvider> : appShell}</NotificationDisclosureProvider>;
+  return <NotificationDisclosureProvider><PolicyPublicationProvider>{showNav ? <DashboardWorkspaceProvider>{appShell}</DashboardWorkspaceProvider> : appShell}</PolicyPublicationProvider></NotificationDisclosureProvider>;
 }

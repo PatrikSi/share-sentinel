@@ -36,6 +36,16 @@ Responses use schema version 1 and expose `revision`, `catalogue_version`, `cata
 
 Management JSON is bounded before decoding: 32 KiB, a 10-second receive deadline and 64 nesting levels. Oversize, receive timeout and excessive nesting return safe 413/408/400 errors; ordinary malformed JSON retains the framework's validation contract. Notifications use this same management-body guard. Authenticated JSON/errors prohibit HTTP storage.
 
+## Browser workflow
+
+Open **Policy settings** in the project navigation. Viewers and operators can inspect the current configuration and immutable history. A fresh project-admin session is required to preview or publish; cached roles never enable these actions. Findings show the configuration used for their latest evaluation and each historical occurrence, including the explicit legacy-default interpretation.
+
+Edit the supported fields, optionally add a publication note, preview one complete retained snapshot, then review the project, expected revision and proposed changes before confirming. History offers a reviewed rollback; returning to revision 0 also requires confirmation. These operations create a new revision and do not rewrite existing findings. The preview always displays its incomplete coverage and bounded sample counts.
+
+A conflict, unavailable configuration or uncertain network outcome requires a fresh read and review before another publication. Writes are never replayed automatically. If navigation interrupts a pending publication, a session-scoped notice links back to the affected project and the returning view refreshes configuration/history. A retained draft remains read-only until its partial changes are explicitly reviewed against the current revision; unrelated newer settings are preserved. Pending writes request the browser's native leave-page warning, subject to browser policy.
+
+The outcome notice does not take focus from an unfinished notification signing-secret disclosure. Fresh private authorization denials withdraw the current view and pending evidence reads. Configuration, notes and preview evidence are not stored in the shared publication handoff or a persistent browser cache.
+
 ## Rollout and catalogue maintenance
 
 Back up the database, stop/finish current workers according to the existing maintenance procedure, migrate through `0023`, and roll out **matching new API and worker versions together**. Old workers cannot honour project overrides. Do not expose editable project settings while any old worker can claim new work. Existing deployments are not modified by local validation.

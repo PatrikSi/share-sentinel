@@ -47,6 +47,7 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
   const overviewMatch = matchPath("/projects/:projectId/overview", location.pathname);
   const findingsMatch = matchPath("/projects/:projectId/findings", location.pathname);
   const notificationsMatch = matchPath("/projects/:projectId/notifications", location.pathname);
+  const policiesMatch = matchPath("/projects/:projectId/policies", location.pathname);
   const changesMatch = matchPath("/projects/:projectId/changes", location.pathname);
   const sourcesMatch = matchPath("/projects/:projectId/sources", location.pathname)
     || matchPath("/projects/:projectId/sources/:sourceId/history", location.pathname);
@@ -57,6 +58,7 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
     || overviewMatch?.params.projectId
     || findingsMatch?.params.projectId
     || notificationsMatch?.params.projectId
+    || policiesMatch?.params.projectId
     || changesMatch?.params.projectId
     || sourcesMatch?.params.projectId
     || comparisonMatch?.params.projectId
@@ -64,6 +66,8 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
   const inProjectArea = location.pathname.startsWith("/projects");
   const projectSectionLabel = inventoryMatch
     ? "Inventory"
+    : policiesMatch
+      ? "Policy settings"
     : notificationsMatch
       ? "Notifications"
     : findingsMatch
@@ -127,6 +131,10 @@ export function DashboardWorkspaceProvider({ children }: { children: ReactNode }
     }
     if (notificationsMatch) {
       navigate(`/projects/${projectId}/notifications`);
+      return;
+    }
+    if (policiesMatch) {
+      navigate(`/projects/${projectId}/policies`);
       return;
     }
     if (changesMatch || comparisonMatch) {

@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { FindingAssigneePicker, KEEP_ASSIGNEE_VALUE } from "@/components/finding-assignee-picker";
 import { ProviderBadge } from "@/components/provider-context";
+import { PolicyConfigurationProvenance } from "@/components/policy-configuration-provenance";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
@@ -165,7 +166,7 @@ function FindingHistory({ finding }: { finding: Finding }) {
           {!occurrenceLoading && !occurrenceError && occurrences.length === 0 ? <p className="finding-history-empty">No occurrence rows are available. Do not infer that the finding was never observed.</p> : null}
           {occurrences.length > 0 ? <ol className="finding-history-list">{occurrences.map((occurrence) => {
             const runReference = findingOccurrenceRunReference(finding.project_id, occurrence.run_id);
-            return <li key={occurrence.id}><span className={`evidence-state is-${occurrence.evidence_state}`}>{humanizeMonitoringValue(occurrence.evidence_state)}</span><div><strong>{formatMonitoringTimestamp(occurrence.observed_at)}</strong><small>Policy {occurrence.policy_id} · v{occurrence.policy_version}</small><div className="monitoring-action-row">{runReference.path ? <Link to={runReference.path}>{runReference.label}</Link> : <span>{runReference.label}</span>}{occurrence.comparison_id ? <Link to={`/projects/${finding.project_id}/comparisons/${occurrence.comparison_id}`}>Comparison</Link> : null}</div></div></li>;
+            return <li key={occurrence.id}><span className={`evidence-state is-${occurrence.evidence_state}`}>{humanizeMonitoringValue(occurrence.evidence_state)}</span><div><strong>{formatMonitoringTimestamp(occurrence.observed_at)}</strong><small>Policy {occurrence.policy_id} · v{occurrence.policy_version}</small><div className="monitoring-action-row">{runReference.path ? <Link to={runReference.path}>{runReference.label}</Link> : <span>{runReference.label}</span>}{occurrence.comparison_id ? <Link to={`/projects/${finding.project_id}/comparisons/${occurrence.comparison_id}`}>Comparison</Link> : null}</div><PolicyConfigurationProvenance compact evidence={occurrence.evidence} projectId={finding.project_id} /></div></li>;
           })}</ol> : null}
           {occurrenceCursor ? <button className="inventory-button-secondary mt-2" disabled={occurrenceLoading} onClick={() => void loadMoreOccurrences()} type="button">{occurrenceLoading ? "Loading…" : "Load more occurrences"}</button> : null}
         </div>
@@ -275,6 +276,7 @@ function FindingDetail({ canManage, permissionsReady, permissionError, finding, 
       </dl>
 
       <EvidenceDetail finding={finding} />
+      <PolicyConfigurationProvenance evidence={finding.evidence} projectId={finding.project_id} />
 
       <EvidenceReportDownload key={finding.id} kind="finding" path={`/projects/${encodeURIComponent(finding.project_id)}/findings/${encodeURIComponent(finding.id)}/report`} />
 

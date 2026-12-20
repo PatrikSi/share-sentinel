@@ -4,6 +4,7 @@ export type EvidenceState = "exact" | "bounded" | "indeterminate";
 
 export type FindingEvidence = {
   state: EvidenceState;
+  policy_configuration?: unknown;
   summary?: Record<string, unknown> | null;
   refs?: Record<string, unknown> | null;
   limitations?: string[] | null;

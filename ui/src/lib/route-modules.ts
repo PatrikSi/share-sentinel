@@ -22,6 +22,7 @@ const loaders = {
   RunDetailPage: () => import("@/pages/run-detail-page").then((module) => ({ default: module.RunDetailPage })),
   ProjectImportPage: () => import("@/pages/project-import-page").then((module) => ({ default: module.ProjectImportPage })),
   ProjectNotificationsPage: () => import("@/pages/project-notifications-page").then((module) => ({ default: module.ProjectNotificationsPage })),
+  ProjectPoliciesPage: () => import("@/pages/project-policies-page").then((module) => ({ default: module.ProjectPoliciesPage })),
 };
 
 type RouteModule = keyof typeof loaders;
@@ -64,6 +65,7 @@ function routeModules(pathname: string): RouteModule[] {
     return ["SettingsLayout", page];
   }
   if (!pathname.startsWith("/projects")) return [];
+  if (pathname.includes("/policies")) return ["ProjectPoliciesPage"];
   if (pathname.includes("/notifications")) return ["ProjectNotificationsPage"];
   if (pathname.includes("/comparisons/")) return ["ComparisonPage"];
   if (pathname.includes("/findings")) return ["FindingsPage"];
