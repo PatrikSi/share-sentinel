@@ -1,0 +1,211 @@
+{
+  "programme": "2026-12-20",
+  "unit": "E4 operator lifecycle",
+  "source_baseline": "a31388483c6e8270decd662898ef29c26cd536d5",
+  "files": [
+    {
+      "path": "api/alembic/versions/0024_maintenance_jobs.py",
+      "sha256": "4271679ac44a875d947c0bbba09b52847df35d16498308a5bcbb9ecaa75c476a"
+    },
+    {
+      "path": "api/app/maintenance/backup.py",
+      "sha256": "7b40a58e771925e59e39d0eb9c69c744d7859a23a7161727925d30a9692855a5"
+    },
+    {
+      "path": "api/app/maintenance/backup_io.py",
+      "sha256": "01edc57fd782f8dc2401eef6e81d0245dbe76fcf4dd951e4a353490e7946c6ab"
+    },
+    {
+      "path": "api/app/maintenance/lifecycle.py",
+      "sha256": "b9d347522168ea8d9072cb80c2ee09cc9daf826dff01450b05e9b57e796f742b"
+    },
+    {
+      "path": "api/app/maintenance/lifecycle_models.py",
+      "sha256": "1b182d644e68a1f69f484c907daf79f50ce321b66ffc46ab30a514f5c4d5088b"
+    },
+    {
+      "path": "api/app/maintenance/lifecycle_policy.py",
+      "sha256": "9955885472d6e161ed5122393a9d7b41783b8b5a0fb2d8317611e618c8b96618"
+    },
+    {
+      "path": "api/app/maintenance/lifecycle_service.py",
+      "sha256": "73eaddfea2f6a67a225e91f48db968231aca81a1a436e2843b4dda877b9b416f"
+    },
+    {
+      "path": "api/app/maintenance/operations.py",
+      "sha256": "e525818b7e482bee97eabb5059ffdf42592712e8339c755b9e0ca4ac640ecc79"
+    },
+    {
+      "path": "api/app/maintenance/reconcile_artifacts.py",
+      "sha256": "608935b85dae7990a3d241eb569f43a32f764aba1c584ca375945280e288994a"
+    },
+    {
+      "path": "api/tests/test_operator_lifecycle.py",
+      "sha256": "dc0c644395e5e975fb8f574ed2029655c667bce17b951b9faeae07143ed07877"
+    },
+    {
+      "path": "api/tests/test_operator_lifecycle_postgres.py",
+      "sha256": "596dd669af7e85b1fa09b54ab6700a3f96e529f7e9af0a93773ea9bc2d677712"
+    },
+    {
+      "path": "docs/operator-lifecycle.md",
+      "sha256": "380b8543591105ae7d425c6faf03cb222c8dac0711e1307cf154c2a9e977e46e"
+    },
+    {
+      "path": "docs/run-retention.md",
+      "sha256": "1deb6570f3d164d2f5bd6b6cd0ce0e2303b9ac0998adf4ca4377ffd31cd95023"
+    }
+  ],
+  "file_set_sha256": "508f37c5dbd1b7eb207ed83d602ff032756e0e9de42f7e939f08bd21dbf71514",
+  "independent_review": {
+    "reviewer": "root (implementation by ingest_collectors_map)",
+    "initial_freeze_sha256": "ee760ac597905d67024ba1d0ca35bb6bb4fab88a9e431d1f11e5ec7cef58d390",
+    "fixed_findings": [
+      "Bound PG/Redis/copy memory+swap/CPU/PIDs; read-only PG/Redis roots",
+      "Validate all saved container identities before any prior writer resumes",
+      "Apply Redis readiness deadline even for unexpected non-PONG replies"
+    ],
+    "root_fix_independent_recheck": {
+      "reviewer": "ingest_collectors_map (root fixes only)",
+      "file_set_sha256": "508f37c5dbd1b7eb207ed83d602ff032756e0e9de42f7e939f08bd21dbf71514",
+      "passed": 95,
+      "skipped": 1,
+      "findings": [],
+      "scope": "Independent exact-source focused/native replay and root behavior-delta review; root full Docker rehearsal inspected, not independently repeated",
+      "artifact_sha256": "d0cc2322f9e4570c7219f6b4eaefc6f32885055d33c2996ff83b1469d99ff5de"
+    }
+  },
+  "validation": {
+    "native_runtime": "Python3.15.3/PostgreSQL19.0",
+    "focused": {
+      "passed": 95,
+      "skipped": 1,
+      "skip": "Existing retention-tool PostgreSQL case not configured in focused run; full staged suite sets its URL"
+    },
+    "commands": [
+      "pytest -q -p no:cacheprovider --tb=short tests/test_operator_lifecycle.py tests/test_operator_lifecycle_postgres.py tests/test_artifact_reconcile_tool.py tests/test_run_retention_tool.py",
+      "ruff check --no-cache app/maintenance tests/test_operator_lifecycle*.py alembic/versions/0024_maintenance_jobs.py",
+      "Disposable local Compose-shaped cold backup, expiry/PEL restore and explicit source resume"
+    ],
+    "rehearsal": {
+      "source_fixture": "labelled Compose-shaped synthetic containers; writers are sleeping real image processes, not production in-flight disruption",
+      "backup": {
+        "artifact_reference_count": 1,
+        "backup_duration_seconds": 3.76943,
+        "backup_id": "730f83dd-2bd7-4052-8e7c-43758ee3ea40",
+        "bytes": 168191,
+        "database_snapshot_exported_at": "2026-12-20T21:18:51.668700+00:00",
+        "ingress_maintenance_must_remain": true,
+        "manifest_sha256": "6ee3d72a6d70cf1f3aacb40bac57d0b9337d533fa5120742dededaa8df7a17c8",
+        "redis_key_count": 2,
+        "source_resume_required": true,
+        "table_count": 35,
+        "reviewed_plan_id": "ad268748-316e-44e7-9313-7e29a71a8ed1",
+        "reviewed_plan_sha256": "0a1e5eeda248d34d496307b6b68fd37b392d09467fb36f74ff63ac61b88732e8"
+      },
+      "held_states": {
+        "api": false,
+        "worker": false,
+        "bootstrap": false,
+        "redis": false,
+        "db": true,
+        "gateway": true
+      },
+      "restore": {
+        "application_resume_tested": true,
+        "artifact_reference_count": 1,
+        "backup_age_seconds_at_validation": 17.418566,
+        "backup_id": "730f83dd-2bd7-4052-8e7c-43758ee3ea40",
+        "production_rpo_rto_claim": false,
+        "redis_expiring_keys_may_differ": true,
+        "redis_keys_after_restore": 1,
+        "redis_keys_before_backup": 2,
+        "redis_queue_state_verified": true,
+        "redis_queue_verification_scope": "stream_boundaries_groups_consumers_pending_ids_owners_delivery_counts",
+        "restore_validation_seconds": 12.135,
+        "resumed_ingestion_count": 1,
+        "row_count": 7,
+        "sequence_count": 12,
+        "table_count": 35
+      },
+      "resume": {
+        "resumed_services": [
+          "api",
+          "redis",
+          "worker"
+        ],
+        "source_resumed_at": "2026-12-20T21:19:18.417694+00:00",
+        "ingress_maintenance_must_remain_until_operator_validation": true
+      },
+      "migration_roundtrip": "0024 ->0023->0024 passed",
+      "backup_id": "730f83dd-2bd7-4052-8e7c-43758ee3ea40",
+      "durable_claim_heartbeat_finish_and_child_processes": true,
+      "recovery_observations": {
+        "last_fixture_acknowledged_at": "2026-12-20T21:18:45.622972+00:00",
+        "restored_exact_queued_run_id": "d8265d3d-f23a-4798-a5e2-0e5e61165b02",
+        "acknowledged_fixture_ingestion_lost": 0,
+        "fixture_cold_snapshot_observed_rpo_seconds": 0,
+        "scope": "All fixture data acknowledgements precede cold snapshot; writers stayed paused. No acknowledged writes occurred after snapshot. Restore validation elapsed includes resumed ingestion, excludes operator maintenance setup/admission and is not production RTO."
+      },
+      "worker_image": {
+        "image_id": "sha256:15dd9c05fb0eebf78666b1c44863a501278cf0630fcc907da4712a8313cd7715",
+        "reference": "share-sentinel-next-20261220-worker:foundation",
+        "scope": "Dependency-foundation worker predates E3 policy snapshots. Baseline ingestion recovery only; final merged worker/E3 resume gate remains pending."
+      },
+      "redis_ttl_and_pending_regression": {
+        "volatile_key": "rate-limit:synthetic",
+        "source_ttl_seconds": 8,
+        "expired_before_restore": true,
+        "existing_pending_id": "1797801525432-0",
+        "pending_owner": "recovery-fixture",
+        "source_idle_ms": 120000,
+        "source_delivery_count": 2
+      }
+    },
+    "staged_complete_api": {
+      "passed": 1127,
+      "skipped": 0,
+      "seconds": 24.91,
+      "staged_tree": "4055958430fc8bc389873f664688f1710dcf0991",
+      "database_integration_urls": [
+        "AUDIT_ATTRIBUTION",
+        "RUN_RETENTION",
+        "SAVED_INVESTIGATION",
+        "EVIDENCE_HISTORY",
+        "NOTIFICATIONS",
+        "POLICY_CONFIGURATION",
+        "MAINTENANCE"
+      ],
+      "log_sha256": "a918c702a1893615aac04748d6f2372dd13a682f6140eec01ab451a5997b4620"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/e4-root-review-final.json",
+      "sha256": "3aaa2e210d81c35cfffab2f407881e4e6f1681c6edc364e1b0cfd285f645255b"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/e4-root-review-delta.diff",
+      "sha256": "36d098cc81a7f741fa9b1fdc537d28a417a62b959a8ba60ff8b7eb066e6e8ef5"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/operator-root-review-focused-final.log",
+      "sha256": "c1ce7224110ed4ab0cd4699b9c363546845e00fc89ce8d32307a1f768126bb28"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/e4-root-review-rehearsal.log",
+      "sha256": "6164f84959c2627af44a23927de7c5773a19d857145a12ac6c7f260a9ee1d47c"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/ss-e4-fee6b26d847c/result.json",
+      "sha256": "224b3b07a6f6ad3a150ed4236cd88e5a20442c278232718ca86fedf88399f163"
+    }
+  ],
+  "limitations": [
+    "Source writer containers sleep in real captured images; not production in-flight disruption.",
+    "Captured dependency-foundation worker predates E3; final merged worker/evaluation-resume validation remains pending.",
+    "Fixture RPO0 covers only acknowledged pre-snapshot synthetic data; observed elapsed excludes operator ingress setup/admission.",
+    "No existing deployment, .env, source volume or remote image is changed.",
+    "Operator supplies current maintenance/collector pause assertions and must account for alternate ingress and external secrets."
+  ]
+}

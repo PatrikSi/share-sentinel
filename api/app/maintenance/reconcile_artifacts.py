@@ -178,6 +178,7 @@ def scan_candidates(
     referenced_keys: set[str],
     *,
     cutoff: datetime,
+    max_entries: int | None = None,
 ) -> tuple[list[Candidate], list[Candidate], list[str], int]:
     if not root.exists() or not root.is_dir():
         raise ValueError(f"artifact storage path is not a directory: {root}")
@@ -188,7 +189,9 @@ def scan_candidates(
     stale_multipart: list[Candidate] = []
     recent_unreferenced = 0
 
-    for path in root.rglob("*"):
+    for visited, path in enumerate(root.rglob("*"), 1):
+        if max_entries is not None and visited > max_entries:
+            raise ValueError("artifact scan exceeds the operator's filesystem-entry limit")
         relative_parts = path.relative_to(root).parts
         if not relative_parts:
             continue

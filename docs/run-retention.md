@@ -1,6 +1,6 @@
 # Run-retention maintenance
 
-Share Sentinel includes an operator-run, dry-run-first command for deleting old terminal scan runs in bounded batches. It is not a scheduler and it does not choose a retention period for you. Define the legal, investigation, backup, and recovery requirements for each deployment before applying it.
+Share Sentinel includes an operator-run, dry-run-first command for deleting old terminal scan runs in bounded batches. It does not choose a retention period for you. The optional [operator lifecycle runner](operator-lifecycle.md) adds explicit policy, expiring approvals and durable scheduled-job history around the same guarded command. Define the legal, investigation, backup, and recovery requirements for each deployment before applying it.
 
 Run retention deletes normalized inventory and other run-owned materializations through database foreign keys. It is therefore a data-destruction workflow, not merely an artifact-storage cleanup.
 
@@ -131,4 +131,4 @@ Migration `0020_run_retention_indexes` builds restart-safe concurrent indexes fo
 
 The planning query ranks terminal runs across the selected scope. A project filter reduces its working set and is strongly recommended for the first pass and for very large installations. Run maintenance away from ingest peaks, monitor query duration, lock waits, WAL, replica lag, filesystem latency, and orphan counts, and keep normal database/artifact free-space alarms active.
 
-There is intentionally no bundled cron job or default retention duration. Schedule the command only through an operator-controlled system that first captures/reviews a dry run, enforces single execution, records the applied report, and alerts on non-zero exit. Audit, finding, backup, and legal-retention policies remain separate decisions; this command prunes scan runs only.
+There is no enabled cron job or default retention decision. Use an operator-controlled timer with the [lifecycle runner](operator-lifecycle.md), or another reviewed system that captures/reviews a dry run, enforces single execution, records the applied report and alerts on non-zero exit. Each destructive lifecycle approval authorizes one attempt; it does not approve fresh future deletion sets automatically. Audit, finding, backup and legal-retention policies remain separate decisions; this command prunes scan runs only.

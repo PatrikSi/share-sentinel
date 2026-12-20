@@ -12,16 +12,16 @@ This is the live completion ledger. `pending` and `in progress` are not completi
 | A4 | Compatible runtime/framework maintenance and explicit major-upgrade decisions | Python maintenance committed3255f4d; UI React19/Tailwind4/currenttooling migrated with234tests and independentfinalreview; retained client/framework decisions documented |
 | A5 | Password-library compatibility and Windows collector support validation | Hash compatibility verified in 3255f4d; Windows3.15 candidate CI added, no local Windows/WAM pass |
 | B1–B3 | Actor/project/scope matrix, ordered races, hostile-input and local-IdP tests | In progress: API owner; programme integration follows |
-| B4 | Isolated dependency-failure, interrupted work and restore validation | Pending |
+| B4 | Isolated dependency-failure, interrupted work and restore validation | Pending root campaign; E4 operator workflow includes fresh-target restore and future compatible service-image persistence rehearsal |
 | C1 | Browser/SQL/concurrency baseline and bounded sanitised profile artifacts | In progress: real browser fixtures plus guarded synthetic10k/100k/1m PostgreSQL/ASGI benchmark and bounded private format |
 | C2–C4 | Static compression, route splitting, request/poll orchestration and scoped memory reuse | Verified in scope:234exactNode tests, independent51-path review, actualNginx/static+browserfixture evidence; finalcross-feature latency gates follow |
-| C5 | Measured SQL/aggregate/search improvements | Pending |
+| C5 | Measured SQL/aggregate/search improvements | In progress: ORM payloads before audit commit remove measuredN+1; bounded per-entity searchTopN preserves allfilters/cursors,111focused/native tests pass; candidatebenchmark running, independentreview pending |
 | D1 | Cohesive worker/API/UI module extraction with preserved contracts | In progress: UI extraction and cohesive worker policy/evaluation extraction |
 | D2 | Shared verified policy catalogue/version contract | Backend committed7f7b6da: shared versioned catalogue, verifiedbuild-context copies and firstclaim provenance |
 | D3 | Tooling, support matrix, evidence and build maintenance | In progress with A/C |
 | E1 | Durable notifications, clock-driven transitions, destinations/delivery UI | Backend committed c20e7fe:59 focused independently replayed +992 complete staged API tests, no skips; UI pending |
 | E3 | Revisioned project policy settings, bounded preview, history/rollback UI | Backend committed7f7b6da:1077complete stagedAPI tests+415worker, independentreview; UI pending |
-| E4 | Operator retention/backup/restore scheduling, status/history and recovery | In progress: approved operator-only schedule/plan/run and guarded coordinated backup/fresh-restore contract |
+| E4 | Operator retention/backup/restore scheduling, status/history and recovery | Verified in scope:95focused/native, independent final-fix review/replay and exact-staged1127API tests(no skips), actual TTL/PEL restore; final merged-worker/evaluation recovery remains pending B4 |
 | E5 | Provider identity/group snapshots, bounded evidence and conservative explanations | Pending |
 | E2 | Team queues and SLAs | Deferred explicitly by user |
 | F | Local AI | Deferred explicitly by user |

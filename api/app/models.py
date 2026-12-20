@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 from app.enums import AccessLevel, ErrorSeverity, ProjectRole, ResourceType, RunStatus, UITheme
+from app.maintenance.lifecycle_models import MaintenancePlan, MaintenanceRun, MaintenanceSchedule  # noqa: F401
 
 # Register cohesive feature models with the same Alembic/SQLAlchemy metadata.
 from app.notification_models import (  # noqa: F401
