@@ -16,13 +16,15 @@ from app.routers import inventory as inventory_router
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
-from starlette.requests import ClientDisconnect
+from starlette.requests import ClientDisconnect, Request
 
 
 @pytest.fixture(autouse=True)
 def _process_local_export_admission(monkeypatch):
     admission = inventory_router._InventoryExportAdmission(4)
     monkeypatch.setattr(inventory_router, "inventory_export_admission", admission)
+    # Native saved-view tests exercise real actor locks after target waits.
+    monkeypatch.setattr(inventory_router, "lock_project_mutation_actor", lambda auth, *_args: auth)
     yield
     assert admission.active == 0
 
@@ -67,7 +69,9 @@ class _FakeDb:
     rollback_count: int = 0
     statements: list[object] = field(default_factory=list)
 
-    def execute(self, _statement):
+    def execute(self, _statement, params=None):
+        if params is not None and "key" in params:
+            return _ExecuteResult([])
         self.statements.append(_statement)
         if not self.execute_queue:
             raise AssertionError("unexpected execute() call")
@@ -1655,12 +1659,12 @@ def test_inventory_csv_preflight_failure_preserves_original_when_failure_audit_f
         raise RuntimeError("secondary audit failure")
 
     monkeypatch.setattr(inventory_router, "_audit_read", failed_audit)
-    client = _client_for_db(fake_db)
-    try:
-        with pytest.raises(RuntimeError, match="original preflight failure"):
-            client.get(f"/projects/{project_id}/inventory/export.csv")
-    finally:
-        _clear_overrides()
+    auth = AuthContext(uuid.uuid4(), None, None, None, None)
+    # Assert original-error preservation at the router boundary. The outer
+    # HTTP boundary intentionally contains it and returns a generic safe500.
+    with pytest.raises(RuntimeError, match="original preflight failure"):
+        inventory_router.export_inventory_csv(project_id, Request({"type": "http", "method": "GET", "path": "/export", "headers": []}),
+            tab="items", query_dsl=None, run_ids=None, include_deleted=False, db=fake_db, auth=auth, _=auth)
 
     assert failed_audit_attempts[0]["action"] == "PROJECT_INVENTORY_CSV_EXPORT_FAILED"
     assert fake_db.rollback_count == 2
@@ -1772,12 +1776,10 @@ def test_inventory_csv_export_releases_admission_if_response_construction_fails(
         raise RuntimeError("response construction failed")
 
     monkeypatch.setattr(inventory_router, "_InventoryCSVStreamingResponse", fail_response)
-    client = _client_for_db(fake_db)
-    try:
-        with pytest.raises(RuntimeError, match="response construction failed"):
-            client.get(f"/projects/{project_id}/inventory/export.csv")
-    finally:
-        _clear_overrides()
+    auth = AuthContext(uuid.uuid4(), None, None, None, None)
+    with pytest.raises(RuntimeError, match="response construction failed"):
+        inventory_router.export_inventory_csv(project_id, Request({"type": "http", "method": "GET", "path": "/export", "headers": []}),
+            tab="items", query_dsl=None, run_ids=None, include_deleted=False, db=fake_db, auth=auth, _=auth)
 
     assert admission.active == 0
 

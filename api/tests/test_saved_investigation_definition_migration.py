@@ -160,6 +160,10 @@ def test_postgresql_upgrade_preserves_small_legacy_view_and_quarantines_compress
         assert storage["Compressed legacy bomb"][1] < 64 * 1024
 
         monkeypatch.setattr(inventory_router, "require_project_role", lambda *_args, **_kwargs: None)
+        # This historical-schema fixture exercises JSONB migration/admission,
+        # with identity checks isolated just like the initial route guard.
+        # Real identity/role locking is covered by the native security matrix.
+        monkeypatch.setattr(inventory_router, "lock_project_mutation_actor", lambda auth, *_args, **_kwargs: auth)
         monkeypatch.setattr(inventory_router, "_audit_read", lambda *_args, **_kwargs: None)
         monkeypatch.setattr(inventory_router, "write_audit_event", lambda *_args, **_kwargs: None)
         monkeypatch.setattr(inventory_router, "advisory_xact_lock", lambda *_args, **_kwargs: None)

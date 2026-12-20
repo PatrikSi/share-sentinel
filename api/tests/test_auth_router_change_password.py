@@ -5,10 +5,17 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from app.deps import AuthContext
 from app.routers import auth as auth_router
 from app.schemas import ChangePasswordIn
 from fastapi import HTTPException
 from starlette.requests import Request
+
+
+@pytest.fixture(autouse=True)
+def _stub_native_identity_admission(monkeypatch):
+    # Native personal-write cases cover target waits and current credentials.
+    monkeypatch.setattr(auth_router, "lock_mutation_identity", lambda auth, _db: auth)
 
 
 class _ExecuteResult:
@@ -68,7 +75,8 @@ def test_change_password_rejects_invalid_current_password(monkeypatch) -> None:
     monkeypatch.setattr(auth_router, "_lock_session_user", lambda *_args, **_kwargs: user)
 
     with pytest.raises(HTTPException) as exc:
-        auth_router.change_password(payload, _request(), fake_db, user)
+        auth_router.change_password(payload, _request(), fake_db, user,
+            AuthContext(user.id, None, None, None, None))
 
     assert exc.value.status_code == 400
     assert fake_db.commit_count == 0
@@ -95,7 +103,8 @@ def test_change_password_revokes_active_refresh_sessions(monkeypatch) -> None:
     monkeypatch.setattr(auth_router, "get_settings", lambda: SimpleNamespace(password_min_length=12))
     monkeypatch.setattr(auth_router, "write_audit_event", lambda *_args, **_kwargs: None)
 
-    response = auth_router.change_password(payload, _request(), fake_db, user)
+    response = auth_router.change_password(payload, _request(), fake_db, user,
+        AuthContext(user.id, None, None, None, None))
 
     assert response == {"ok": True}
     assert user.password_hash == "new-hash"

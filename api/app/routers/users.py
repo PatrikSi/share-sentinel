@@ -8,7 +8,15 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import escape_like, get_db
-from app.deps import AuthContext, get_auth_context, request_meta, require_sysadmin, require_token_scopes
+from app.deps import (
+    AuthContext,
+    get_auth_context,
+    lock_sysadmin_mutation_actor,
+    request_meta,
+    require_sysadmin,
+    require_token_scopes,
+    serialize_actor_mutation,
+)
 from app.enums import ProjectRole
 from app.locking import lock_project_admin_guard, lock_sysadmin_guard
 from app.models import ExternalIdentity, Project, ProjectMember, RefreshToken, User
@@ -44,7 +52,7 @@ USER_LIST_CURSOR = (
 )
 
 
-@router.post("", response_model=UserOut)
+@router.post("", response_model=UserOut, dependencies=[Depends(serialize_actor_mutation)])
 def create_user(
     payload: UserCreateIn,
     request: Request,
@@ -54,6 +62,8 @@ def create_user(
     admin: User = Depends(require_sysadmin),
 ):
     _ = admin
+    lock_sysadmin_guard(db)
+    auth = lock_sysadmin_mutation_actor(auth, db)
     settings = get_settings()
     try:
         validate_password_strength(payload.password, **password_policy_kwargs(settings))
@@ -202,7 +212,7 @@ def list_external_identities(
     return outputs
 
 
-@router.post("/{user_id}/external-identities", response_model=ExternalIdentityAdminOut)
+@router.post("/{user_id}/external-identities", response_model=ExternalIdentityAdminOut, dependencies=[Depends(serialize_actor_mutation)])
 def bind_external_identity(
     user_id: uuid.UUID,
     payload: ExternalIdentityAdminCreateIn,
@@ -222,7 +232,7 @@ def bind_external_identity(
             status_code=status.HTTP_409_CONFLICT,
             detail="the configured OIDC issuer changed after this page loaded; refresh the user before binding",
         )
-    user = db.get(User, user_id)
+    user, auth = _lock_admin_target(db, auth, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
     if payload.confirm_email.lower() != user.email.lower():
@@ -301,7 +311,7 @@ def bind_external_identity(
     return _external_identity_out(external, user.email)
 
 
-@router.delete("/{user_id}/external-identities/{identity_id}")
+@router.delete("/{user_id}/external-identities/{identity_id}", dependencies=[Depends(serialize_actor_mutation)])
 def unlink_external_identity(
     user_id: uuid.UUID,
     identity_id: uuid.UUID,
@@ -318,6 +328,7 @@ def unlink_external_identity(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="another sysadmin must remove your external identity to protect administrator access",
         )
+    lock_sysadmin_guard(db)
     # Lock the binding before the user row. OIDC login uses the same order, so
     # either login completes before revocation or it observes the deleted link.
     external = db.execute(
@@ -330,6 +341,7 @@ def unlink_external_identity(
     user = db.execute(select(User).where(User.id == user_id).with_for_update()).scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
+    auth = lock_sysadmin_mutation_actor(auth, db)
     if payload.confirm_email.lower() != user.email.lower():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="confirmation email does not match the user")
 
@@ -357,7 +369,7 @@ def unlink_external_identity(
     return {"ok": True}
 
 
-@router.patch("/{user_id}", response_model=UserOut)
+@router.patch("/{user_id}", response_model=UserOut, dependencies=[Depends(serialize_actor_mutation)])
 def update_user(
     user_id: uuid.UUID,
     payload: UserUpdateIn,
@@ -368,7 +380,7 @@ def update_user(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
-    user = db.get(User, user_id)
+    user, auth = _lock_admin_target(db, auth, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
     prev_is_active = user.is_active
@@ -441,7 +453,7 @@ def update_user(
     return _to_user_out(user)
 
 
-@router.patch("/{user_id}/status", response_model=UserOut)
+@router.patch("/{user_id}/status", response_model=UserOut, dependencies=[Depends(serialize_actor_mutation)])
 def update_user_status(
     user_id: uuid.UUID,
     is_active: bool,
@@ -452,7 +464,7 @@ def update_user_status(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
-    user = db.get(User, user_id)
+    user, auth = _lock_admin_target(db, auth, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
 
@@ -482,7 +494,7 @@ def update_user_status(
     return _to_user_out(user)
 
 
-@router.patch("/{user_id}/approval", response_model=UserOut)
+@router.patch("/{user_id}/approval", response_model=UserOut, dependencies=[Depends(serialize_actor_mutation)])
 def update_user_approval(
     user_id: uuid.UUID,
     payload: UserApprovalIn,
@@ -493,7 +505,7 @@ def update_user_approval(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
-    user = db.get(User, user_id)
+    user, auth = _lock_admin_target(db, auth, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
 
@@ -530,7 +542,7 @@ def update_user_approval(
     return _to_user_out(user)
 
 
-@router.post("/{user_id}/assign-all-projects")
+@router.post("/{user_id}/assign-all-projects", dependencies=[Depends(serialize_actor_mutation)])
 def assign_user_to_all_projects(
     user_id: uuid.UUID,
     payload: UserAssignAllProjectsIn,
@@ -541,12 +553,17 @@ def assign_user_to_all_projects(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
 
     _require_member_write_scope_if_token(auth)
     result = _assign_user_to_all_projects(db, user_id, payload.role, overwrite_existing=payload.overwrite_existing)
+    # Finish any target membership/FK waits in this transaction before final
+    # actor admission. A denied publication rolls back every staged assignment.
+    db.flush()
+    auth = lock_sysadmin_mutation_actor(auth, db)
     write_audit_event(
         db,
         action="USER_ASSIGNED_TO_ALL_PROJECTS",
@@ -602,6 +619,16 @@ def _external_identity_out(identity: ExternalIdentity, user_email: str) -> Exter
         created_at=identity.created_at,
         last_login_at=identity.last_login_at,
     )
+
+
+def _lock_admin_target(db: Session, auth: AuthContext, user_id: uuid.UUID):
+    # Serialize IAM writers before taking target/actor locks, including edits
+    # where two sysadmins target each other. Recheck after the target wait.
+    lock_sysadmin_guard(db)
+    user = db.execute(select(User).where(User.id == user_id).with_for_update(key_share=True)
+        .execution_options(populate_existing=True)).scalar_one_or_none()
+    current = lock_sysadmin_mutation_actor(auth, db)
+    return user, current
 
 
 def _enforce_admin_safety(

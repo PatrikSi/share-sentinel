@@ -9,6 +9,7 @@ from app.deps import AuthContext, get_auth_context, require_sysadmin
 from app.enums import ProjectRole
 from app.main import app
 from app.models import Project, ProjectMember, User
+from app.routers import projects as projects_router
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
@@ -103,7 +104,10 @@ def _clear_overrides():
     app.dependency_overrides.clear()
 
 
-def test_projects_members_upsert_rejects_demoting_last_project_admin() -> None:
+def test_projects_members_upsert_rejects_demoting_last_project_admin(monkeypatch) -> None:
+    # These role/count fakes do not implement SQL actor locks; native tests do.
+    monkeypatch.setattr(projects_router, "_lock_member_target", lambda db, auth, project_id, user_id: (
+        db.get(ProjectMember, {"project_id": project_id, "user_id": user_id}), auth))
     fake_db = _FakeDb()
     project_id = uuid.uuid4()
     target_user_id = uuid.uuid4()
@@ -127,7 +131,10 @@ def test_projects_members_upsert_rejects_demoting_last_project_admin() -> None:
     assert membership.role == ProjectRole.ADMIN
 
 
-def test_projects_members_remove_rejects_removing_last_project_admin() -> None:
+def test_projects_members_remove_rejects_removing_last_project_admin(monkeypatch) -> None:
+    # These role/count fakes do not implement SQL actor locks; native tests do.
+    monkeypatch.setattr(projects_router, "_lock_member_target", lambda db, auth, project_id, user_id: (
+        db.get(ProjectMember, {"project_id": project_id, "user_id": user_id}), auth))
     fake_db = _FakeDb()
     project_id = uuid.uuid4()
     target_user_id = uuid.uuid4()
@@ -147,7 +154,10 @@ def test_projects_members_remove_rejects_removing_last_project_admin() -> None:
     assert fake_db.deleted == []
 
 
-def test_projects_members_upsert_allows_demotion_when_other_admin_exists() -> None:
+def test_projects_members_upsert_allows_demotion_when_other_admin_exists(monkeypatch) -> None:
+    # These role/count fakes do not implement SQL actor locks; native tests do.
+    monkeypatch.setattr(projects_router, "_lock_member_target", lambda db, auth, project_id, user_id: (
+        db.get(ProjectMember, {"project_id": project_id, "user_id": user_id}), auth))
     fake_db = _FakeDb()
     project_id = uuid.uuid4()
     target_user_id = uuid.uuid4()
@@ -171,7 +181,9 @@ def test_projects_members_upsert_allows_demotion_when_other_admin_exists() -> No
     assert membership.role == ProjectRole.VIEWER
 
 
-def test_projects_create_rejects_duplicate_name_conflict() -> None:
+def test_projects_create_rejects_duplicate_name_conflict(monkeypatch) -> None:
+    # The native capability tests exercise current sysadmin admission.
+    monkeypatch.setattr(projects_router, "lock_sysadmin_mutation_actor", lambda auth, _db: auth)
     fake_db = _FakeDb(flush_error=IntegrityError("insert", {}, Exception("duplicate project name")))
 
     client = _client_for_db(fake_db)

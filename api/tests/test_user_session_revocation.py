@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from app.deps import AuthContext
 from app.enums import UITheme
 from app.models import User
@@ -41,6 +42,12 @@ class _FakeDb:
 
     def rollback(self):
         return None
+
+
+@pytest.fixture(autouse=True)
+def _actor_boundary_for_state_only_fakes(monkeypatch):
+    # Native security contracts cover current credentials and real row waits.
+    monkeypatch.setattr(users_router, "_lock_admin_target", lambda db, auth, user_id: (db.get(User, user_id), auth))
 
 
 def _request() -> Request:

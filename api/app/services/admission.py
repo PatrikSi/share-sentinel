@@ -6,6 +6,8 @@ import uuid
 
 import redis
 
+from app.safe_logging import log_safe_exception
+
 logger = logging.getLogger("share_sentinel.admission")
 
 _ACQUIRE_LEASE_SCRIPT = """
@@ -141,8 +143,8 @@ class LeaseAdmission:
                     or 0
                 )
             )
-        except redis.RedisError:
-            logger.exception("admission_lease_renewal_failed namespace=%s", self._key)
+        except redis.RedisError as exc:
+            log_safe_exception(logger, "admission_lease_renewal_failed", exc)
             return False
 
     def _release(self, lease_id: str) -> None:
@@ -150,10 +152,10 @@ class LeaseAdmission:
             if self._redis is not None:
                 try:
                     self._redis.zrem(self._key, lease_id)
-                except redis.RedisError:
+                except redis.RedisError as exc:
                     # The lease has a bounded TTL, so backend failure cannot leak
                     # capacity permanently.
-                    logger.exception("admission_lease_release_failed namespace=%s", self._key)
+                    log_safe_exception(logger, "admission_lease_release_failed", exc)
         finally:
             self.release()
 

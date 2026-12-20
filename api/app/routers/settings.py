@@ -21,13 +21,15 @@ from app.db import SessionLocal, escape_like, get_db
 from app.deps import (
     AuthContext,
     get_auth_context,
+    lock_sysadmin_mutation_actor,
     request_meta,
     require_sysadmin,
     require_token_scopes,
     revalidate_auth_context,
+    serialize_actor_mutation,
 )
 from app.enums import ProjectRole, RunStatus
-from app.locking import lock_project_admin_guard
+from app.locking import lock_project_admin_guard, lock_sysadmin_guard
 from app.models import ApiToken, AuditEvent, Project, ProjectMember, ScanRun, User
 from app.pagination import (
     KeysetColumn,
@@ -38,6 +40,7 @@ from app.pagination import (
     parse_uuid_cursor_value,
 )
 from app.routers import users as users_router
+from app.safe_logging import log_safe_exception
 from app.schemas import (
     ApiTokenAdminCreateIn,
     ApiTokenAdminCreateOut,
@@ -104,14 +107,14 @@ async def _close_audit_export_stream(stream: Iterator[bytes]) -> None:
         except asyncio.CancelledError as exc:
             pending_cancellation = pending_cancellation or exc
             continue
-        except Exception:
-            logger.exception("audit_export_stream_close_failed")
+        except Exception as exc:
+            log_safe_exception(logger, "audit_export_stream_close_failed", exc)
             break
     if close_task.done() and not close_task.cancelled():
         try:
             close_task.result()
-        except Exception:
-            logger.exception("audit_export_stream_close_failed")
+        except Exception as exc:
+            log_safe_exception(logger, "audit_export_stream_close_failed", exc)
     if pending_cancellation is not None:
         raise pending_cancellation
 
@@ -317,17 +320,17 @@ def _record_audit_export_terminal(
             metadata={**request_metadata, **metadata},
         )
         db.commit()
-    except Exception:
+    except Exception as audit_error:
         try:
             db.rollback()
-        except Exception:
-            logger.exception("audit_export_terminal_rollback_failed action=%s", action)
-        logger.exception("audit_export_terminal_audit_failed action=%s", action)
+        except Exception as rollback_error:
+            log_safe_exception(logger, "audit_export_terminal_rollback_failed", rollback_error, code=action)
+        log_safe_exception(logger, "audit_export_terminal_audit_failed", audit_error, code=action)
     finally:
         try:
             db.close()
-        except Exception:
-            logger.exception("audit_export_terminal_session_close_failed action=%s", action)
+        except Exception as close_error:
+            log_safe_exception(logger, "audit_export_terminal_session_close_failed", close_error, code=action)
 
 
 def _load_audit_export_batch(
@@ -363,12 +366,12 @@ def _load_audit_export_batch(
     finally:
         try:
             db.rollback()
-        except Exception:
-            logger.exception("audit_export_batch_rollback_failed")
+        except Exception as rollback_error:
+            log_safe_exception(logger, "audit_export_batch_rollback_failed", rollback_error)
         try:
             db.close()
-        except Exception:
-            logger.exception("audit_export_batch_session_close_failed")
+        except Exception as close_error:
+            log_safe_exception(logger, "audit_export_batch_session_close_failed", close_error)
 
 
 def _audit_export_chunks(
@@ -615,11 +618,11 @@ def _delete_artifacts_best_effort(keys: list[str]) -> list[SettingsProjectArtifa
         except FileNotFoundError:
             continue
         except (OSError, ValueError) as exc:
-            logger.warning("failed to delete project artifact key=%s", key, exc_info=True)
+            log_safe_exception(logger, "project_artifact_delete_failed", exc, level=logging.WARNING)
             failures.append(
                 SettingsProjectArtifactDeleteFailureOut(
                     artifact_key=key,
-                    error=str(exc) or exc.__class__.__name__,
+                    error="Artifact cleanup failed; ask an operator to reconcile retained artifacts.",
                 )
             )
     return failures
@@ -663,7 +666,7 @@ def get_project_detail(
     return _project_detail_out(db, project_id)
 
 
-@router.patch("/projects/{project_id}", response_model=ProjectOut)
+@router.patch("/projects/{project_id}", response_model=ProjectOut, dependencies=[Depends(serialize_actor_mutation)])
 def rename_project(
     project_id: uuid.UUID,
     payload: ProjectUpdateIn,
@@ -674,6 +677,7 @@ def rename_project(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="project not found")
@@ -687,6 +691,7 @@ def rename_project(
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="project name already exists") from exc
 
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_PROJECT_RENAMED",
@@ -701,7 +706,7 @@ def rename_project(
     return ProjectOut(id=project.id, name=project.name, created_at=project.created_at)
 
 
-@router.delete("/projects/{project_id}", response_model=SettingsProjectDeleteOut)
+@router.delete("/projects/{project_id}", response_model=SettingsProjectDeleteOut, dependencies=[Depends(serialize_actor_mutation)])
 def delete_project(
     project_id: uuid.UUID,
     payload: ProjectDeleteIn,
@@ -712,6 +717,7 @@ def delete_project(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
     lock_project_admin_guard(db, project_id)
     project = db.get(Project, project_id)
     if project is None:
@@ -738,6 +744,7 @@ def delete_project(
 
     artifact_keys = [run.artifact_key for run in runs if run.artifact_key]
     db.delete(project)
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_PROJECT_DELETED",
@@ -911,7 +918,7 @@ def list_all_api_tokens(
     return {"items": items, "next_cursor": next_cursor}
 
 
-@router.post("/api-tokens", response_model=ApiTokenAdminCreateOut)
+@router.post("/api-tokens", response_model=ApiTokenAdminCreateOut, dependencies=[Depends(serialize_actor_mutation)])
 def create_any_api_token(
     payload: ApiTokenAdminCreateIn,
     request: Request,
@@ -921,6 +928,7 @@ def create_any_api_token(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
     user = db.get(User, payload.user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
@@ -967,6 +975,7 @@ def create_any_api_token(
     db.add(token)
     db.flush()
 
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_API_TOKEN_CREATED",
@@ -990,7 +999,7 @@ def create_any_api_token(
     )
 
 
-@router.patch("/api-tokens/{token_id}", response_model=ApiTokenAdminOut)
+@router.patch("/api-tokens/{token_id}", response_model=ApiTokenAdminOut, dependencies=[Depends(serialize_actor_mutation)])
 def update_any_api_token(
     token_id: uuid.UUID,
     payload: ApiTokenAdminUpdateIn,
@@ -1001,6 +1010,7 @@ def update_any_api_token(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
     settings = get_settings()
     token = db.get(ApiToken, token_id)
     if token is None:
@@ -1045,6 +1055,7 @@ def update_any_api_token(
     _enforce_scope_policy(owner, token.role, normalized_scopes)
 
     db.add(token)
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_API_TOKEN_UPDATED",
@@ -1065,7 +1076,7 @@ def update_any_api_token(
     return _api_token_admin_out(token, owner.email, project.name)
 
 
-@router.post("/api-tokens/{token_id}/rotate", response_model=ApiTokenAdminCreateOut)
+@router.post("/api-tokens/{token_id}/rotate", response_model=ApiTokenAdminCreateOut, dependencies=[Depends(serialize_actor_mutation)])
 def rotate_any_api_token(
     token_id: uuid.UUID,
     request: Request,
@@ -1075,6 +1086,7 @@ def rotate_any_api_token(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
     token = db.get(ApiToken, token_id)
     if token is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="token not found")
@@ -1092,6 +1104,7 @@ def rotate_any_api_token(
     token.token_hash = hash_external_token(next_raw)
     token.last_used_at = None
     db.add(token)
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_API_TOKEN_ROTATED",
@@ -1109,7 +1122,7 @@ def rotate_any_api_token(
     )
 
 
-@router.delete("/api-tokens/{token_id}")
+@router.delete("/api-tokens/{token_id}", dependencies=[Depends(serialize_actor_mutation)])
 def revoke_any_api_token(
     token_id: uuid.UUID,
     request: Request,
@@ -1119,12 +1132,14 @@ def revoke_any_api_token(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
     token = db.get(ApiToken, token_id)
     if token is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="token not found")
 
     token.revoked_at = datetime.now(tz=UTC)
     db.add(token)
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_API_TOKEN_REVOKED",
@@ -1332,7 +1347,7 @@ def list_project_memberships(
     return {"items": items, "next_cursor": next_cursor}
 
 
-@router.post("/rbac/project-memberships")
+@router.post("/rbac/project-memberships", dependencies=[Depends(serialize_actor_mutation)])
 def upsert_project_membership(
     payload: ProjectMembershipUpsertIn,
     request: Request,
@@ -1342,6 +1357,8 @@ def upsert_project_membership(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
+    lock_project_admin_guard(db, payload.project_id)
     if db.get(Project, payload.project_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="project not found")
     if db.get(User, payload.user_id) is None:
@@ -1360,6 +1377,7 @@ def upsert_project_membership(
     else:
         db.add(ProjectMember(project_id=payload.project_id, user_id=payload.user_id, role=payload.role))
 
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_PROJECT_MEMBERSHIP_UPSERT",
@@ -1373,7 +1391,7 @@ def upsert_project_membership(
     return {"ok": True}
 
 
-@router.delete("/rbac/project-memberships/{project_id}/{user_id}")
+@router.delete("/rbac/project-memberships/{project_id}/{user_id}", dependencies=[Depends(serialize_actor_mutation)])
 def remove_project_membership(
     project_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -1384,6 +1402,8 @@ def remove_project_membership(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
+    lock_project_admin_guard(db, project_id)
     membership = db.get(ProjectMember, {"project_id": project_id, "user_id": user_id})
     if membership is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="membership not found")
@@ -1392,6 +1412,7 @@ def remove_project_membership(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="at least one project admin must remain")
 
     db.delete(membership)
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_PROJECT_MEMBERSHIP_REMOVED",
@@ -1405,7 +1426,7 @@ def remove_project_membership(
     return {"ok": True}
 
 
-@router.post("/rbac/users/{user_id}/assign-all-projects")
+@router.post("/rbac/users/{user_id}/assign-all-projects", dependencies=[Depends(serialize_actor_mutation)])
 def assign_user_memberships_to_all_projects(
     user_id: uuid.UUID,
     payload: UserAssignAllProjectsIn,
@@ -1416,6 +1437,7 @@ def assign_user_memberships_to_all_projects(
     __: User = Depends(require_sysadmin),
 ):
     _ = __
+    lock_sysadmin_guard(db)
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
@@ -1425,6 +1447,7 @@ def assign_user_memberships_to_all_projects(
 
     result = users_router._assign_user_to_all_projects(db, user_id, role, overwrite_existing=overwrite_existing)
 
+    auth = _admit_settings_mutation(db, auth)
     write_audit_event(
         db,
         action="SETTINGS_USER_ASSIGNED_ALL_PROJECTS",
@@ -1440,6 +1463,14 @@ def assign_user_memberships_to_all_projects(
     )
     db.commit()
     return {"ok": True, **result}
+
+
+def _admit_settings_mutation(db: Session, auth: AuthContext) -> AuthContext:
+    # Finish target UPDATE/DELETE/INSERT and FK waits while changes are still
+    # uncommitted. A revoked actor must roll back the entire staged mutation;
+    # current identity locks then hold authorization through audit and commit.
+    db.flush()
+    return lock_sysadmin_mutation_actor(auth, db)
 
 
 def _count_project_admins(db: Session, project_id: uuid.UUID, exclude_user_id: uuid.UUID | None = None) -> int:

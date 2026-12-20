@@ -14,6 +14,10 @@ def _stub_project_admin_guard(monkeypatch):
 
     monkeypatch.setattr(runs_router, "lock_project_admin_guard", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(runs_router, "revalidate_auth_context", lambda auth, _db: auth)
+    # Native campaign tests own real target/FK waits and actor-row admission.
+    monkeypatch.setattr(runs_router, "serialize_actor_mutation", lambda auth, _db: auth)
+    monkeypatch.setattr(runs_router, "admit_staged_project_mutation", lambda auth, *_args: auth)
+    monkeypatch.setattr(runs_router, "lock_project_mutation_actor", lambda auth, *_args: auth)
 
 
 class _FakeFileReader:

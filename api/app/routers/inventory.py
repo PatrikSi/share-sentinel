@@ -24,11 +24,13 @@ from app.db import SessionLocal, escape_like, get_db
 from app.deps import (
     AuthContext,
     get_auth_context,
+    lock_project_mutation_actor,
     request_meta,
     require_project_role,
     require_session_user,
     require_token_scopes,
     revalidate_auth_context,
+    serialize_actor_mutation,
 )
 from app.enums import ProjectRole, RunStatus
 from app.locking import advisory_xact_lock
@@ -36,6 +38,7 @@ from app.models import ApiToken, Endpoint, Item, Project, Resource, SavedInvesti
 from app.pagination import KeysetColumn, apply_keyset_pagination, paginate_rows, parse_int_cursor_value
 from app.rate_limit import RateLimiter
 from app.redis_client import create_redis_client
+from app.safe_logging import log_safe_exception
 from app.schemas import (
     MAX_SAVED_INVESTIGATION_DEFINITION_BYTES,
     SAVED_INVESTIGATION_DEFINITION_SCHEMA_VERSION,
@@ -1403,13 +1406,13 @@ def _inventory_export_batch(
 def _rollback_and_close_export_session(db: Session, *, context: str) -> None:
     try:
         db.rollback()
-    except Exception:
-        logger.exception("inventory_export_session_rollback_failed context=%s", context)
+    except Exception as exc:
+        log_safe_exception(logger, "inventory_export_session_rollback_failed", exc)
     finally:
         try:
             db.close()
-        except Exception:
-            logger.exception("inventory_export_session_close_failed context=%s", context)
+        except Exception as exc:
+            log_safe_exception(logger, "inventory_export_session_close_failed", exc)
 
 
 def _load_inventory_export_batch_in_new_session(
@@ -1467,17 +1470,17 @@ def _record_inventory_export_terminal_audit(
             metadata={**request_metadata, **metadata},
         )
         audit_db.commit()
-    except Exception:
+    except Exception as audit_error:
         try:
             audit_db.rollback()
-        except Exception:
-            logger.exception("inventory_export_audit_rollback_failed action=%s", action)
-        logger.exception("inventory_export_terminal_audit_failed action=%s", action)
+        except Exception as rollback_error:
+            log_safe_exception(logger, "inventory_export_audit_rollback_failed", rollback_error)
+        log_safe_exception(logger, "inventory_export_terminal_audit_failed", audit_error)
     finally:
         try:
             audit_db.close()
-        except Exception:
-            logger.exception("inventory_export_audit_close_failed action=%s", action)
+        except Exception as exc:
+            log_safe_exception(logger, "inventory_export_audit_close_failed", exc)
 
 
 def _check_inventory_export_rate_limit(request: Request, auth: AuthContext) -> None:
@@ -1502,8 +1505,8 @@ def _record_first_batch_failure_audit_best_effort(
 ) -> None:
     try:
         db.rollback()
-    except Exception:
-        logger.exception("inventory_export_first_batch_rollback_failed")
+    except Exception as exc:
+        log_safe_exception(logger, "inventory_export_first_batch_rollback_failed", exc)
     try:
         _audit_read(
             db,
@@ -1514,12 +1517,12 @@ def _record_first_batch_failure_audit_best_effort(
             metadata=metadata,
         )
         db.commit()
-    except Exception:
+    except Exception as audit_error:
         try:
             db.rollback()
-        except Exception:
-            logger.exception("inventory_export_first_batch_audit_rollback_failed")
-        logger.exception("inventory_export_first_batch_audit_failed")
+        except Exception as rollback_error:
+            log_safe_exception(logger, "inventory_export_first_batch_audit_rollback_failed", rollback_error)
+        log_safe_exception(logger, "inventory_export_first_batch_audit_failed", audit_error)
 
 
 def _inventory_csv_stream(
@@ -1640,14 +1643,14 @@ async def _close_inventory_csv_stream(stream: Iterator[bytes]) -> None:
         except asyncio.CancelledError as exc:
             pending_cancellation = pending_cancellation or exc
             continue
-        except Exception:
-            logger.exception("inventory_export_stream_close_failed")
+        except Exception as exc:
+            log_safe_exception(logger, "inventory_export_stream_close_failed", exc)
             break
     if close_task.done() and not close_task.cancelled():
         try:
             close_task.result()
-        except Exception:
-            logger.exception("inventory_export_stream_close_failed")
+        except Exception as exc:
+            log_safe_exception(logger, "inventory_export_stream_close_failed", exc)
     if pending_cancellation is not None:
         raise pending_cancellation
 
@@ -1682,8 +1685,8 @@ class _InventoryCSVStreamingResponse(StreamingResponse):
         finally:
             try:
                 self._release_slot()
-            except Exception:
-                logger.exception("inventory_export_admission_release_failed")
+            except Exception as exc:
+                log_safe_exception(logger, "inventory_export_admission_release_failed", exc)
 
     async def _finish(self) -> None:
         if self._cleanup_task is None:
@@ -1696,14 +1699,14 @@ class _InventoryCSVStreamingResponse(StreamingResponse):
             except asyncio.CancelledError as exc:
                 pending_cancellation = pending_cancellation or exc
                 continue
-            except Exception:
-                logger.exception("inventory_export_cleanup_failed")
+            except Exception as exc:
+                log_safe_exception(logger, "inventory_export_cleanup_failed", exc)
                 break
         if self._cleanup_task.done() and not self._cleanup_task.cancelled():
             try:
                 self._cleanup_task.result()
-            except Exception:
-                logger.exception("inventory_export_cleanup_failed")
+            except Exception as exc:
+                log_safe_exception(logger, "inventory_export_cleanup_failed", exc)
         if pending_cancellation is not None:
             raise pending_cancellation
 
@@ -1738,12 +1741,9 @@ class _InventoryCSVStreamingResponse(StreamingResponse):
     async def _renew_lease_once(self) -> bool:
         try:
             renewed = await run_in_threadpool(self._renew_slot)
-        except Exception:
+        except Exception as exc:
             self._lease_lost_event.set()
-            logger.exception(
-                "inventory_export_admission_renewal_failed export_id=%s; terminating_stream=true",
-                self._export_id,
-            )
+            log_safe_exception(logger, "inventory_export_admission_renewal_failed", exc)
             return False
         if not renewed:
             self._lease_lost_event.set()
@@ -1843,7 +1843,7 @@ def list_saved_investigations(
     }
 
 
-@router.post("/investigations", response_model=SavedInvestigationOut)
+@router.post("/investigations", response_model=SavedInvestigationOut, dependencies=[Depends(serialize_actor_mutation)])
 def create_saved_investigation(
     project_id: uuid.UUID,
     payload: SavedInvestigationIn,
@@ -1889,6 +1889,7 @@ def create_saved_investigation(
     db.add(investigation)
     db.flush()
 
+    auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_READ_INVENTORY)
     write_audit_event(
         db,
         action="PROJECT_INVESTIGATION_CREATED",
@@ -1904,7 +1905,7 @@ def create_saved_investigation(
     return _saved_investigation_out(investigation)
 
 
-@router.patch("/investigations/{investigation_id}", response_model=SavedInvestigationOut)
+@router.patch("/investigations/{investigation_id}", response_model=SavedInvestigationOut, dependencies=[Depends(serialize_actor_mutation)])
 def update_saved_investigation(
     project_id: uuid.UUID,
     investigation_id: uuid.UUID,
@@ -2023,6 +2024,7 @@ def update_saved_investigation(
             )
         ).one()
     response_payload = _saved_investigation_list_out(investigation)
+    auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_READ_INVENTORY)
     write_audit_event(
         db,
         action="PROJECT_INVESTIGATION_UPDATED",
@@ -2042,7 +2044,7 @@ def update_saved_investigation(
     return response_payload
 
 
-@router.delete("/investigations/{investigation_id}")
+@router.delete("/investigations/{investigation_id}", dependencies=[Depends(serialize_actor_mutation)])
 def delete_saved_investigation(
     project_id: uuid.UUID,
     investigation_id: uuid.UUID,
@@ -2093,6 +2095,7 @@ def delete_saved_investigation(
     if deleted_id is None:
         raise HTTPException(status_code=404, detail="investigation not found")
 
+    auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_READ_INVENTORY)
     write_audit_event(
         db,
         action="PROJECT_INVESTIGATION_DELETED",
@@ -2537,8 +2540,8 @@ def export_inventory_csv(
             try:
                 if sync_stream is not None:
                     sync_stream.close()
-            except Exception:
-                logger.exception("inventory_export_pre_stream_close_failed")
+            except Exception as exc:
+                log_safe_exception(logger, "inventory_export_pre_stream_close_failed", exc)
             finally:
                 export_lease.release()
 

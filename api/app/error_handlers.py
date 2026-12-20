@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse
 
 from app import metrics
+from app.safe_logging import log_safe_exception
 
 logger = logging.getLogger("share_sentinel.errors")
 
@@ -65,7 +66,7 @@ async def request_validation_exception_handler(request: Request, exc: RequestVal
 
 async def database_pool_timeout_handler(request: Request, exc: SQLAlchemyTimeoutError) -> JSONResponse:
     metrics.record_database_error("pool_timeout")
-    logger.exception("database_pool_exhausted request_id=%s", _request_id(request), exc_info=exc)
+    log_safe_exception(logger, "database_pool_exhausted", exc, request_id=_request_id(request))
     return _error_response(
         request,
         status_code=503,
@@ -77,7 +78,7 @@ async def database_pool_timeout_handler(request: Request, exc: SQLAlchemyTimeout
 
 async def database_operational_error_handler(request: Request, exc: OperationalError) -> JSONResponse:
     metrics.record_database_error("operational_error")
-    logger.exception("database_operation_failed request_id=%s", _request_id(request), exc_info=exc)
+    log_safe_exception(logger, "database_operation_failed", exc, request_id=_request_id(request))
     return _error_response(
         request,
         status_code=503,

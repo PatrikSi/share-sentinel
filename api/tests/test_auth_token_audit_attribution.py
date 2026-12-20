@@ -86,6 +86,8 @@ def test_create_api_token_attributes_api_token_actor(monkeypatch) -> None:
         ),
     )
     monkeypatch.setattr(auth_router, "get_project_role", lambda *_args: ProjectRole.ADMIN)
+    # Native token publication tests exercise real project/actor lock waits.
+    monkeypatch.setattr(auth_router, "_lock_token_creation_actor", lambda _db, auth, _project: auth)
     monkeypatch.setattr(auth_router.rate_limiter, "check", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(auth_router, "random_token", lambda _length: "new-token")
     monkeypatch.setattr(auth_router, "hash_external_token", lambda _token: "new-token-hash")
@@ -137,6 +139,8 @@ def test_revoke_api_token_attributes_api_token_actor(monkeypatch) -> None:
     )
     fake_db = _FakeDb(token=token)
     audit_calls: list[dict[str, Any]] = []
+    # Native token-boundary tests exercise the target/actor SQL locks.
+    monkeypatch.setattr(auth_router, "_lock_owned_token_target", lambda _db, _auth, _id: (token, _auth))
     monkeypatch.setattr(auth_router, "write_audit_event", lambda *_args, **kwargs: audit_calls.append(kwargs))
 
     result = auth_router.revoke_api_token(

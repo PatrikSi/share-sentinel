@@ -17,7 +17,16 @@ from app.comparison_contract import (
 )
 from app.config import get_settings
 from app.db import escape_like, get_db
-from app.deps import AuthContext, get_auth_context, request_meta, require_project_role, require_token_scopes
+from app.deps import (
+    AuthContext,
+    admit_staged_project_mutation,
+    get_auth_context,
+    lock_project_mutation_actor,
+    request_meta,
+    require_project_role,
+    require_token_scopes,
+    serialize_actor_mutation,
+)
 from app.enums import ProjectRole, RunStatus
 from app.locking import lock_monitoring_source, lock_worker_job
 from app.models import CollectionSource, ComparisonItemChange, ComparisonResourceChange, RunComparison, ScanRun
@@ -793,7 +802,7 @@ def _get_comparison(db: Session, project_id: uuid.UUID, comparison_id: uuid.UUID
     return comparison
 
 
-@router.post("", response_model=ComparisonOut, status_code=status.HTTP_202_ACCEPTED)
+@router.post("", response_model=ComparisonOut, status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(serialize_actor_mutation)])
 def create_comparison(
     project_id: uuid.UUID,
     payload: ComparisonCreateIn,
@@ -848,6 +857,7 @@ def create_comparison(
     db.execute(select(func.pg_advisory_xact_lock(comparison_lock_key)))
     existing = db.execute(select(RunComparison).where(*identity_filter)).scalar_one_or_none()
     if existing is not None:
+        auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_WRITE_RUNS, SCOPE_READ_INVENTORY)
         if existing.state == "failed":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -906,28 +916,30 @@ def create_comparison(
     )
     db.add(comparison)
     audit_action = "COMPARISON_CREATED"
-    write_audit_event(
-        db,
-        action=audit_action,
-        object_type="run_comparison",
-        object_id=str(comparison.id),
-        actor_user_id=auth.user_id,
-        actor_token_id=auth.token_id,
-        project_id=project_id,
-        metadata={
-            **request_meta(request),
-            "baseline_run_id": str(baseline.id),
-            "current_run_id": str(current.id),
-            "algorithm_version": ALGORITHM_VERSION,
-        },
-    )
     try:
+        auth = admit_staged_project_mutation(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_WRITE_RUNS, SCOPE_READ_INVENTORY)
+        write_audit_event(
+            db,
+            action=audit_action,
+            object_type="run_comparison",
+            object_id=str(comparison.id),
+            actor_user_id=auth.user_id,
+            actor_token_id=auth.token_id,
+            project_id=project_id,
+            metadata={
+                **request_meta(request),
+                "baseline_run_id": str(baseline.id),
+                "current_run_id": str(current.id),
+                "algorithm_version": ALGORITHM_VERSION,
+            },
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
         existing = db.execute(select(RunComparison).where(*identity_filter)).scalar_one_or_none()
         if existing is None:
             raise
+        auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_WRITE_RUNS, SCOPE_READ_INVENTORY)
         return _comparison_out(existing, baseline, current)
     db.refresh(comparison)
 
@@ -1001,7 +1013,7 @@ def get_comparison(
     return _comparison_out(comparison, baseline, current)
 
 
-@router.post("/{comparison_id}/retry", response_model=ComparisonOut, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/{comparison_id}/retry", response_model=ComparisonOut, status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(serialize_actor_mutation)])
 def retry_comparison(
     project_id: uuid.UUID,
     comparison_id: uuid.UUID,
@@ -1135,6 +1147,7 @@ def retry_comparison(
     comparison.completed_at = None
     comparison.heartbeat_at = None
     comparison.next_retry_at = None
+    auth = admit_staged_project_mutation(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_WRITE_RUNS, SCOPE_READ_INVENTORY)
     write_audit_event(
         db,
         action="COMPARISON_RETRY_REQUESTED",

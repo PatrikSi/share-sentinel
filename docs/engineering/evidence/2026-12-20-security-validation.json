@@ -1,0 +1,314 @@
+{
+  "unit": "B1\u2013B3 native authorization, hostile-input and safe HTTP diagnostics",
+  "baseline_commit": "70eaaa234e7d6143aadbd89c58af2b5ab5b29852",
+  "files": [
+    {
+      "path": "api/app/deps.py",
+      "sha256": "0be0105af6724f942970b55221c8a5d48bee382ce8c4371af2e36d60ff81c1a9"
+    },
+    {
+      "path": "api/app/error_handlers.py",
+      "sha256": "d38b76474108eb57b3d7706a237b2942fa119f30f160ace51098ea7f6feeb5ed"
+    },
+    {
+      "path": "api/app/middleware.py",
+      "sha256": "24b976f83db3190372c0e41a3a2a603166a6e8d23273cc56d41374639aeb354f"
+    },
+    {
+      "path": "api/app/routers/auth.py",
+      "sha256": "c3108bcd58ad97ad1044df2c78bc334291c2dc54892a3f06634b709decb4b09a"
+    },
+    {
+      "path": "api/app/routers/comparisons.py",
+      "sha256": "1c0d2d2d54e7f2f0b494e3100bf610e25d1528e532502e7f3f0cefae6a0a0a0f"
+    },
+    {
+      "path": "api/app/routers/inventory.py",
+      "sha256": "b9975975b57119c915c88a01b6b4cd0c5c36b5d3845ebc154a397643c2e9d6e6"
+    },
+    {
+      "path": "api/app/routers/monitoring.py",
+      "sha256": "473e8aa7f3c848ac62faac608a38ebd7eb458c0e25b6eeb06f63c392db0f5c2d"
+    },
+    {
+      "path": "api/app/routers/projects.py",
+      "sha256": "75c3b9aed0b3ec1f1fb7d63472b180b1e47b7003c6fa88b37e370c64b571bef9"
+    },
+    {
+      "path": "api/app/routers/runs.py",
+      "sha256": "1763dec5011176301a6809163ab20a260fc4ef4aff95d50f345acb8143bc2c13"
+    },
+    {
+      "path": "api/app/routers/settings.py",
+      "sha256": "57b8c70d1d7e82a89362772ff94d733091bb457d6939b003521fac5ad341a154"
+    },
+    {
+      "path": "api/app/routers/users.py",
+      "sha256": "d82729e81445fa31195c5257e7474c19bc8f5642a09d161fc96bdc02f96c6cb5"
+    },
+    {
+      "path": "api/app/safe_logging.py",
+      "sha256": "30e355836ab74a60650fc39f21c954328490a11d8f685784910bf8a595786e8a"
+    },
+    {
+      "path": "api/app/services/admission.py",
+      "sha256": "fd5ad0f98953ba78ae0422a97bcf299f08131100ed87cc9c11177809dc4c1138"
+    },
+    {
+      "path": "api/app/services/oidc.py",
+      "sha256": "db935fbb0ea3f4e6b8fbfa32eb679dd2f7cb93e0174eddb48712e03ae1df15c9"
+    },
+    {
+      "path": "api/tests/security_contract_support.py",
+      "sha256": "73e6d375356832ac923a99e5687ea77fd4626574c5bd820ecf3a9970172a973f"
+    },
+    {
+      "path": "api/tests/test_auth_router_change_password.py",
+      "sha256": "b882aa7781ca4182f3c775687b96c519f3cc4b248118d4e83675b7d34f925654"
+    },
+    {
+      "path": "api/tests/test_auth_token_audit_attribution.py",
+      "sha256": "d1ddd04383e06ce1db1c6a463277dde23e82c74273dee23739dca64eedd37015"
+    },
+    {
+      "path": "api/tests/test_authorization_matrix_postgres.py",
+      "sha256": "87061d352de4ba6946cb874ff0219fa29a874d3aa28c06caa96711a6f409c916"
+    },
+    {
+      "path": "api/tests/test_external_identity_admin.py",
+      "sha256": "8f741e141fa189061269ee0d9d3794f1f41d59956971dc9bd29ca7d6454fb66c"
+    },
+    {
+      "path": "api/tests/test_inventory_router.py",
+      "sha256": "03f0a7b0523488dcdc969c89c1fc72d79fbff2730889813bbeb2b0839403441d"
+    },
+    {
+      "path": "api/tests/test_monitoring_backend.py",
+      "sha256": "c0338085de1bb916d8c50c809def8527c12fa47c7d6c0a36273b1eadb124e125"
+    },
+    {
+      "path": "api/tests/test_projects_router.py",
+      "sha256": "51bed5a22201ce31d264cbc8260381f99c3fc5e316c5d0d766244ec16b3b2715"
+    },
+    {
+      "path": "api/tests/test_request_boundary_server.py",
+      "sha256": "4f311f066c60f5b3e686d1ced7967fc8faceab6c967087d1604a30ff22db8441"
+    },
+    {
+      "path": "api/tests/test_runs_upload.py",
+      "sha256": "d2bef661d7a270107466faea6f2cba616ff824667365bce8433a59c79392082d"
+    },
+    {
+      "path": "api/tests/test_safe_boundary_logging.py",
+      "sha256": "db8e1fd1a433796f2bb2e42de2a009ed442d8dd2b6b5d7df12d2dc3dbc9ac5ef"
+    },
+    {
+      "path": "api/tests/test_safe_error_logging.py",
+      "sha256": "4f7274ecd8ce83618b2d2924fd96da144a160019a8b2fd6671e4740be9d8755e"
+    },
+    {
+      "path": "api/tests/test_security_concurrency_postgres.py",
+      "sha256": "294030be3e24c98f9254bb9e32a51aa60e3ff030677bb4c19df5a6e5a542790b"
+    },
+    {
+      "path": "api/tests/test_security_evidence_matrix_postgres.py",
+      "sha256": "2fc41e91188214d1fb5927ed93387eefeb49de70500d415a2604c33dd35a1519"
+    },
+    {
+      "path": "api/tests/test_security_evidence_mutation_revocation_postgres.py",
+      "sha256": "ef2bd2de9ff05d37bef3bb3c26c1bbd3a76e08a084560886215f630d2cadcba6"
+    },
+    {
+      "path": "api/tests/test_security_export_revocation_postgres.py",
+      "sha256": "3333348a5dadaa3a6e16d7330e32efcc687acf2ac1311a78078cb0509152f830"
+    },
+    {
+      "path": "api/tests/test_security_feature_lock_order_postgres.py",
+      "sha256": "7c03eb26358505ffaa7e462f8cb2e1a57487403e1c9574223dc1b28d49a941bb"
+    },
+    {
+      "path": "api/tests/test_security_global_admin_matrix_postgres.py",
+      "sha256": "56fc37c996ff71378a543e0baf6813e6d8bdcb2617b6371ee405f8a34a3aaab5"
+    },
+    {
+      "path": "api/tests/test_security_iam_capability_revocation_postgres.py",
+      "sha256": "0d6649d17e6f3827b0a3a29d0c3c5d5cc6c321af33e6b97481c6f1e5af5af8ba"
+    },
+    {
+      "path": "api/tests/test_security_iam_revocation_postgres.py",
+      "sha256": "498e77e8d74f359a97c58a557474836ebd9bfbacfdb7ac1c1005a5003210f36e"
+    },
+    {
+      "path": "api/tests/test_security_input_output_postgres.py",
+      "sha256": "c8630a53058374b06c7c4447eb81f6dfa7cae3035dfe369c5c76ec369be32040"
+    },
+    {
+      "path": "api/tests/test_security_membership_revocation_postgres.py",
+      "sha256": "a46ba3fbc4747a8ddd8079154029c0f4395c3914454045bd7bd314de1fbe2d29"
+    },
+    {
+      "path": "api/tests/test_security_oidc_network_postgres.py",
+      "sha256": "da4ece1b3da6b6446bf2cef0fb6d9edbcb1b69d7b64e0709a5f3378896b1560e"
+    },
+    {
+      "path": "api/tests/test_security_ordered_revocation_postgres.py",
+      "sha256": "af3f4867b7ef11bb281ffa34a6d01d5d2dc6277b3b2be347858992e77e64db1d"
+    },
+    {
+      "path": "api/tests/test_security_personal_mutation_postgres.py",
+      "sha256": "4cd6b059dd9af197f888ae5892a2a87c6940e586fcf77cb5577f4b561e8c34dd"
+    },
+    {
+      "path": "api/tests/test_security_settings_revocation_postgres.py",
+      "sha256": "dcd62b2eae3fd1549c89ad1b9192ed2e64226a1fb5ffd41ffd485320bdbeabe2"
+    },
+    {
+      "path": "api/tests/test_security_token_boundaries_postgres.py",
+      "sha256": "f96883a01abbffba031fab2898e0784ef6aff4de5e9fc47c1fdee7f2028de424"
+    },
+    {
+      "path": "api/tests/test_security_upload_delivery_postgres.py",
+      "sha256": "77912d7d13a9707782b26005330ac0f3ae069c20e81b00f5f1324095c1854cdc"
+    },
+    {
+      "path": "api/tests/test_settings_router.py",
+      "sha256": "2f36287fce05cdb2247770f6b9ca8f5be0b893d8b99d60fecc3059cd2fd5e3db"
+    },
+    {
+      "path": "api/tests/test_user_session_revocation.py",
+      "sha256": "9c983d6ed18617a5ba7ad71baee9023fe9508caf32c00c3be6f434424c98f55c"
+    },
+    {
+      "path": "api/tests/test_saved_investigation_definition_migration.py",
+      "sha256": "bbcc2c5aaaa95425a80d13013eadd06176339d86c552cf9f96fc63eb3ac61ed2"
+    }
+  ],
+  "final_source_manifest_sha256": "61f081b99ec17e47cbaed6a7b94f4f6b75ef29b89548b229cc349d2362b07f66",
+  "application_source_manifest_sha256": "3cbb42a65a05a4998881ab87c889a9bf73261a0ca65e705171e04cce51d50542",
+  "fixes": [
+    "Revalidate identity, role and scope after target/FK waits and hold accepted authority through audit/commit; rollback staged mutations on denial.",
+    "Serialize actor mutations before target locks, preserving existing project/system-admin lock guards and last-admin/revision contracts.",
+    "Restrict scoped-token ownership metadata and revocation targets to the token project.",
+    "Retain safe exception diagnostics without raw driver/body/request-path data, including cleanup warnings and partial-failure replies.",
+    "Own the complete ASGI HTTP lifecycle so raw Uvicorn tracebacks cannot bypass application redaction; preserve cancellation cleanup and incomplete failed streams."
+  ],
+  "author_runs": {
+    "prior_aggregate": {
+      "count": 996,
+      "duration_seconds": 184.08,
+      "skipped": 0,
+      "scope": "prior43-path freeze before final six-file cleanup redaction delta",
+      "command_artifact": "b-final-campaign-command.json"
+    },
+    "final_cleanup_delta": {
+      "changed_paths": [
+        "api/app/routers/runs.py",
+        "api/app/routers/settings.py",
+        "api/app/safe_logging.py",
+        "api/tests/test_safe_error_logging.py",
+        "api/tests/test_security_input_output_postgres.py",
+        "api/tests/test_settings_router.py"
+      ],
+      "runs": [
+        {
+          "count": 151,
+          "duration_seconds": 2.03,
+          "command_artifact": "cleanup-final-command.json"
+        },
+        {
+          "count": 39,
+          "duration_seconds": 5.34,
+          "command_artifact": "cleanup-native-final-command.json"
+        }
+      ]
+    },
+    "asgi_boundary_delta": {
+      "paths": [
+        "api/app/middleware.py",
+        "api/tests/test_inventory_router.py",
+        "api/tests/test_request_boundary_server.py"
+      ],
+      "reason": "Independent root real-Uvicorn proof found raw generic/stream/background errors escaped the former BaseHTTPMiddleware dispatch lifetime",
+      "own_native_replay": {
+        "count": 82,
+        "duration_seconds": 11.65,
+        "command_artifact": "real-server-redaction-command.json"
+      },
+      "root_independent_replay": {
+        "count": 72,
+        "duration_seconds": 12.03,
+        "log": "root-asgi-boundary-review-v2.log",
+        "tcp_negative_retained": "uvicorn-redaction-before.log",
+        "tcp_after": "uvicorn-redaction-after.log",
+        "reported_result": "500 response clean; uvicorn_log_canary=False; no ASGI exception log"
+      },
+      "scope": "HTTP ASGI lifecycle; preserves first-header timing/status, security/cache headers, cancellation cleanup; incomplete failed streams close without fabricated final body",
+      "broader_compatibility": {
+        "count": 290,
+        "duration_seconds": 17.68,
+        "command_artifact": "asgi-boundary-router-compat-final-command.json"
+      },
+      "unit_test_adjustment": "Two inventory error-preservation tests now invoke the router directly and retain the same exact original RuntimeError assertions; the HTTP boundary intentionally contains those errors."
+    }
+  },
+  "independent_review": {
+    "root_source": "All 14 application paths and representative matrix/race/upload/IdP/diagnostic contracts reviewed; actual Uvicorn negative proof reproduced independently and confirmed clean after the pure-ASGI fix.",
+    "root_focused_native": {
+      "passed": 72,
+      "skipped": 0,
+      "seconds": 12.03,
+      "log_sha256": "5013cc3785c04f1a0db0b4bea73400e139ece560e2553da11149614c832b3b72"
+    },
+    "separate_agent_native": {
+      "passed": 1077,
+      "skipped": 0,
+      "seconds": 172.64,
+      "modules": 29,
+      "log_sha256": "7fdf91460a4ce697b9c9395a6fdaa72a9d92c21f9e04f25e0efe526f4d04ddfe",
+      "source_scope": "All 44 application/test paths from the ASGI freeze; final extra path is only the historical JSONB fixture adaptation.",
+      "baseline_worker_main_sha256": "2d3fefc672a64fe122702f2f14375556d8d5fc5495307c9681d05ed8ad238a03",
+      "worker_proof": "All eight upload/hostile-framing/redelivery cases replayed on the committed baseline worker; E5 absent."
+    },
+    "final_fixture_delta": {
+      "root_passed": 77,
+      "seconds": 1.01,
+      "independent_review": {
+        "passed": 77,
+        "seconds": 1.03,
+        "skipped": 0,
+        "reviewer": "Separate UI/test reviewer",
+        "scope": "Four-line historical storage-fixture isolation delta; previous 44 source hashes unchanged.",
+        "log_sha256": "594fee143ca1e5d0fd463a5d16ed648f965302b3b36a7c3ab237cba8beec502b"
+      },
+      "log_sha256": "30039a815b876071739298dd62ae68e41c5fec3de8eabbf6c02bb5f6eb20bda5"
+    }
+  },
+  "staged_full_api": {
+    "state": "passed",
+    "passed": 2081,
+    "skipped": 0,
+    "seconds": 196.6,
+    "staged_tree": "7d0150d1543171f6f26eb9407c69fdea6da6d4bc",
+    "runtime": "Pinned Python 3.15.3; real disposable PostgreSQL19 and Redis8.12.2; API source plus committed baseline worker; shared locked cross-component development interpreter.",
+    "command": "python -m pytest -q -p no:cacheprovider --tb=short",
+    "log_sha256": "5cb03310623454281b5d1fdad7f3c213139718b51ecc3dc640dd863dc6a4fec3",
+    "command_artifact_sha256": "dc05131276c6bb97d248e914b9e83a1ef438605aff2ec13fcb98985c92842e06",
+    "configuration": "Development defaults with explicit disposable database/Redis URLs; no inherited JWT_SECRET or TOKEN_PEPPER. All nine applicable PostgreSQL URL variables plus security Redis/worker interpreter configured."
+  },
+  "earlier_gate_failures": {
+    "passed": 2078,
+    "failed": 3,
+    "seconds": 199.21,
+    "scope": "Earlier 44-path staged tree. Two config tests inherited runner-level secrets/testing mode; corrected runner preserves default-development Settings assertions. Historical saved-view storage fixture needed explicit isolation of the added publication guard. No application-security bypass was added.",
+    "log_sha256": "fbd0e3f52003966a292529499ad1cf67aefc70d3dd8ca5aabc2397ae8f6ae48d"
+  },
+  "limits": [
+    "ASGI acknowledgement loss, not TCP/proxy outage",
+    "Only test-owned loopback IdP and standard test-owned keys; no vendor/browser/WAM validation",
+    "Small configured lower record/gzip limits exercise production code; not maximum-size performance measurements",
+    "Optional native tests require explicit disposable URL envs and worker Python with locked dependencies; missing env skips are not passes",
+    "B4 dependency/persistence/outage campaign is root-owned; no all-stack security clearance or production rollout claim",
+    "HTTP runtime/stream/background/cancellation boundary tested; startup/lifespan/fatal process-control diagnostics are outside this HTTP gate"
+  ],
+  "next": "Continue B4 recovery, E5 identity, C1 measurements/D1 extraction and final CI/image integration; no remote publication in this unit."
+}

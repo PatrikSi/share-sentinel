@@ -22,6 +22,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app import metrics
 from app.config import Settings
+from app.safe_logging import log_safe_exception
 
 logger = logging.getLogger("share_sentinel.oidc")
 _EMAIL_ADAPTER = TypeAdapter(EmailStr)
@@ -459,7 +460,7 @@ def _load_jwks(settings: Settings, *, force_refresh: bool) -> dict[str, Any]:
         _finish_jwks_flight(uri, flight, error=(exc.public_message, exc.code))
         raise
     except Exception as exc:  # noqa: BLE001
-        logger.exception("oidc_jwks_refresh_failed error_type=%s", type(exc).__name__)
+        log_safe_exception(logger, "oidc_jwks_refresh_failed", exc)
         public_error = OIDCError(
             "The identity provider signing keys could not be refreshed.",
             code="provider_unavailable",

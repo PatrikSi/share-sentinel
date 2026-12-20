@@ -11,6 +11,14 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 
+@pytest.fixture(autouse=True)
+def _stub_native_admission(monkeypatch):
+    # Native IAM capability cases cover real target waits and actor locks.
+    monkeypatch.setattr(users, "_lock_admin_target", lambda db, auth, user_id: (db.get(User, user_id), auth))
+    monkeypatch.setattr(users, "lock_sysadmin_guard", lambda _db: None)
+    monkeypatch.setattr(users, "lock_sysadmin_mutation_actor", lambda auth, _db: auth)
+
+
 class _Result:
     def __init__(self, value):
         self.value = value

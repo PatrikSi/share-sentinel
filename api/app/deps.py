@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import SessionLocal, get_db
 from app.enums import ProjectRole
+from app.locking import advisory_xact_lock
 from app.models import ApiToken, ProjectMember, RefreshToken, User
 from app.security import decode_access_token, hash_external_token, session_version_value
 from app.token_scopes import has_required_scope, normalize_token_scopes
@@ -286,6 +287,81 @@ def require_project_role(
     if ROLE_ORDER[role] < ROLE_ORDER[min_role]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="insufficient role")
     return role
+
+
+def serialize_actor_mutation(
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> AuthContext:
+    """Serialize an actor's writes before target locks, without freezing identity.
+
+    Revocation by another actor can still complete during a target wait; the
+    publication-phase lock/recheck below must therefore follow that wait.
+    """
+    if auth.user_id is None:
+        raise _unauthorized("invalid identity")
+    advisory_xact_lock(db, "share-sentinel", f"actor-mutation:{auth.user_id}")
+    return auth
+
+
+def _lock_mutation_identity_rows(auth: AuthContext, db: Session) -> None:
+    if auth.user_id is None:
+        raise _unauthorized("invalid identity")
+    db.execute(select(User.id).where(User.id == auth.user_id).with_for_update(key_share=True)).scalar_one_or_none()
+    if auth.session_id is not None:
+        db.execute(select(RefreshToken.id).where(RefreshToken.id == auth.session_id)
+                   .with_for_update(key_share=True)).scalar_one_or_none()
+    if auth.token_id is not None:
+        db.execute(select(ApiToken.id).where(ApiToken.id == auth.token_id)
+                   .with_for_update(key_share=True)).scalar_one_or_none()
+
+
+def lock_mutation_identity(auth: AuthContext, db: Session) -> AuthContext:
+    """Current user-level identity only; project writes also need role/scope locks."""
+    _lock_mutation_identity_rows(auth, db)
+    db.expire_all()
+    return revalidate_auth_context(auth, db)
+
+
+def lock_project_mutation_actor(
+    auth: AuthContext,
+    db: Session,
+    project_id: uuid.UUID,
+    min_role: ProjectRole,
+    *required_scopes: str,
+) -> AuthContext:
+    """Reauthorize after a target-row wait and hold actor state to commit.
+
+    NO KEY UPDATE blocks credential/role changes and deletion while allowing
+    foreign-key references from concurrent audit inserts. Call before changing
+    an ORM object: expiring the initial authentication identity map is required.
+    """
+    _lock_mutation_identity_rows(auth, db)
+    db.execute(select(ProjectMember.user_id).where(ProjectMember.project_id == project_id,
+        ProjectMember.user_id == auth.user_id).with_for_update(key_share=True)).scalar_one_or_none()
+    db.expire_all()
+    current = revalidate_auth_context(auth, db)
+    require_token_scopes(*required_scopes)(current)
+    require_project_role(project_id, min_role, current, db)
+    return current
+
+
+def lock_sysadmin_mutation_actor(auth: AuthContext, db: Session) -> AuthContext:
+    """Current session authority for a serialized IAM publication phase."""
+    if auth.user_id is None:
+        raise _unauthorized("invalid identity")
+    if auth.token_id is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="user login required")
+    current = lock_mutation_identity(auth, db)
+    require_sysadmin(current, get_current_user(current, db))
+    return current
+
+
+def admit_staged_project_mutation(auth: AuthContext, db: Session, project_id: uuid.UUID,
+                                  min_role: ProjectRole, *required_scopes: str) -> AuthContext:
+    """Finish rollbackable target/FK waits before final project admission."""
+    db.flush()
+    return lock_project_mutation_actor(auth, db, project_id, min_role, *required_scopes)
 
 
 def require_token_scopes(*required_scopes: str):

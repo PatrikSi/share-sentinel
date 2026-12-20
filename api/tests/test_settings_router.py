@@ -17,6 +17,14 @@ from app.routers import settings as settings_router
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def _stub_native_mutation_admission(monkeypatch):
+    # These state/serialization fakes have no SQL identity rows. The security
+    # settings/native IAM suites exercise the real target wait and recheck.
+    monkeypatch.setattr(settings_router, "_admit_settings_mutation", lambda _db, auth: auth)
+    monkeypatch.setattr(settings_router.users_router, "lock_sysadmin_mutation_actor", lambda auth, _db: auth)
+
+
 class _ExecuteResult:
     def __init__(self, rows: list[Any]):
         self._rows = rows
@@ -276,7 +284,7 @@ def test_settings_project_delete_reports_artifact_failures(monkeypatch) -> None:
     assert payload["artifact_delete_failures"] == [
         {
             "artifact_key": run_b.artifact_key,
-            "error": "disk busy",
+            "error": "Artifact cleanup failed; ask an operator to reconcile retained artifacts.",
         }
     ]
     assert fake_db.deleted == [project]

@@ -11,7 +11,15 @@ from sqlalchemy.orm import Session, aliased
 from app.comparison_contract import COMPARISON_ALGORITHM_VERSION, comparison_algorithm_is_current
 from app.config import get_settings
 from app.db import escape_like, get_db
-from app.deps import AuthContext, get_auth_context, request_meta, require_project_role, require_token_scopes
+from app.deps import (
+    AuthContext,
+    get_auth_context,
+    lock_project_mutation_actor,
+    request_meta,
+    require_project_role,
+    require_token_scopes,
+    serialize_actor_mutation,
+)
 from app.enums import ProjectRole
 from app.locking import lock_monitoring_source, lock_worker_job
 from app.models import (
@@ -296,7 +304,7 @@ def get_source(
     return source_payload(_get_source(db, project_id, source_id))
 
 
-@router.patch("/sources/{source_id}", response_model=dict)
+@router.patch("/sources/{source_id}", response_model=dict, dependencies=[Depends(serialize_actor_mutation)])
 def update_source(
     project_id: uuid.UUID,
     source_id: uuid.UUID,
@@ -316,6 +324,7 @@ def update_source(
     if not mutable_fields:
         raise HTTPException(status_code=400, detail="at least one source field is required")
     source = _get_source(db, project_id, source_id, lock=True)
+    auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.ADMIN, SCOPE_WRITE_SOURCES)
     current_configuration = {
         "display_name": source.display_name,
         "enabled": source.enabled,
@@ -905,7 +914,7 @@ def _finding_update_would_change(
     )
 
 
-@router.patch("/findings/{finding_id}", response_model=dict)
+@router.patch("/findings/{finding_id}", response_model=dict, dependencies=[Depends(serialize_actor_mutation)])
 def update_finding(
     project_id: uuid.UUID,
     finding_id: uuid.UUID,
@@ -923,6 +932,8 @@ def update_finding(
         raise HTTPException(status_code=400, detail="note-only update requires a non-blank note")
     _validate_assignee(db, project_id, payload.assignee_user_id if "assignee_user_id" in mutable_fields else None)
     finding = _get_finding(db, project_id, finding_id, lock=True)
+    auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_WRITE_FINDINGS)
+    _validate_assignee(db, project_id, payload.assignee_user_id if "assignee_user_id" in mutable_fields else None)
     if finding.revision != payload.revision:
         raise HTTPException(
             status_code=409,
@@ -975,7 +986,7 @@ def update_finding(
     return finding_payload(finding)
 
 
-@router.post("/findings/bulk", response_model=dict)
+@router.post("/findings/bulk", response_model=dict, dependencies=[Depends(serialize_actor_mutation)])
 def bulk_update_findings(
     project_id: uuid.UUID,
     payload: FindingBulkUpdateIn,
@@ -1001,6 +1012,8 @@ def bulk_update_findings(
     )
     if len(rows) != len(payload.finding_ids):
         raise HTTPException(status_code=404, detail="one or more findings were not found in this project")
+    auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_WRITE_FINDINGS)
+    _validate_assignee(db, project_id, payload.assignee_user_id if "assignee_user_id" in mutable_fields else None)
     conflicts = [
         {"finding_id": str(row.id), "current_revision": row.revision}
         for row in rows

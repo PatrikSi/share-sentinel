@@ -20,11 +20,14 @@ from app.config import get_settings
 from app.db import SessionLocal, escape_like, get_db
 from app.deps import (
     AuthContext,
+    admit_staged_project_mutation,
     get_auth_context,
+    lock_project_mutation_actor,
     request_meta,
     require_project_role,
     require_token_scopes,
     revalidate_auth_context,
+    serialize_actor_mutation,
 )
 from app.enums import ErrorSeverity, ProjectRole, RunStatus
 from app.locking import lock_project_admin_guard
@@ -49,6 +52,7 @@ from app.pagination import (
     parse_uuid_cursor_value,
 )
 from app.rate_limit import RateLimiter
+from app.safe_logging import log_safe_exception
 from app.schemas import AccessEvidenceOut, IngestErrorOut, RunActivityEventOut, RunCreateIn, RunOut
 from app.services.access_evidence import build_access_evidence_summary
 from app.services.audit import write_audit_event
@@ -586,15 +590,15 @@ def _require_artifact_upload_precondition(run: ScanRun, create_only: bool) -> No
 def _rollback_upload_session_quietly(db: Session, run_id: uuid.UUID, operation: str) -> None:
     try:
         db.rollback()
-    except Exception:  # noqa: BLE001
-        logger.exception("failed to roll back %s transaction run_id=%s", operation, run_id)
+    except Exception as exc:  # noqa: BLE001
+        log_safe_exception(logger, "upload_transaction_rollback_failed", exc)
 
 
 def _close_upload_session_quietly(db: Session, run_id: uuid.UUID, operation: str) -> None:
     try:
         db.close()
-    except Exception:  # noqa: BLE001
-        logger.exception("failed to close %s session run_id=%s", operation, run_id)
+    except Exception as exc:  # noqa: BLE001
+        log_safe_exception(logger, "upload_session_close_failed", exc)
 
 
 def _delete_artifact_quietly(key: str | None) -> None:
@@ -604,8 +608,8 @@ def _delete_artifact_quietly(key: str | None) -> None:
         delete_object(key)
     except FileNotFoundError:
         return
-    except Exception:  # noqa: BLE001 - cleanup must not mask the primary operation.
-        logger.warning("failed to delete artifact key=%s", key, exc_info=True)
+    except Exception as exc:  # noqa: BLE001 - cleanup must not mask the primary operation.
+        log_safe_exception(logger, "artifact_delete_failed", exc, level=logging.WARNING)
 
 
 def _delete_superseded_artifact(previous_key: str | None, current_key: str) -> None:
@@ -1163,6 +1167,7 @@ def _commit_uploaded_artifact(
     previous_artifact_key: str | None = None
     authoritative_run_id = run_id
     try:
+        serialize_actor_mutation(auth, db)
         # Serialize artifact-pointer changes with project deletion. Keep the
         # project-before-run ordering used by delete_project so concurrent
         # upload, deletion, and worker activity cannot form a lock cycle.
@@ -1191,6 +1196,10 @@ def _commit_uploaded_artifact(
         run.ingest_progress = {"line_offset": 0}
         db.add(run)
 
+        # Pointer UPDATE and replacement cleanup can wait after the initial
+        # phase admission. Keep staged changes rollbackable until the current
+        # actor's credentials, scope and role are checked after those waits.
+        auth = admit_staged_project_mutation(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_WRITE_RUNS)
         write_audit_event(
             db,
             action="ARTIFACT_UPLOADED",
@@ -1308,8 +1317,8 @@ async def _run_cleanup_in_threadpool(func, *args) -> None:
             break
     try:
         cleanup_task.result()
-    except BaseException:  # Cleanup must never mask the original failure/cancellation.
-        logger.exception("artifact cleanup failed")
+    except BaseException as exc:  # Cleanup must never mask the original failure/cancellation.
+        log_safe_exception(logger, "artifact_cleanup_failed", exc)
 
 
 def _raw_upload_content_length(request: Request) -> int | None:
@@ -1593,7 +1602,7 @@ def _write_read_audit(
     )
 
 
-@router.post("", response_model=RunOut)
+@router.post("", response_model=RunOut, dependencies=[Depends(serialize_actor_mutation)])
 def create_run(
     project_id: uuid.UUID,
     payload: RunCreateIn,
@@ -1620,17 +1629,18 @@ def create_run(
     )
     db.add(run)
 
-    write_audit_event(
-        db,
-        action="RUN_CREATED",
-        object_type="scan_run",
-        object_id=str(run.id),
-        actor_user_id=auth.user_id,
-        actor_token_id=auth.token_id,
-        project_id=project_id,
-        metadata=request_meta(request),
-    )
     try:
+        auth = admit_staged_project_mutation(auth, db, project_id, ProjectRole.OPERATOR, SCOPE_WRITE_RUNS)
+        write_audit_event(
+            db,
+            action="RUN_CREATED",
+            object_type="scan_run",
+            object_id=str(run.id),
+            actor_user_id=auth.user_id,
+            actor_token_id=auth.token_id,
+            project_id=project_id,
+            metadata=request_meta(request),
+        )
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -1951,7 +1961,7 @@ def diff_run(
     return payload
 
 
-@router.delete("/{run_id}")
+@router.delete("/{run_id}", dependencies=[Depends(serialize_actor_mutation)])
 def delete_run(
     project_id: uuid.UUID,
     run_id: uuid.UUID,
@@ -1966,6 +1976,7 @@ def delete_run(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="run is currently ingesting")
     artifact_key = run.artifact_key
     db.execute(delete(ScanRun).where(ScanRun.id == run.id))
+    auth = lock_project_mutation_actor(auth, db, project_id, ProjectRole.ADMIN, SCOPE_WRITE_RUNS)
     write_audit_event(
         db,
         action="RUN_DELETED",

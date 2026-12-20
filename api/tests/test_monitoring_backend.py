@@ -339,6 +339,8 @@ def test_source_update_applies_set_change_and_clear_cadence(
     )
     db = SimpleNamespace(commit=lambda: None, refresh=lambda _row: None)
     monkeypatch.setattr(monitoring, "require_project_role", lambda *_args, **_kwargs: None)
+    # These state-only fakes have no SQL identity map; native tests exercise the actor lock boundary.
+    monkeypatch.setattr(monitoring, "lock_project_mutation_actor", lambda auth, *_args, **_kwargs: auth)
     monkeypatch.setattr(monitoring, "_get_source", lambda *_args, **_kwargs: source)
     monkeypatch.setattr(monitoring, "request_meta", lambda _request: {})
     monkeypatch.setattr(monitoring, "write_audit_event", lambda *_args, **_kwargs: None)
@@ -378,6 +380,8 @@ def test_source_update_combines_fields_and_rejects_stale_configuration(monkeypat
     )
     db = SimpleNamespace(commit=lambda: None, refresh=lambda _row: None)
     monkeypatch.setattr(monitoring, "require_project_role", lambda *_args, **_kwargs: None)
+    # These state-only fakes have no SQL identity map; native tests exercise the actor lock boundary.
+    monkeypatch.setattr(monitoring, "lock_project_mutation_actor", lambda auth, *_args, **_kwargs: auth)
     monkeypatch.setattr(monitoring, "_get_source", lambda *_args, **_kwargs: source)
     monkeypatch.setattr(monitoring, "request_meta", lambda _request: {})
     monkeypatch.setattr(monitoring, "write_audit_event", lambda *_args, **_kwargs: None)

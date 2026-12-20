@@ -14,19 +14,25 @@ from app.db import get_db
 from app.deps import (
     AuthContext,
     _enforce_csrf_if_needed,
+    get_auth_context,
     get_current_user,
     get_project_role,
+    lock_mutation_identity,
+    lock_project_mutation_actor,
     request_meta,
     require_session_user,
     require_sysadmin,
     require_token_scopes,
     resolve_client_ip,
+    serialize_actor_mutation,
 )
 from app.enums import ProjectRole, UITheme
-from app.models import ApiToken, ExternalIdentity, RefreshToken, User
+from app.locking import lock_project_admin_guard
+from app.models import ApiToken, ExternalIdentity, Project, RefreshToken, User
 from app.password_policy import password_policy_kwargs
 from app.rate_limit import RateLimiter
 from app.redis_client import create_redis_client
+from app.safe_logging import log_safe_exception
 from app.schemas import (
     ApiTokenCreateIn,
     ApiTokenCreateOut,
@@ -489,11 +495,8 @@ def oidc_callback(
             retry_after_seconds=exc.retry_after_seconds,
         )
     except SQLAlchemyError as exc:
-        logger.exception(
-            "oidc_callback_database_failure request_id=%s error_type=%s",
-            getattr(request.state, "request_id", "unknown"),
-            type(exc).__name__,
-        )
+        log_safe_exception(logger, "oidc_callback_database_failure", exc,
+            request_id=getattr(request.state, "request_id", "unknown"))
         return _oidc_callback_failure_response(
             db,
             request,
@@ -502,11 +505,8 @@ def oidc_callback(
             next_path=next_path,
         )
     except Exception as exc:  # noqa: BLE001
-        logger.exception(
-            "oidc_callback_unexpected_failure request_id=%s error_type=%s",
-            getattr(request.state, "request_id", "unknown"),
-            type(exc).__name__,
-        )
+        log_safe_exception(logger, "oidc_callback_unexpected_failure", exc,
+            request_id=getattr(request.state, "request_id", "unknown"))
         return _oidc_callback_failure_response(
             db,
             request,
@@ -651,7 +651,9 @@ def me(user: User = Depends(get_current_user)):
 
 
 @router.patch("/me/theme", response_model=UserOut)
-def update_theme(payload: ThemeUpdateIn, db: Session = Depends(get_db), user: User = Depends(require_session_user)):
+def update_theme(payload: ThemeUpdateIn, db: Session = Depends(get_db), user: User = Depends(require_session_user),
+                 auth: AuthContext = Depends(get_auth_context)):
+    lock_mutation_identity(auth, db)
     user.ui_theme = payload.ui_theme
     db.add(user)
     db.commit()
@@ -665,11 +667,13 @@ def change_password(
     request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(require_session_user),
+    auth: AuthContext = Depends(get_auth_context),
 ):
     locked_user = _lock_session_user(db, user.id)
     if locked_user is None or not locked_user.is_active or not locked_user.is_approved:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="authentication required")
     user = locked_user
+    lock_mutation_identity(auth, db)
     if not verify_password(payload.current_password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="current password is incorrect")
 
@@ -705,7 +709,7 @@ def change_password(
     return {"ok": True}
 
 
-@router.post("/api-tokens", response_model=ApiTokenCreateOut)
+@router.post("/api-tokens", response_model=ApiTokenCreateOut, dependencies=[Depends(serialize_actor_mutation)])
 def create_api_token(
     payload: ApiTokenCreateIn,
     request: Request,
@@ -722,6 +726,7 @@ def create_api_token(
     if role != ProjectRole.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="project admin required")
 
+    auth = _lock_token_creation_actor(db, auth, payload.project_id)
     owner = db.get(User, auth.user_id)
     if owner is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="user login required")
@@ -789,6 +794,17 @@ def create_api_token(
     )
 
 
+def _lock_token_creation_actor(db: Session, auth: AuthContext, project_id: uuid.UUID) -> AuthContext:
+    # Freeze admission before generating a credential; a late FK wait cannot
+    # publish a credential after a completed revocation.
+    lock_project_admin_guard(db, project_id)
+    project = db.execute(select(Project.id).where(Project.id == project_id)
+        .with_for_update(key_share=True)).scalar_one_or_none()
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="project not found")
+    return lock_project_mutation_actor(auth, db, project_id, ProjectRole.ADMIN, SCOPE_WRITE_TOKENS)
+
+
 @router.get("/api-tokens", response_model=list[ApiTokenOut])
 def list_api_tokens(
     db: Session = Depends(get_db),
@@ -797,6 +813,8 @@ def list_api_tokens(
     if auth.user_id is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="user login required")
     stmt = select(ApiToken).where(ApiToken.user_id == auth.user_id).order_by(ApiToken.created_at.desc())
+    if auth.token_id is not None:
+        stmt = stmt.where(ApiToken.project_id == auth.token_project_id)
     tokens = db.execute(stmt).scalars().all()
     return [
         ApiTokenOut(
@@ -814,7 +832,7 @@ def list_api_tokens(
     ]
 
 
-@router.delete("/api-tokens/{token_id}")
+@router.delete("/api-tokens/{token_id}", dependencies=[Depends(serialize_actor_mutation)])
 def revoke_api_token(
     token_id: uuid.UUID,
     request: Request,
@@ -824,9 +842,7 @@ def revoke_api_token(
     if auth.user_id is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="user login required")
 
-    token = db.get(ApiToken, token_id)
-    if token is None or token.user_id != auth.user_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="token not found")
+    token, auth = _lock_owned_token_target(db, auth, token_id)
 
     token.revoked_at = datetime.now(tz=UTC)
     db.add(token)
@@ -842,6 +858,20 @@ def revoke_api_token(
     )
     db.commit()
     return {"ok": True}
+
+
+def _lock_owned_token_target(db: Session, auth: AuthContext, token_id: uuid.UUID):
+    stmt = select(ApiToken).where(ApiToken.id == token_id, ApiToken.user_id == auth.user_id)
+    if auth.token_id is not None:
+        stmt = stmt.where(ApiToken.project_id == auth.token_project_id)
+    token = db.execute(stmt.with_for_update(key_share=True).execution_options(populate_existing=True)).scalar_one_or_none()
+    if token is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="token not found")
+    if auth.token_id is not None:
+        current = lock_project_mutation_actor(auth, db, auth.token_project_id, ProjectRole.VIEWER, SCOPE_WRITE_TOKENS)
+    else:
+        current = lock_mutation_identity(auth, db)
+    return token, current
 
 
 def _to_user_out(user: User) -> UserOut:
@@ -1030,12 +1060,14 @@ def _record_oidc_failure_best_effort(db: Session, request: Request, error_code: 
             metadata={**request_meta(request), "error_code": error_code},
         )
         db.commit()
-    except Exception:
+    except Exception as audit_error:
         try:
             db.rollback()
-        except Exception:
-            logger.exception("oidc_failure_audit_rollback_failed")
-        logger.exception("oidc_failure_audit_failed error_code=%s", error_code)
+        except Exception as rollback_error:
+            log_safe_exception(logger, "oidc_failure_audit_rollback_failed", rollback_error,
+                request_id=getattr(request.state, "request_id", "unknown"), code=error_code)
+        log_safe_exception(logger, "oidc_failure_audit_failed", audit_error,
+            request_id=getattr(request.state, "request_id", "unknown"), code=error_code)
 
 
 def _oidc_callback_failure_response(
@@ -1050,12 +1082,9 @@ def _oidc_callback_failure_response(
 ) -> RedirectResponse:
     try:
         db.rollback()
-    except Exception:  # noqa: BLE001
-        logger.exception(
-            "oidc_callback_rollback_failed request_id=%s error_code=%s",
-            getattr(request.state, "request_id", "unknown"),
-            error_code,
-        )
+    except Exception as exc:  # noqa: BLE001
+        log_safe_exception(logger, "oidc_callback_rollback_failed", exc,
+            request_id=getattr(request.state, "request_id", "unknown"), code=error_code)
     _record_oidc_failure_best_effort(db, request, error_code)
     response = _oidc_failure_redirect(error_code, next_path=next_path)
     if clear_state:

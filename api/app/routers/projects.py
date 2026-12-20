@@ -9,13 +9,16 @@ from app.db import get_db
 from app.deps import (
     AuthContext,
     get_auth_context,
+    lock_project_mutation_actor,
+    lock_sysadmin_mutation_actor,
     request_meta,
     require_project_role,
     require_sysadmin,
     require_token_scopes,
+    serialize_actor_mutation,
 )
 from app.enums import ProjectRole
-from app.locking import lock_project_admin_guard
+from app.locking import lock_project_admin_guard, lock_sysadmin_guard
 from app.models import Project, ProjectMember, User
 from app.schemas import MemberAddByEmailIn, MemberAddIn, ProjectCreateIn, ProjectOut
 from app.services.audit import write_audit_event
@@ -24,14 +27,16 @@ from app.token_scopes import SCOPE_READ_MEMBERS, SCOPE_READ_PROJECTS, SCOPE_WRIT
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
-@router.post("", response_model=ProjectOut)
+@router.post("", response_model=ProjectOut, dependencies=[Depends(serialize_actor_mutation)])
 def create_project(
     payload: ProjectCreateIn,
     request: Request,
     db: Session = Depends(get_db),
-    _: AuthContext = Depends(require_token_scopes(SCOPE_WRITE_PROJECTS)),
+    auth: AuthContext = Depends(require_token_scopes(SCOPE_WRITE_PROJECTS)),
     admin: User = Depends(require_sysadmin),
 ):
+    lock_sysadmin_guard(db)
+    auth = lock_sysadmin_mutation_actor(auth, db)
     project = Project(name=payload.name)
     db.add(project)
     try:
@@ -141,7 +146,7 @@ def get_my_role(
     return {"role": role.value}
 
 
-@router.post("/{project_id}/members")
+@router.post("/{project_id}/members", dependencies=[Depends(serialize_actor_mutation)])
 def add_member(
     project_id: uuid.UUID,
     payload: MemberAddIn,
@@ -156,7 +161,7 @@ def add_member(
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
 
-    existing = db.get(ProjectMember, {"project_id": project_id, "user_id": payload.user_id})
+    existing, auth = _lock_member_target(db, auth, project_id, payload.user_id)
     if existing:
         if existing.role == ProjectRole.ADMIN and payload.role != ProjectRole.ADMIN:
             if _count_project_admins(db, project_id, exclude_user_id=payload.user_id) < 1:
@@ -183,7 +188,7 @@ def add_member(
     return {"ok": True}
 
 
-@router.post("/{project_id}/members/by-email")
+@router.post("/{project_id}/members/by-email", dependencies=[Depends(serialize_actor_mutation)])
 def add_member_by_email(
     project_id: uuid.UUID,
     payload: MemberAddByEmailIn,
@@ -199,7 +204,7 @@ def add_member_by_email(
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found")
 
-    existing = db.get(ProjectMember, {"project_id": project_id, "user_id": user.id})
+    existing, auth = _lock_member_target(db, auth, project_id, user.id)
     if existing:
         if existing.role == ProjectRole.ADMIN and payload.role != ProjectRole.ADMIN:
             if _count_project_admins(db, project_id, exclude_user_id=user.id) < 1:
@@ -266,7 +271,7 @@ def list_members(
     }
 
 
-@router.delete("/{project_id}/members/{user_id}")
+@router.delete("/{project_id}/members/{user_id}", dependencies=[Depends(serialize_actor_mutation)])
 def remove_member(
     project_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -277,7 +282,7 @@ def remove_member(
 ):
     require_project_role(project_id, ProjectRole.ADMIN, auth, db)
 
-    membership = db.get(ProjectMember, {"project_id": project_id, "user_id": user_id})
+    membership, auth = _lock_member_target(db, auth, project_id, user_id)
     if membership is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="member not found")
     if membership.role == ProjectRole.ADMIN:
@@ -308,3 +313,12 @@ def _count_project_admins(db: Session, project_id: uuid.UUID, exclude_user_id: u
     if exclude_user_id is not None:
         stmt = stmt.where(ProjectMember.user_id != exclude_user_id)
     return int(db.execute(stmt).scalar() or 0)
+
+
+def _lock_member_target(db: Session, auth: AuthContext, project_id: uuid.UUID, user_id: uuid.UUID):
+    lock_project_admin_guard(db, project_id)
+    membership = db.execute(select(ProjectMember).where(ProjectMember.project_id == project_id,
+        ProjectMember.user_id == user_id).with_for_update(key_share=True)
+        .execution_options(populate_existing=True)).scalar_one_or_none()
+    current = lock_project_mutation_actor(auth, db, project_id, ProjectRole.ADMIN, SCOPE_WRITE_MEMBERS)
+    return membership, current
