@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
+import identity_contract
 import requests
 
 try:
@@ -98,7 +99,7 @@ TOOL_VERSION = "2.0.0"
 NETWORK_STRUCTURAL_COMPARISON_CONTRACT = "network_share_inventory_v1"
 SMB_CONTENT_COMPARISON_CONTRACT = "smb_tree_inventory_v1"
 SMB_CAPABILITY_COMPARISON_CONTRACT = "smb_nonmutating_capability_v1"
-SENSITIVE_ARGUMENT_FLAGS = {"--password", "--hashes", "--api-token"}
+SENSITIVE_ARGUMENT_FLAGS = {"--password", "--hashes", "--api-token", "--identity-snapshot-import"}
 SMB_PASSWORD_ENV = "SHARE_SENTINEL_SMB_PASSWORD"
 SMB_HASHES_ENV = "SHARE_SENTINEL_SMB_HASHES"
 API_TOKEN_ENV = "SHARE_SENTINEL_API_TOKEN"
@@ -660,6 +661,9 @@ class NDJSONWriter:
             if self._closed or self._spool_error is not None:
                 return
             rec_type = str(record.get("type") or "")
+            if rec_type in identity_contract.RECORD_TYPES and self._artifact_format != ARTIFACT_FORMAT_NDJSON:
+                self._spool_error = ValueError("identity membership evidence requires NDJSON output")
+                raise self._spool_error
             if rec_type == "run_meta":
                 serialized_bytes = self._serialized_line_size(record)
                 try:
@@ -688,7 +692,7 @@ class NDJSONWriter:
                     "error",
                     "permission_assessment",
                     "permission_entry",
-                }:
+                } | identity_contract.RECORD_TYPES:
                     try:
                         serialized = json.dumps(record, ensure_ascii=True, separators=(",", ":")) + "\n"
                         serialized_bytes = len(serialized.encode("utf-8"))
@@ -1362,6 +1366,7 @@ def _build_parser() -> argparse.ArgumentParser:
     tuning.add_argument("--exclude-share", action="append", default=[], help="SMB share name to skip. Can be repeated.")
     tuning.add_argument("--exclude-path-regex", type=str, help="Regex for paths to exclude.")
     tuning.add_argument("--extensions-only", type=str, help="Comma-separated file extensions filter, e.g. .docx,.pdf")
+    tuning.add_argument("--identity-snapshot-import", action="append", default=[], help="Import a bounded Windows SID/token snapshot export; at most4 private files, requires NDJSON output. No directory/network lookup.")
 
     upload = parser.add_argument_group("Upload")
     upload.add_argument("--upload", action="store_true", help="Upload artifact to Share Sentinel API after scan.")
@@ -3616,6 +3621,11 @@ def _validate_args(args: argparse.Namespace) -> None:
     project_id = getattr(args, "project_id", None)
     api_token = getattr(args, "api_token", None)
     output_path = str(getattr(args, "output", "") or "").strip()
+    imports = list(getattr(args, "identity_snapshot_import", []) or [])
+    if len(imports) > identity_contract.MAX_SNAPSHOTS:
+        raise SystemExit("identity snapshot imports cannot exceed4")
+    if imports and output_path and _artifact_format_for_path(output_path) != ARTIFACT_FORMAT_NDJSON:
+        raise SystemExit("identity snapshot imports require .ndjson/.jsonl output (optionally .gz)")
     workers = int(getattr(args, "workers", 1))
     timeout = float(getattr(args, "timeout", 1.0))
     max_depth = int(getattr(args, "max_depth", 1))
@@ -6352,6 +6362,16 @@ def main() -> int:
     targets = itertools.chain([first_target], targets)
 
     run_id = str(uuid.uuid4())
+    identity_bundles = []
+    if getattr(args, "identity_snapshot_import", []):
+        from identity_snapshot import load_bundle
+        try:
+            identity_bundles = [load_bundle(path, run_id=run_id) for path in args.identity_snapshot_import]
+            if len({bundle["header"]["snapshot_id"] for bundle in identity_bundles}) != len(identity_bundles):
+                raise ValueError("identity_import_duplicate_snapshot")
+        except (OSError, ValueError):
+            print("input error: invalid, unsafe or oversized identity snapshot import; verify its contract and private file.", file=sys.stderr)
+            return EXIT_FAILURE
     started_at = datetime.now(tz=UTC)
 
     temp_artifact: str | None = None
@@ -6493,10 +6513,23 @@ def main() -> int:
             },
         },
     }
-    if int(run_meta_record["schema_version"]) >= 2:
-        run_meta_record["artifact_features"] = ["direct_permissions_v1"]
+    features = ["direct_permissions_v1"] if int(run_meta_record["schema_version"]) >= 2 else []
+    if identity_bundles:
+        features.append(identity_contract.CONTRACT)
+        run_meta_record["schema_version"] = 2
+        run_meta_record["collection_context"]["metadata"]["identity_assessment"] = {
+            "contract": identity_contract.CONTRACT, "requested": True, "snapshots": len(identity_bundles),
+            "source": "windows_snapshot_import", "origin_verified": False,
+        }
+    if features:
+        run_meta_record["artifact_features"] = features
     try:
         writer.emit(run_meta_record)
+        if identity_bundles:
+            from identity_snapshot import bundle_records
+            for bundle in identity_bundles:
+                for record in bundle_records(bundle):
+                    writer.emit(record)
     except (OSError, ArtifactSpoolLimitError) as exc:
         return _abort_collection_output(writer, temp_artifact=temp_artifact, error=exc)
 

@@ -21,7 +21,8 @@ RUN groupadd --gid 10001 collector && \
 
 ENV TMPDIR=/data
 
-COPY --chown=collector:collector collector_entrypoint.py share_sentinel_collector.py share_sentinel_sharepoint.py ./
+COPY --chown=collector:collector collector_entrypoint.py share_sentinel_collector.py share_sentinel_sharepoint.py \
+    identity_contract.py identity_snapshot.py windows_identity.py share_sentinel_identity.py ./
 COPY --chown=collector:collector sharepoint ./sharepoint
 
 USER collector

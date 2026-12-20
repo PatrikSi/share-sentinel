@@ -110,6 +110,8 @@ class _FakeConn:
             return _FakeResult(self._run_row)
         if "SELECT COUNT(*) FROM endpoints" in query:
             return _FakeResult((0, 0, 0, 0))
+        if "SELECT EXISTS(SELECT 1 FROM ingest_errors" in query:
+            return _FakeResult((False,))
         if "UPDATE scan_runs" in query and "collection_context" in query:
             self.collection_context_updates.append(_params)
             return _FakeResult(None)
@@ -823,7 +825,15 @@ def test_process_job_checkpoints_and_heartbeats_for_every_consumed_ndjson_line(m
     assert heartbeats[-1] == ("idle", None)
 
 
-def test_process_job_records_non_object_ndjson_and_continues(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "malformed,message",
+    [
+        ("[1,2,3]", "record must be a JSON object"),
+        ('{"type":[]}', "unknown record type"),
+        ('{"type":{}}', "unknown record type"),
+    ],
+)
+def test_process_job_records_non_object_ndjson_and_continues(monkeypatch, malformed, message) -> None:
     run_id = "11111111-1111-1111-1111-111111111111"
     project_id = "22222222-2222-2222-2222-222222222222"
     run_row = (project_id, "artifact.ndjson", "UPLOADED", {}, {"line_offset": 0}, "application/x-ndjson", 64)
@@ -846,7 +856,7 @@ def test_process_job_records_non_object_ndjson_and_continues(monkeypatch) -> Non
         lambda *_args: _FakeBody(
             _framed_lines(
                 run_id,
-                "[1,2,3]\n",
+                malformed + "\n",
                 f'{{"type":"endpoint","run_id":"{run_id}","endpoint_key":"host:445"}}\n',
             )
         ),
@@ -868,7 +878,7 @@ def test_process_job_records_non_object_ndjson_and_continues(monkeypatch) -> Non
     assert len(endpoint_records) == 1
     assert len(captured_errors) == 1
     assert captured_errors[0][2] == main.CONSUMER_UNCLASSIFIED_RECORD_ERROR
-    assert captured_errors[0][3] == "record must be a JSON object"
+    assert captured_errors[0][3] == message
 
 
 def test_process_job_uses_persisted_summary_instead_of_producer_claim(monkeypatch) -> None:
@@ -1075,9 +1085,7 @@ def test_process_job_preserves_shutdown_control_flow_from_monitoring_evaluation(
 
     main._shutdown_event.clear()
     try:
-        result = main.process_job(
-            {"run_id": run_id, "project_id": project_id, "artifact_key": "artifact.ndjson"}
-        )
+        result = main.process_job({"run_id": run_id, "project_id": project_id, "artifact_key": "artifact.ndjson"})
     finally:
         main._shutdown_event.clear()
 
@@ -1154,9 +1162,7 @@ def test_process_job_skipped_monitoring_completion_never_persists_summary_as_las
     monkeypatch.setattr(main, "write_audit", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(main, "_write_worker_heartbeat", lambda *_args, **_kwargs: None)
 
-    result = main.process_job(
-        {"run_id": run_id, "project_id": project_id, "artifact_key": "artifact.ndjson"}
-    )
+    result = main.process_job({"run_id": run_id, "project_id": project_id, "artifact_key": "artifact.ndjson"})
 
     assert result == "complete"
     assert [status for status, _last_error, _progress in status_updates] == ["INGESTING", "COMPLETE"]

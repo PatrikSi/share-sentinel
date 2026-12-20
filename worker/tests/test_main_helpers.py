@@ -206,6 +206,7 @@ def test_clear_persisted_ingest_inventory_removes_all_resumable_rows(monkeypatch
     main.clear_persisted_ingest_inventory(_Conn(), "run-1")
 
     assert [statement for statement, _params in statements] == [
+        "DELETE FROM identity_snapshots WHERE run_id = %s",
         "DELETE FROM permission_entries WHERE run_id = %s",
         "DELETE FROM permission_assessments WHERE run_id = %s",
         "DELETE FROM permission_principals WHERE run_id = %s",
@@ -216,7 +217,7 @@ def test_clear_persisted_ingest_inventory_removes_all_resumable_rows(monkeypatch
         "UPDATE scan_runs SET collection_context = '{}'::jsonb WHERE id = %s",
     ]
     assert all(params == ("run-1",) for _statement, params in statements)
-    assert checkpoint_statement_counts == [2, 4, 6, 8]
+    assert checkpoint_statement_counts == [3, 5, 7, 9]
 
 
 def test_read_json_compat_bytes_rejects_gzip_payloads_over_limit() -> None:
@@ -1283,6 +1284,61 @@ def test_validate_record_normalizes_canonical_collection_context() -> None:
     assert context["discovery_completeness"] == "non_authoritative"
 
 
+@pytest.mark.parametrize("cloud", ["global", "gcc-high", "dod", "china"])
+def test_auth_context_preserves_explicit_graph_cloud(cloud) -> None:
+    assert main._normalize_auth_context({"cloud": cloud}) == {"cloud": cloud}
+
+
+def test_auth_context_does_not_infer_default_cloud_for_unknown_input() -> None:
+    assert main._normalize_auth_context({}) == {}
+    with pytest.raises(ValueError, match="auth_context.cloud"):
+        main._normalize_auth_context({"cloud": "unrecognized"})
+
+
+@pytest.mark.parametrize("record_type", ["identity_node", "membership_edge", "identity_snapshot_end"])
+@pytest.mark.parametrize("missing", ["run_id", "snapshot_id"])
+def test_identity_record_missing_envelope_scope_is_a_record_error(record_type, missing) -> None:
+    record = {
+        "type": record_type,
+        "contract": "identity_membership_v1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "snapshot_id": "22222222-2222-4222-8222-222222222222",
+    }
+    del record[missing]
+    valid, reason = main.validate_record(record)
+    assert valid is False and reason == "identity_record_fields_invalid"
+
+
+@pytest.mark.parametrize("record_type", [[], {}])
+def test_unhashable_record_type_is_a_record_error(record_type) -> None:
+    assert main.validate_record({"type": record_type}) == (False, "unknown record type")
+
+
+def test_identity_provenance_url_becomes_a_static_record_diagnostic() -> None:
+    record = {
+        "type": "identity_snapshot",
+        "contract": "identity_membership_v1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "snapshot_id": "22222222-2222-4222-8222-222222222222",
+        "provider": "entra_id",
+        "issuer": {"namespace": "entra_tenant", "id": "33333333-3333-4333-8333-333333333333", "cloud": "global"},
+        "scope_kind": "selected_groups",
+        "roots": [{"native_id": "44444444-4444-4444-8444-444444444444"}],
+        "started_at": "2026-12-20T00:00:00Z",
+        "as_of": "2026-12-20T00:00:00Z",
+        "expires_at": "2026-12-21T00:00:00Z",
+        "provenance": {
+            "method": "synthetic",
+            "collector": "test",
+            "collector_version": "1",
+            "consistency": "non_transactional_listing",
+            "reference": "source https://user:synthetic@example.invalid/?sig=synthetic",
+        },
+    }
+    assert main.validate_record(record) == (False, "identity_url_metadata_rejected")
+    assert main._record_validation_error_code(record) == "IDENTITY_EVIDENCE_INVALID"
+
+
 def test_validate_record_accepts_network_collector_run_meta_byte_limit() -> None:
     record = {
         "type": "run_meta",
@@ -2346,9 +2402,10 @@ def test_recovered_job_graceful_shutdown_is_not_persisted_as_failure(monkeypatch
         ),
     )
 
-    assert main._process_recovered_job_safely(
-        {"job_type": "ingest", "run_id": "11111111-1111-1111-1111-111111111111"}
-    ) == "shutdown"
+    assert (
+        main._process_recovered_job_safely({"job_type": "ingest", "run_id": "11111111-1111-1111-1111-111111111111"})
+        == "shutdown"
+    )
 
 
 def test_recovery_failure_logging_is_rate_limited_per_bounded_job_key(monkeypatch) -> None:
@@ -2407,9 +2464,7 @@ def test_monitoring_recovery_dispatch_failure_schedules_bounded_durable_retry(mo
     monkeypatch.setattr(
         main,
         "write_audit",
-        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append(
-            (action, metadata)
-        ),
+        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append((action, metadata)),
     )
 
     assert main._persist_monitoring_recovery_dispatch_failure(
@@ -2503,9 +2558,7 @@ def test_ingest_recovery_dispatch_failure_is_classified_and_persisted(
     monkeypatch.setattr(
         main,
         "write_audit",
-        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append(
-            (action, metadata)
-        ),
+        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append((action, metadata)),
     )
     conn = Conn()
 
@@ -2527,9 +2580,7 @@ def test_ingest_recovery_dispatch_failure_is_classified_and_persisted(
     assert "recovery_claimed_by" not in progress
     assert audits[0][0] == expected_audit_action
     assert bool(source_registrations) is expected_source_registered
-    assert audits[0][1]["source_id"] == (
-        "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" if expected_source_registered else None
-    )
+    assert audits[0][1]["source_id"] == ("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" if expected_source_registered else None)
     assert checkpoint_phases[0] == "ingest_recovery_claim_loaded"
     assert checkpoint_phases[-1] == "ingest_recovery_failure_persisted"
     assert conn.commits == 1
@@ -2605,9 +2656,7 @@ def test_comparison_recovery_dispatch_failure_preserves_retryable_job(monkeypatc
     monkeypatch.setattr(
         main,
         "write_audit",
-        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append(
-            (action, metadata)
-        ),
+        lambda _conn, _project_id, action, _object_type, _object_id, metadata: audits.append((action, metadata)),
     )
     monkeypatch.setattr(
         main,

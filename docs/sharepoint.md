@@ -7,7 +7,7 @@ SharePoint collection supports two different assessment perspectives. Keep them 
 - **Application tenant inventory** is intended for scheduled monitoring. It runs unattended with an Entra application and enumerates the sites available to that application's granted `Sites.Read.All` permission.
 - **Delegated user view** is a quick, security-trimmed assessment of which metadata one signed-in identity can enumerate. It is useful for access reviews but is not an authoritative tenant inventory or a content-read test.
 
-The default collector writes the schema-v1 NDJSON format used by the rest of Share Sentinel. Enabling direct permission evidence declares schema v2 and the `direct_permissions_v1` artifact feature in the first record. A SharePoint site is an endpoint, a document library is a `sharepoint_library` resource, and folders/files are items. Stable Graph site, drive, and driveItem IDs are retained separately from display paths so moves and renames remain correlatable.
+The default collector writes the schema-v1 NDJSON format used by the rest of Share Sentinel. Enabling direct permission evidence declares schema v2 and the `direct_permissions_v1` artifact feature in the first record. Opt-in [selected-group identity snapshots](identity-snapshots.md) independently declare schema2 and `identity_membership_v1`; they require separate directory-read permissions and do not compute effective access. A SharePoint site is an endpoint, a document library is a `sharepoint_library` resource, and folders/files are items. Stable Graph site, drive, and driveItem IDs are retained separately from display paths so moves and renames remain correlatable.
 
 ## Install and run
 

@@ -17,6 +17,8 @@ NFS collection separates transport, RPC, export discovery, namespace enumeration
 
 Permission completeness requires authoritative structural completion. Directory/group membership expansion is deferred until a collector can obtain the additional provider permissions and publish complete, provenance-backed, cycle-safe membership evidence; partial name matching is not accepted.
 
+[ADR 0014](0014-run-owned-identity-membership-evidence.md) extends this decision for optional collection and bounded inspection of run-owned membership snapshots. Partial observations remain historical evidence and do not relax effective-access prerequisites or authorize broader consent.
+
 ## Consequences
 
 - Sovereign-cloud tokens and URLs cannot silently cross into a different Graph or SharePoint environment.

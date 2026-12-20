@@ -458,7 +458,7 @@ class GraphClient:
                         code="transport_failure",
                         retryable=True,
                     ) from exc
-                self._wait_before_retry(attempt, retry_after=None)
+                self._wait_before_retry(attempt, retry_after=None, attempt_budget=effective_attempt_budget)
                 continue
 
             request_id = (
@@ -492,6 +492,7 @@ class GraphClient:
                     self._wait_before_retry(
                         attempt,
                         retry_after=retry_after,
+                        attempt_budget=effective_attempt_budget,
                     )
                     continue
                 code = "throttled" if response.status_code == 429 else "transient_failure"
@@ -512,7 +513,7 @@ class GraphClient:
                         code="transport_failure",
                         retryable=True,
                     ) from exc
-                self._wait_before_retry(attempt, retry_after=None)
+                self._wait_before_retry(attempt, retry_after=None, attempt_budget=effective_attempt_budget)
                 continue
             if 200 <= response.status_code < 300:
                 return payload
@@ -602,7 +603,9 @@ class GraphClient:
         if callable(close):
             close()
 
-    def _wait_before_retry(self, attempt: int, *, retry_after: float | None) -> None:
+    def _wait_before_retry(
+        self, attempt: int, *, retry_after: float | None, attempt_budget: GraphAttemptBudget | None = None
+    ) -> None:
         exponential_cap = min(
             self.max_retry_delay,
             self.backoff_base * (2 ** min(max(0, attempt - 1), 16)),
@@ -610,6 +613,11 @@ class GraphClient:
         jittered = exponential_cap * max(0.0, min(1.0, float(self._random())))
         delay = max(jittered, retry_after or 0.0)
         delay = min(delay, self.max_retry_delay)
+        # Scoped collectors may impose a tighter time budget than the client.
+        # Do not sleep past it, or retry earlier than a required Retry-After.
+        allow_wait = getattr(attempt_budget, "allow_retry_wait", None)
+        if callable(allow_wait) and not allow_wait(delay):
+            raise GraphAPIError(status_code=None, code="request_budget_exhausted", retryable=False)
         with self._stats_lock:
             self._retry_count += 1
         self._sleep(delay)

@@ -26,7 +26,7 @@ import ijson
 import psycopg
 import redis
 
-from worker import monitoring
+from worker import identity_contract, identity_ingest, monitoring
 from worker.policy_configuration import freeze_policy_snapshot
 from worker.policy_contract import POLICY_BY_ID
 
@@ -429,6 +429,7 @@ SENSITIVE_PROVIDER_METADATA_KEY_STEMS = {
 AUTH_CONTEXT_TEXT_FIELDS = {
     "auth_mode",
     "auth_type",
+    "cloud",
     "tenant_id",
     "tenant_name",
     "user_id",
@@ -488,6 +489,10 @@ FINDING_POLICIES = {key: dict(value) for key, value in POLICY_BY_ID.items()}
 
 def _record_validation_error_code(record: dict[str, Any]) -> str:
     record_type = record.get("type")
+    if not isinstance(record_type, str):
+        return CONSUMER_UNCLASSIFIED_RECORD_ERROR
+    if record_type in identity_contract.RECORD_TYPES:
+        return identity_ingest.ERROR_CODE
     if record_type in PERMISSION_RECORD_TYPES:
         return "PERMISSION_EVIDENCE_INVALID"
     if record_type in {"endpoint", "resource"}:
@@ -4274,6 +4279,7 @@ def update_run_status(
 def clear_persisted_ingest_inventory(conn: psycopg.Connection, run_id: str) -> None:
     """Remove resumable rows after terminal artifact provenance/framing rejection."""
 
+    conn.execute("DELETE FROM identity_snapshots WHERE run_id = %s", (run_id,))
     conn.execute("DELETE FROM permission_entries WHERE run_id = %s", (run_id,))
     conn.execute("DELETE FROM permission_assessments WHERE run_id = %s", (run_id,))
     _checkpoint_worker_activity(phase="ingest_cleanup_permission_assessments", progress=False)
@@ -4991,6 +4997,10 @@ def _normalize_auth_context(raw_auth: Any) -> dict[str, Any]:
             continue
         if field == "token_expiration":
             value = _normalize_token_expiration(raw_value, field="auth_context.token_expiration")
+        elif field == "cloud":
+            value = _normalize_optional_provider_text(raw_value, PROVIDER_METADATA_MAX_TEXT_LENGTH)
+            if value not in identity_contract.CLOUDS:
+                raise ValueError("field auth_context.cloud must identify a supported Graph cloud")
         else:
             value = _normalize_optional_provider_text(raw_value, PROVIDER_METADATA_MAX_TEXT_LENGTH)
         if value is not None:
@@ -5728,12 +5738,19 @@ def _normalize_permission_entry(rec: dict[str, Any]) -> None:
 
 def validate_record(rec: dict[str, Any]) -> tuple[bool, str | None]:
     rec_type = rec.get("type")
-    if rec_type not in {"run_meta", "endpoint", "resource", "item", "error", "run_end"} | PERMISSION_RECORD_TYPES:
+    if not isinstance(rec_type, str) or rec_type not in {"run_meta", "endpoint", "resource", "item", "error", "run_end"} | PERMISSION_RECORD_TYPES | identity_contract.RECORD_TYPES:
         return False, "unknown record type"
     try:
         _reject_secret_keys(rec, field="record")
     except ValueError as exc:
         return False, str(exc)
+
+    if rec_type in identity_contract.RECORD_TYPES:
+        try:
+            identity_ingest.validate_envelope(rec)
+        except ValueError as exc:
+            return False, str(exc)
+        return True, None
 
     if rec_type == "item":
         try:
@@ -11099,10 +11116,16 @@ def process_job(fields: dict[str, str]) -> str:
                     if len(error_batch) >= BATCH_SIZE:
                         flush_error_batch(conn, error_batch)
                     return
-                rec = _bind_record_to_ingest_run(rec, run_id)
+                # Identity evidence has its own strict run/snapshot envelope;
+                # preserve it so a foreign or missing scope becomes a record
+                # diagnostic rather than a silently rebound assertion.
+                if not (isinstance(rec.get("type"), str) and rec["type"] in identity_contract.RECORD_TYPES):
+                    rec = _bind_record_to_ingest_run(rec, run_id)
 
                 valid, reason = validate_record(rec)
                 if not valid:
+                    if isinstance(rec.get("type"), str) and rec["type"] in identity_contract.RECORD_TYPES:
+                        identity_ingest.note_record_error(conn, run_id, rec)
                     error_batch.append(
                         build_ingest_error_row(
                             run_id,
@@ -11234,6 +11257,17 @@ def process_job(fields: dict[str, str]) -> str:
                     counts["errors"] += 1
                     if len(error_batch) >= BATCH_SIZE:
                         flush_error_batch(conn, error_batch)
+                elif rec_type in identity_contract.RECORD_TYPES:
+                    try:
+                        if artifact_schema_version != 2 or identity_contract.CONTRACT not in artifact_features:
+                            raise ValueError("identity evidence requires schema_version2 and artifact feature identity_membership_v1")
+                        identity_ingest.consume_record(conn, run_id, rec)
+                    except ValueError as exc:
+                        identity_ingest.note_record_error(conn, run_id, rec)
+                        error_batch.append(build_ingest_error_row(run_id, "error", identity_ingest.ERROR_CODE, str(exc), None, None, None))
+                        counts["errors"] += 1
+                        if len(error_batch) >= BATCH_SIZE:
+                            flush_error_batch(conn, error_batch)
                 elif rec_type in PERMISSION_RECORD_TYPES:
                     if artifact_schema_version != 2 or "direct_permissions_v1" not in artifact_features:
                         error_batch.append(
@@ -11436,6 +11470,16 @@ def process_job(fields: dict[str, str]) -> str:
             flush_item_batch(conn, item_batch)
             flush_permission_entries()
             flush_error_batch(conn, error_batch)
+            if identity_contract.CONTRACT in artifact_features or (
+                counts["errors"] and identity_ingest.has_record_errors(conn, run_id)
+            ):
+                identity_summary = identity_ingest.reconcile_run(conn, run_id)
+                conn.execute(
+                    """UPDATE scan_runs SET collection_context=jsonb_set(COALESCE(collection_context,'{}'::jsonb),'{metadata}',
+                       (CASE WHEN jsonb_typeof(collection_context->'metadata')='object' THEN collection_context->'metadata' ELSE '{}'::jsonb END)
+                       || jsonb_build_object('identity_assessment',%s::jsonb),true) WHERE id=%s""",
+                    (json.dumps(identity_summary), run_id),
+                )
             if artifact_schema_version == 2 and "direct_permissions_v1" in artifact_features:
                 reconcile_permission_evidence_integrity(conn, run_id)
                 checkpoint_shutdown_if_requested()

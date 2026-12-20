@@ -14,11 +14,15 @@ def main() -> None:
     if arguments[:1] == ["sharepoint"]:
         script = application_dir / "share_sentinel_sharepoint.py"
         arguments = arguments[1:]
+    elif arguments[:1] == ["identity"]:
+        script = application_dir / "share_sentinel_identity.py"
+        arguments = arguments[1:]
     else:
         if arguments[:1] in (["--help"], ["-h"]):
             print(
                 "Collector modes: SMB/NFS options are the default; "
-                "use 'sharepoint --help' for SharePoint Online inventory.\n",
+                "use 'sharepoint --help' for SharePoint Online inventory, "
+                "or 'identity --help' for native Windows process-token export.\n",
                 flush=True,
             )
         script = application_dir / "share_sentinel_collector.py"

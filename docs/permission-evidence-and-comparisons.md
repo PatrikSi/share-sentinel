@@ -75,7 +75,7 @@ Principal pages and permission-entry detail are bounded independently. A truncat
 
 A provider-computed resource verdict is accepted only from one complete, untruncated assessment that explicitly declares effective-access semantics, complete principal resolution, no omitted or unknown entries, and a recognized decision. Provider denial additionally requires explicit negative-conclusion support. Filtering to one principal intentionally disables that resource-wide verdict because the filtered page is not the full assessment.
 
-The bundled collectors do not currently emit complete, provenance-bearing group membership snapshots. Share Sentinel therefore does not infer transitive group access. `Sites.Read.All` and `Files.Read.All` do not authorize directory membership expansion, and hidden memberships require additional privileges and still need explicit completeness handling.
+Optional [identity snapshots](identity-snapshots.md) now preserve bounded, provenance-bearing positive membership observations separately from direct permissions. Graph selected-group collection remains semantically partial because of caller visibility and documented provider omissions; Windows process-token observations do not describe the remote SMB token. Share Sentinel does not infer current transitive access from those paths. `Sites.Read.All` and `Files.Read.All` do not authorize directory expansion; hidden memberships require separately granted privileges and explicit completeness handling.
 
 ## Materialized run comparisons
 

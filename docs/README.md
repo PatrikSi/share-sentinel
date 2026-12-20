@@ -16,6 +16,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Permission evidence and run comparisons](./permission-evidence-and-comparisons.md)
 - [Continuous monitoring and findings](./monitoring-and-findings.md)
 - [Project policy settings](./project-policy-settings.md)
+- [Identity and membership snapshots](./identity-snapshots.md)
 - [Local security validation contracts](./security-validation.md)
 - [Dependency failure and recovery validation](./dependency-failure-testing.md)
 - [Durable project notifications](./notifications.md)

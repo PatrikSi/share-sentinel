@@ -9,6 +9,8 @@ The SharePoint workflow inventories sites, document libraries, filenames, folder
 
 ## SharePoint Online
 
+Opt-in [identity and membership snapshots](../docs/identity-snapshots.md) support selected Graph group UUIDs and explicit Windows SID export/import. They remain separate from direct permissions and never grant application access or compute remote effective rights. `python share_sentinel_identity.py --help` describes the Windows-only local process-token exporter; `collector_entrypoint.py identity --help` dispatches the same command.
+
 Run the source script directly:
 
 ```bash

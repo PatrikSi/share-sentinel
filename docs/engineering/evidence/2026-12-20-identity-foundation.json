@@ -1,0 +1,397 @@
+{
+  "unit": "E5 identity snapshot collection, contract and run-owned storage foundation",
+  "baseline_commit": "aaeb98d44d9aeb40103d03fb02748f62c9f50ae8",
+  "files": [
+    {
+      "path": "api/alembic/versions/0026_identity_snapshots.py",
+      "sha256": "97e4da2f14d851d5308471cc1d067acea26b8030b6a70985c1919f3ffb97bc55"
+    },
+    {
+      "path": "api/app/identity_contract.py",
+      "sha256": "0a60d10940c947693f6dd1fc627f23fb1179055a627f3f09d90425f5eb314c93"
+    },
+    {
+      "path": "api/app/identity_models.py",
+      "sha256": "275afc6245a8f25486b4c3bc6993d097f0027f87fddce395619d3abfd48be281"
+    },
+    {
+      "path": "api/tests/test_identity_contract.py",
+      "sha256": "8f5f6057cc6091413d870ff8912ee4f081508612a0dd76dee99e8d46242fb8b6"
+    },
+    {
+      "path": "api/tests/test_identity_ingest_postgres.py",
+      "sha256": "f2021d422b37b6fc77163d82c40764710d56a9eaafc88ce8cfbda235e239e231"
+    },
+    {
+      "path": "collector/Dockerfile",
+      "sha256": "760b99be93a8c13cc8a5ebc2d5c3e57c4979d618345984123b9ef61fd21c215c"
+    },
+    {
+      "path": "collector/README.md",
+      "sha256": "8f80c094f416ffb5f69a373bffb745c0c87cc8d1c453b5c3a1ab62a1128a3e2c"
+    },
+    {
+      "path": "collector/collector_entrypoint.py",
+      "sha256": "fcee19aa1312b3f4cfba1856009ec0200b55f868e19a20c5e78d918df689e5b0"
+    },
+    {
+      "path": "collector/identity_contract.py",
+      "sha256": "0a60d10940c947693f6dd1fc627f23fb1179055a627f3f09d90425f5eb314c93"
+    },
+    {
+      "path": "collector/identity_snapshot.py",
+      "sha256": "884340773c1de5a2974ebc7ce5cfac299143e6d3652c42812fc707a863ab07e3"
+    },
+    {
+      "path": "collector/share_sentinel_collector.py",
+      "sha256": "e625a8e1399108bf43a628b72cf9b453d35679c58416608fec336cdbe27035ef"
+    },
+    {
+      "path": "collector/share_sentinel_identity.py",
+      "sha256": "033d0e1c52414fed95fd66581a31f9f36a58813931bcc35c6488460ea215fe6b"
+    },
+    {
+      "path": "collector/share_sentinel_sharepoint.py",
+      "sha256": "9da14d8cc6b246c6996bd37bb8c3c1ecf9eb094a9f83eb68215f58425429d137"
+    },
+    {
+      "path": "collector/sharepoint/graph.py",
+      "sha256": "f99eb72db7d54f45afd3afe7feec928f32e38eac16b070b6d692fd5ec9ed3c2d"
+    },
+    {
+      "path": "collector/sharepoint/identities.py",
+      "sha256": "bc86b6f9dc1604383d9a73c60b2bae411a0c3c40b240eab370a4912aba103976"
+    },
+    {
+      "path": "collector/tests/test_identity_collection.py",
+      "sha256": "3ad33513336b86933e129e1a79f0b1db235f350457d354db1a00189abcf449d6"
+    },
+    {
+      "path": "collector/windows_identity.py",
+      "sha256": "8d9291c7f7b93e6cf3d87ee071d9208bcda7ea4889dc92cb28d483cfce73aa74"
+    },
+    {
+      "path": "docs/identity-snapshots.md",
+      "sha256": "624033a7d6890ddac4cea149bd72879d9c77f695080ff13f2b80b10a84f73407"
+    },
+    {
+      "path": "docs/permission-evidence-and-comparisons.md",
+      "sha256": "34ca83b67c9c041d08be2a285f2b8efadb747ae7b27b8225c11ac37d00fcbac7"
+    },
+    {
+      "path": "docs/sharepoint.md",
+      "sha256": "be99787d5870db4c51279d6af2eac080d12c8790508ceec8701931f647a92faf"
+    },
+    {
+      "path": "scripts/validate-ndjson.py",
+      "sha256": "28b1fe82b9af42ef0bcf8cedc8142b355c52b1ad73f6495cba66c693cf5b4513"
+    },
+    {
+      "path": "worker/tests/test_main_helpers.py",
+      "sha256": "ec67e72c40eedfe653d1c929dd796ee4051248a2f23ed2cb3f37c3a743952861"
+    },
+    {
+      "path": "worker/tests/test_main_process_job.py",
+      "sha256": "3d39c34546c134441e51a6617a64c563d0f994107f1144c376e014dc73c7e3ed"
+    },
+    {
+      "path": "worker/tests/test_validate_ndjson_tool.py",
+      "sha256": "e924b5d5f42e5e9bf5801f83fc32d6e1b12f5c12df8f5ec667c6f54439ce1fce"
+    },
+    {
+      "path": "worker/worker/identity_contract.py",
+      "sha256": "0a60d10940c947693f6dd1fc627f23fb1179055a627f3f09d90425f5eb314c93"
+    },
+    {
+      "path": "worker/worker/identity_ingest.py",
+      "sha256": "14bce6d1ceaf1efe7939f39323c36e5b41e1acdb26c09d024e488fe17bc21149"
+    },
+    {
+      "path": "worker/worker/main.py",
+      "sha256": "4eda0219272729529ef75b51dd8e16f7857f904f8f81daf6c87241f6373a2b9c"
+    },
+    {
+      "path": "api/app/models.py",
+      "sha256": "91e3017516ba0a48f67da8aa6afdaee3ec5a653cd82e53778062a959233ac85e"
+    }
+  ],
+  "foundation_manifest_sha256": "43779a01243c1df627fc0d9996762767c09b63c4f8d948423b424946be1f5813",
+  "file_set_sha256": "dc102bff60ad53028df9c7eb78495adc00144f4356fad4f8b57d00865cf04cf0",
+  "scope": "Optional Graph selected-group collection, native Windows process-token export/SID import, schema2 record validation, run-owned snapshot/node/edge migration and resumable worker ingestion. Read API/UI are separate increments.",
+  "independent_review": {
+    "reviewer": "root, separate from collector/storage implementation owner",
+    "source_scope": "All model/migration/shared-contract/worker hooks, collector/writer/validator integration and final nine-path Windows/provenance correction reviewed.",
+    "native_runs": [
+      {
+        "component": "api",
+        "exit_code": 0,
+        "log_sha256": "de3d551a02e10bdc6498bd49a7aebf0bb9eaa66a91a379467b4d97cd825febdc",
+        "result": "56 passed in 1.84s"
+      },
+      {
+        "component": "worker",
+        "exit_code": 0,
+        "log_sha256": "3a627b852589f791d5db0150aef9288220a951f3fa54886fc626e2b744a48043",
+        "result": "451 passed in 8.42s"
+      },
+      {
+        "component": "collector",
+        "exit_code": 0,
+        "log_sha256": "b30b8b508bdd5200b50590877146c2f85310fa15c731477916ece4849a859016",
+        "result": "544 passed, 2 skipped in 17.29s"
+      }
+    ],
+    "architecture_review": {
+      "reviewer": "Separate API owner",
+      "result": "No contradiction with approved proposal, actual consumer, peer foundation and consent/cloud/native-export source. No native Windows/live vendor claim.",
+      "files": [
+        {
+          "path": "docs/adr/0014-run-owned-identity-membership-evidence.md",
+          "sha256": "7444ea4572f3aae7150035c2ee236363baf4c5d5484418f83efdc0b12b6d1a1f"
+        },
+        {
+          "path": "docs/adr/0011-collector-trust-boundaries.md",
+          "sha256": "0312b67cb2e607822a1b43d51997e98653363719543f2321095e0f4840c71dad"
+        }
+      ]
+    }
+  },
+  "exact_staged_api": {
+    "staged_tree": "38c4c32989bcf5a4173425cf4f73dded19215899",
+    "passed": 2145,
+    "skipped": 0,
+    "seconds": 238.1,
+    "runtime": "Pinned Python3.15.3 and fresh sequential API/worker/collector hashed development union, pip check0; actual disposable PostgreSQL19/Redis8.12.2, UID1000/2CPU/2GiB.",
+    "command": "python -m pytest -q -p no:cacheprovider --tb=short",
+    "log_sha256": "bdc065bd4430240c7e5fe4075456c17cc3794cfc710be00f77bda84c6a577aa9",
+    "command_artifact_sha256": "4579bb6f54a25a48e505ac6c31397ec59212261965fd93393fb60cbf528d9dee",
+    "database_environment": "All eleven applicable native PostgreSQL URLs, security/dependency Redis and locked worker interpreter configured."
+  },
+  "author_migration": {
+    "database": "e5_migration_6862872ff324",
+    "scope": "new synthetic disposable database; actual Alembic chain only",
+    "steps": [
+      {
+        "action": "upgrade",
+        "target": "0025_inventory_search_index",
+        "exit_code": 0
+      },
+      {
+        "action": "upgrade",
+        "target": "head",
+        "exit_code": 0
+      },
+      {
+        "action": "downgrade",
+        "target": "0025_inventory_search_index",
+        "exit_code": 0
+      },
+      {
+        "action": "upgrade",
+        "target": "head",
+        "exit_code": 0
+      }
+    ],
+    "cleaned_up": true,
+    "revision": "0026_identity_snapshots",
+    "identity_tables": [
+      "identity_membership_edges",
+      "identity_snapshot_nodes",
+      "identity_snapshots"
+    ],
+    "migration_sha256": "97e4da2f14d851d5308471cc1d067acea26b8030b6a70985c1919f3ffb97bc55",
+    "elapsed_seconds": 4.176
+  },
+  "collector_image": {
+    "image": "share-sentinel-next-20261220-collector:e5-final",
+    "image_scope": "isolated assessment/implementation candidate, not deployed/published",
+    "checks": [
+      {
+        "name": "network_help",
+        "exit_code": 0,
+        "command": [
+          "docker",
+          "run",
+          "--workdir",
+          "/opt/share-sentinel",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--memory",
+          "256m",
+          "--memory-swap",
+          "256m",
+          "--cpus",
+          "1",
+          "--pids-limit",
+          "64",
+          "--tmpfs",
+          "/data:rw,noexec,nosuid,size=33554432,uid=10001,gid=10001",
+          "share-sentinel-next-20261220-collector:e5-final",
+          "--help"
+        ]
+      },
+      {
+        "name": "sharepoint_help",
+        "exit_code": 0,
+        "command": [
+          "docker",
+          "run",
+          "--workdir",
+          "/opt/share-sentinel",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--memory",
+          "256m",
+          "--memory-swap",
+          "256m",
+          "--cpus",
+          "1",
+          "--pids-limit",
+          "64",
+          "--tmpfs",
+          "/data:rw,noexec,nosuid,size=33554432,uid=10001,gid=10001",
+          "share-sentinel-next-20261220-collector:e5-final",
+          "sharepoint",
+          "--help"
+        ]
+      },
+      {
+        "name": "identity_help",
+        "exit_code": 0,
+        "command": [
+          "docker",
+          "run",
+          "--workdir",
+          "/opt/share-sentinel",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--memory",
+          "256m",
+          "--memory-swap",
+          "256m",
+          "--cpus",
+          "1",
+          "--pids-limit",
+          "64",
+          "--tmpfs",
+          "/data:rw,noexec,nosuid,size=33554432,uid=10001,gid=10001",
+          "share-sentinel-next-20261220-collector:e5-final",
+          "identity",
+          "--help"
+        ]
+      },
+      {
+        "name": "imports_and_native_platform_guard",
+        "exit_code": 0,
+        "command": [
+          "docker",
+          "run",
+          "--workdir",
+          "/opt/share-sentinel",
+          "--rm",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--memory",
+          "256m",
+          "--memory-swap",
+          "256m",
+          "--cpus",
+          "1",
+          "--pids-limit",
+          "64",
+          "--tmpfs",
+          "/data:rw,noexec,nosuid,size=33554432,uid=10001,gid=10001",
+          "--entrypoint",
+          "python",
+          "share-sentinel-next-20261220-collector:e5-final",
+          "-c",
+          "import importlib.util, pathlib, tempfile; import identity_contract,identity_snapshot,windows_identity,share_sentinel_identity; from sharepoint import identities; assert not importlib.util.find_spec('pip'); assert identity_contract.CONTRACT=='identity_membership_v1'; directory=tempfile.mkdtemp(); output=pathlib.Path(directory)/'not-produced.json'; assert share_sentinel_identity.main(['--output',str(output)])==2; assert not output.exists(); print('identity imports and explicit native-Windows limit verified')"
+        ]
+      }
+    ],
+    "source_files_changed_since_build": [],
+    "image_id": "sha256:d43f7fd5324e466b58f865796becdb0bce5ea0b6e5b73e4ec9bbe42dceb54b6e",
+    "build_config_digest": "sha256:4f2bf1a0b4aaf4baf70fe4f3b01d79a32ed079344804c294449d0822da22bd0e",
+    "independent_root_source_check": {
+      "files": 9,
+      "mismatches": [],
+      "runtime": "Exact immutable local image ID, network disabled, read-only/cap-drop, 1 CPU/128 MiB; source hashes match final manifest."
+    }
+  },
+  "review_findings_closed": [
+    {
+      "finding": "parent-volume path checks did not bind CREATE_NEW actual target",
+      "closure": [
+        "atomic protected owner/SYSTEM DACL at CREATE_NEW",
+        "actual handle local volume GUID path + drive type + persistent ACL query before CRT/data write",
+        "READ_ATTRIBUTES and DELETE rights",
+        "post-create rejection/conversion failure deletes newly created empty target by handle; close attempted even when marking fails",
+        "static cleanup-incomplete operator code, no raw path/native error and no path-based unlink"
+      ],
+      "primary_sources": [
+        "https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfinalpathnamebyhandlew",
+        "https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationbyhandlew",
+        "https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle",
+        "https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_disposition_info"
+      ],
+      "native_windows_execution": "not run; native Windows gate remains required",
+      "original_windows_source_sha256": "9af95cf6503c6c64d901525a99d45c5bb86824afcd9b7c9f9d51da872fc94e97"
+    },
+    {
+      "rule": "reject URL-shaped strings anywhere in bounded metadata, including embedded/nested network URL forms",
+      "error_code": "identity_url_metadata_rejected",
+      "positive_scope": "bounded ordinary IDs,versions,source descriptions",
+      "limits": "not exhaustive detection of arbitrary text credentials; uploader remains responsible",
+      "new_dependencies": false
+    }
+  ],
+  "limitations": [
+    "Linux collector run has two explicit platform skips; native Windows token/DACL/WAM behavior was not run locally.",
+    "Graph transports are mocked; no live Graph/AD/SMB, consent or intended-cloud acceptance.",
+    "No new application runtime dependencies; shared contract copies are byte-verified, not a global mutable directory cache.",
+    "Membership/source origins are uploader assertions; expiry/completeness never grant application access or calculate effective access.",
+    "API/UI, D1 extraction, final images and merged-worker restore are separate unfinished programme units."
+  ],
+  "during_implementation_regressions_closed": [
+    "undeclared identity feature errors omitted from summary, including checkpoint resume",
+    "Graph cloud dropped from normalized authentication context",
+    "missing identity envelope keys raised KeyError",
+    "list/dict record type raised TypeError instead of a diagnostic",
+    "foreign identity node silently rebound to current run",
+    "Retry-After wait exceeded identity collection deadline",
+    "new collector identity modules missing from runtime COPY",
+    "path-checked Windows parent could redirect opened file before writing; actual handle now validated and empty-owned failure cleaned by handle",
+    "credential-bearing URL values under nonsensitive provenance key names were accepted; all URL-shaped provenance values now rejected statically"
+  ],
+  "documentation_paths": [
+    "docs/adr/0014-run-owned-identity-membership-evidence.md",
+    "docs/adr/0011-collector-trust-boundaries.md",
+    "docs/engineering/evidence/2026-12-20-identity-foundation.json",
+    "docs/engineering/work-log.md",
+    "docs/engineering/implementation-2026-12-20.md",
+    "docs/README.md"
+  ]
+}
