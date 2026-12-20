@@ -40,4 +40,29 @@ python -m pytest -q -p no:cacheprovider \
 
 Set `NOTIFICATIONS_TEST_DATABASE_URL` only in that isolated environment. The recorded complete focused run passes 82 tests without skips; an independent reviewer replayed the 61 cases that do not require PostgreSQL, including all actual SMTP/TLS and HTTPS cases. Published/deployed images, real recipients, external DNS/egress, live identity providers and production recovery remain separate checks.
 
-Two-API Redis-outage/admission/crash recovery, interrupted comparison/retention, artifact unlink failure, final merged-worker backup resume and full cross-feature image validation remain open in the programme ledger. Existing ASGI upload lost-ack/worker-redelivery security tests and operator restore rehearsals have their own narrower evidence; they are not silently relabelled as TCP/proxy or production fault campaigns.
+## Two API processes and Redis failure
+
+`api/tests/test_dependency_resilience_postgres.py` starts two actual Uvicorn processes with real HTTP, PostgreSQL and Redis clients. It uses a reserved non-listening loopback socket for deterministic Redis refusal, rather than stopping a shared server. Ordinary project reads remain available; login/export/upload admission fails closed with 503, without an artifact pointer/file or leaked local admission slot.
+
+The existing login-helper fallback counters are process-local. Recording two failures in process A blocks A but leaves B's helper counter empty; actual HTTP login returns 429 in A and remains fail-closed with 503 in B. This is not a globally available outage login service. With real Redis available, both APIs share export capacity. Killing only the process holding a lease leaves capacity reserved until its actual 30-second Redis-time expiry; the surviving API then acquires/releases it and continues project reads.
+
+## Interrupted retention and unlink recovery
+
+`api/tests/test_dependency_work_recovery_postgres.py` calls the actual retention/reconciliation functions on a fixture-owned project. A narrow barrier identifies the first committed deletion/audit, then the parent kills only that retention child. The committed row stays deleted, its artifact remains, no false batch-completion audit appears, and the dead connection releases its database lock. A newly generated plan removes the remaining two eligible runs; reconciliation removes the one orphan left by the crash. The newest run and every other project's run/artifact remain intact. This tests the operation functions; it does not bypass or replace the production CLI's reviewed fingerprint/approval flow.
+
+A separate case removes write permission from the three owned artifact directories while running as a non-root POSIX user. Actual OS unlink failures leave recoverable files and produce three failed cleanup audits plus `reconcile_required`; restoring directory permissions lets ordinary reconciliation converge. This is an actual filesystem error, not a mocked unlink.
+
+`test_dependency_fixture_cleanup_postgres.py` also injects fixture setup, seed, API-close and child-start failures. Every owned schema/engine/process/Pipe endpoint must be cleaned even when an earlier teardown raises. These regressions preserve two independently found test-harness cleanup corrections.
+
+Set `DEPENDENCY_RESILIENCE_TEST_DATABASE_URL` and `DEPENDENCY_RESILIENCE_TEST_REDIS_URL` only to the approved disposable PostgreSQL and loopback Redis services. From the locked cross-component environment, as a non-root POSIX user:
+
+```sh
+python -m pytest -q -p no:cacheprovider \
+  tests/test_dependency_resilience_postgres.py \
+  tests/test_dependency_work_recovery_postgres.py \
+  tests/test_dependency_fixture_cleanup_postgres.py
+```
+
+All eight repository cases pass on native Python 3.15.3/PostgreSQL 19/Redis 8.12.2, including the real lease-expiry wait. A separate reviewer replayed the four recovery cases and original four cleanup proofs, then reviewed the final portable regression copy. [Exact files and evidence](engineering/evidence/2026-12-20-process-recovery.json).
+
+Interrupted comparison, final merged-worker backup resume and full cross-feature image validation remain open in the programme ledger. ASGI upload lost-ack/worker-redelivery security tests and operator restore rehearsals retain their own narrower evidence; they are not relabelled as TCP/proxy or production fault campaigns.

@@ -17,6 +17,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Continuous monitoring and findings](./monitoring-and-findings.md)
 - [Project policy settings](./project-policy-settings.md)
 - [Local security validation contracts](./security-validation.md)
+- [Dependency failure and recovery validation](./dependency-failure-testing.md)
 - [Durable project notifications](./notifications.md)
 - [Dependency and image maintenance](./dependency-maintenance.md)
 - [UI loading, delivery and cache boundaries](./ui-performance-and-caching.md)

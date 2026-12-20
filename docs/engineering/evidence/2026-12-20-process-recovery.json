@@ -1,0 +1,63 @@
+{
+  "unit": "B4 two-process Redis and retention/artifact recovery contracts",
+  "baseline_commit": "a29754950e95d5a19c5b43b603e52026a2c40975",
+  "files": [
+    {
+      "path": "api/tests/test_dependency_resilience_postgres.py",
+      "sha256": "a2d37c256610b6da54473fbed6c47fe0f646df6036d981e9a6e7095a756029ba"
+    },
+    {
+      "path": "api/tests/test_dependency_work_recovery_postgres.py",
+      "sha256": "01618c3ff0dfba2803d3d056ef6c5adebc522e2498fdb59b1843430975f3b897"
+    },
+    {
+      "path": "api/tests/test_dependency_fixture_cleanup_postgres.py",
+      "sha256": "8c6be908d7e540378c42f93b564d822a4751636bdcb396a53061a87b0b826127"
+    }
+  ],
+  "middleware_sha256": "24b976f83db3190372c0e41a3a2a603166a6e8d23273cc56d41374639aeb354f",
+  "source_scope": "Coherent snapshot of 70eaaa2 plus the 44 reviewed security paths and these three test paths. The subsequent security commit adds only a historical saved-view test-fixture delta and documentation; HTTP/application source matches. E5 absent.",
+  "validation": {
+    "root_final_repository": {
+      "passed": 8,
+      "skipped": 0,
+      "seconds": 44.29,
+      "uid": 1000,
+      "command": "python -m pytest -q -p no:cacheprovider tests/test_dependency_resilience_postgres.py tests/test_dependency_work_recovery_postgres.py tests/test_dependency_fixture_cleanup_postgres.py --tb=short",
+      "log_sha256": "3cc77b543dc1e3edaa1a23bcab3bf23c1ac18e1d65ba0fb079bf8461b96cd892"
+    },
+    "independent": {
+      "reviewer": "Separate collector/storage owner; root authored recovery fixtures.",
+      "passed": 8,
+      "skipped": 0,
+      "seconds": 45.0,
+      "scope": "Four actual recovery cases plus four original outside-repository cleanup failure proofs; final portable copy/skip guard independently reviewed afterward.",
+      "log_sha256": "bfdf3a252cebeee201fd87e7b35892ab72b119a138cc93b79cf062f01646fbe7",
+      "review_artifact_sha256": "f60b745b865611917abdaa995e780558e05882cdf2a0514fa9c2b12919e24015",
+      "final_files_unchanged": true
+    }
+  },
+  "observations": [
+    "Two real APIs: ordinary project reads return 200; Redis-unavailable login/export/upload return 503 without artifact, pointer or local lease leaks.",
+    "Process-local login fallback counters do not imply a shared outage throttle: actual HTTP 429 in A versus 503 in B.",
+    "A real Redis export lease is shared across APIs. Killing its owned holder leaves capacity reserved until actual 30-second expiry; the surviving API then acquires/releases and reads successfully.",
+    "Retention SIGKILL after a real durable deletion/audit leaves exactly one row deleted and no completed-batch claim. A fresh plan handles the remaining two; reconciliation removes the orphan, preserving newest and foreign runs/files.",
+    "Actual non-root POSIX chmod unlink refusal yields three failed cleanup audits and reconciliation_required; restoring owned permissions allows convergence."
+  ],
+  "review_findings_closed": [
+    "schema/engine seed/setup outside original cleanup finally plus early-abort teardown",
+    "owned retention Pipe endpoints unclosed when child start failed"
+  ],
+  "cleanup_regressions": [
+    "create_all exception drops owned schema and disposes both engines",
+    "seed exception drops owned schema and disposes both engines",
+    "first ApiProcess.close exception still closes both owned APIs and cleans schema/engines",
+    "retention child start exception closes both actual owned Pipe endpoints"
+  ],
+  "limits": [
+    "Only fixture-owned processes/schemas/files/namespaced Redis keys; shared services are never stopped or flushed.",
+    "Retention functions are exercised directly with fixed synthetic project scope; production CLI plan fingerprint/approval contracts remain separate.",
+    "No generalized availability, production fault, native Windows, live vendor, RPO/RTO or final merged-worker restore claim.",
+    "Interrupted comparison and final coordinated image/restore acceptance remain pending."
+  ]
+}
