@@ -19,6 +19,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Coverage and reports implementation review](./reviews/2026-09-19-coverage-and-reports.md)
 - [Comprehensive code review and remaining gates](./reviews/2026-12-03-comprehensive-code-review.md)
 - [Latest image upgrade validation](./reviews/2026-12-03-latest-images.md)
+- [Next security, performance, feature and local-AI improvement plan](./reviews/2026-12-20-next-improvement-plan.md)
 
 ## Reference
 

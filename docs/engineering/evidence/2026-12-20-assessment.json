@@ -1,0 +1,1183 @@
+{
+  "assessment_date": "2026-12-20",
+  "source_revision": "524304dd7a7648ca6ff04b6ef830d190bd61aa9e",
+  "work_mode": "assessment, isolated measurement and planning; no product implementation or deployment",
+  "historical_ci": {
+    "run_id": 47164748670,
+    "url": "https://github.com/PatrikSi/share-sentinel/actions/runs/47164748670",
+    "date": "2026-12-03",
+    "conclusion": "success",
+    "scope_note": "Historical exact-source CI result, not a current advisory scan or new full test run."
+  },
+  "python_audits": {
+    "api": {
+      "fresh_manifest_resolution": {
+        "dependency_entries": 49,
+        "affected": [
+          {
+            "name": "orjson",
+            "version": "3.13.0",
+            "advisories": [
+              {
+                "id": "PYSEC-2026-4404",
+                "aliases": [
+                  "GHSA-gxwc-9pfr-x84p",
+                  "CVE-2026-111186"
+                ],
+                "fix_versions": []
+              },
+              {
+                "id": "PYSEC-2026-4405",
+                "aliases": [
+                  "GHSA-xx49-6mph-j9xm",
+                  "CVE-2026-111189"
+                ],
+                "fix_versions": []
+              },
+              {
+                "id": "PYSEC-2026-4403",
+                "aliases": [
+                  "GHSA-8w9h-qcf8-jg86",
+                  "CVE-2026-111182"
+                ],
+                "fix_versions": []
+              },
+              {
+                "id": "PYSEC-2026-4406",
+                "aliases": [
+                  "GHSA-x24x-6cph-g679",
+                  "CVE-2026-120506"
+                ],
+                "fix_versions": []
+              }
+            ]
+          }
+        ]
+      },
+      "actual_rebuilt_image_distributions": {
+        "dependency_entries": 40,
+        "affected": [
+          {
+            "name": "orjson",
+            "version": "3.13.0",
+            "advisories": [
+              {
+                "id": "PYSEC-2026-4404",
+                "aliases": [
+                  "CVE-2026-111186",
+                  "GHSA-gxwc-9pfr-x84p"
+                ],
+                "fix_versions": []
+              },
+              {
+                "id": "PYSEC-2026-4405",
+                "aliases": [
+                  "GHSA-xx49-6mph-j9xm",
+                  "CVE-2026-111189"
+                ],
+                "fix_versions": []
+              },
+              {
+                "id": "PYSEC-2026-4403",
+                "aliases": [
+                  "GHSA-8w9h-qcf8-jg86",
+                  "CVE-2026-111182"
+                ],
+                "fix_versions": []
+              },
+              {
+                "id": "PYSEC-2026-4406",
+                "aliases": [
+                  "GHSA-x24x-6cph-g679",
+                  "CVE-2026-120506"
+                ],
+                "fix_versions": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "worker": {
+      "fresh_manifest_resolution": {
+        "dependency_entries": 10,
+        "affected": []
+      },
+      "actual_rebuilt_image_distributions": {
+        "dependency_entries": 6,
+        "affected": []
+      }
+    },
+    "collector": {
+      "fresh_manifest_resolution": {
+        "dependency_entries": 31,
+        "affected": []
+      },
+      "actual_rebuilt_image_distributions": {
+        "dependency_entries": 27,
+        "affected": []
+      }
+    }
+  },
+  "npm_audit": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "dependencies": {
+      "prod": 13,
+      "dev": 213,
+      "optional": 29,
+      "peer": 0,
+      "peerOptional": 0,
+      "total": 225
+    }
+  },
+  "outdated_python_and_tools": [
+    {
+      "name": "fastapi",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 1,
+          "version": "0.139.2"
+        }
+      ],
+      "url": "https://pypi.org/pypi/fastapi/json",
+      "latest": "0.168.3",
+      "requires_python": ">=3.11",
+      "uploaded": "2026-12-17T21:44:07.009842Z"
+    },
+    {
+      "name": "uvicorn",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 2,
+          "version": "0.51.0"
+        }
+      ],
+      "url": "https://pypi.org/pypi/uvicorn/json",
+      "latest": "0.58.0",
+      "requires_python": ">=3.11",
+      "uploaded": "2026-12-16T10:15:27.532788Z"
+    },
+    {
+      "name": "sqlalchemy",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 3,
+          "version": "2.0.51"
+        }
+      ],
+      "url": "https://pypi.org/pypi/sqlalchemy/json",
+      "latest": "2.1.10",
+      "requires_python": ">=3.11",
+      "uploaded": "2026-12-04T23:16:17.942050Z"
+    },
+    {
+      "name": "psycopg",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 4,
+          "version": "3.3.9"
+        },
+        {
+          "file": "worker/requirements.txt",
+          "line": 1,
+          "version": "3.3.9"
+        }
+      ],
+      "url": "https://pypi.org/pypi/psycopg/json",
+      "latest": "3.3.10",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-12-08T10:27:06.183703Z"
+    },
+    {
+      "name": "alembic",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 5,
+          "version": "1.18.5"
+        }
+      ],
+      "url": "https://pypi.org/pypi/alembic/json",
+      "latest": "1.20.1",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-10-22T03:24:37.667799Z"
+    },
+    {
+      "name": "pydantic",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 6,
+          "version": "2.14.4"
+        }
+      ],
+      "url": "https://pypi.org/pypi/pydantic/json",
+      "latest": "2.14.4",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-11-19T12:57:39.767682Z"
+    },
+    {
+      "name": "pydantic-settings",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 7,
+          "version": "2.14.2"
+        }
+      ],
+      "url": "https://pypi.org/pypi/pydantic-settings/json",
+      "latest": "2.16.4",
+      "requires_python": ">=3.11",
+      "uploaded": "2026-12-03T10:49:00.357996Z"
+    },
+    {
+      "name": "PyJWT",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 8,
+          "version": "2.15.1"
+        }
+      ],
+      "url": "https://pypi.org/pypi/PyJWT/json",
+      "latest": "2.15.1",
+      "requires_python": ">=3.9",
+      "uploaded": "2026-09-28T18:40:42.598678Z"
+    },
+    {
+      "name": "passlib",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 9,
+          "version": "1.7.4"
+        }
+      ],
+      "url": "https://pypi.org/pypi/passlib/json",
+      "latest": "1.9.6",
+      "requires_python": ">=3.9",
+      "uploaded": "2026-12-03T07:29:14.367636Z"
+    },
+    {
+      "name": "python-multipart",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 10,
+          "version": "0.0.32"
+        }
+      ],
+      "url": "https://pypi.org/pypi/python-multipart/json",
+      "latest": "0.0.37",
+      "requires_python": ">=3.11",
+      "uploaded": "2026-12-18T14:58:26.201079Z"
+    },
+    {
+      "name": "redis",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 11,
+          "version": "5.3.1"
+        },
+        {
+          "file": "worker/requirements.txt",
+          "line": 2,
+          "version": "5.3.1"
+        }
+      ],
+      "url": "https://pypi.org/pypi/redis/json",
+      "latest": "8.2.1",
+      "requires_python": ">=3.11",
+      "uploaded": "2026-12-14T14:36:38.114542Z"
+    },
+    {
+      "name": "orjson",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 12,
+          "version": "3.13.0"
+        }
+      ],
+      "url": "https://pypi.org/pypi/orjson/json",
+      "latest": "3.13.0",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-10-07T14:09:25.719841Z"
+    },
+    {
+      "name": "email-validator",
+      "pins": [
+        {
+          "file": "api/requirements.txt",
+          "line": 13,
+          "version": "2.3.0"
+        }
+      ],
+      "url": "https://pypi.org/pypi/email-validator/json",
+      "latest": "2.4.0",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-11-14T20:21:28.125672Z"
+    },
+    {
+      "name": "pytest",
+      "pins": [
+        {
+          "file": "api/requirements-dev.txt",
+          "line": 2,
+          "version": "9.1.1"
+        },
+        {
+          "file": "worker/requirements-dev.txt",
+          "line": 2,
+          "version": "9.1.1"
+        },
+        {
+          "file": "collector/requirements-dev.txt",
+          "line": 2,
+          "version": "9.1.1"
+        }
+      ],
+      "url": "https://pypi.org/pypi/pytest/json",
+      "latest": "9.2.0",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-10-27T21:30:20.728655Z"
+    },
+    {
+      "name": "httpx2",
+      "pins": [
+        {
+          "file": "api/requirements-dev.txt",
+          "line": 3,
+          "version": "2.12.0"
+        }
+      ],
+      "url": "https://pypi.org/pypi/httpx2/json",
+      "latest": "2.18.1",
+      "requires_python": ">=3.11",
+      "uploaded": "2026-12-07T12:51:56.390029Z"
+    },
+    {
+      "name": "pytest-cov",
+      "pins": [
+        {
+          "file": "api/requirements-dev.txt",
+          "line": 4,
+          "version": "7.1.0"
+        }
+      ],
+      "url": "https://pypi.org/pypi/pytest-cov/json",
+      "latest": "7.1.0",
+      "requires_python": ">=3.9",
+      "uploaded": "2026-03-21T20:11:16.284275Z"
+    },
+    {
+      "name": "ruff",
+      "pins": [
+        {
+          "file": "api/requirements-dev.txt",
+          "line": 5,
+          "version": "0.14.14"
+        },
+        {
+          "file": "worker/requirements-dev.txt",
+          "line": 3,
+          "version": "0.14.14"
+        },
+        {
+          "file": "collector/requirements-dev.txt",
+          "line": 3,
+          "version": "0.14.14"
+        }
+      ],
+      "url": "https://pypi.org/pypi/ruff/json",
+      "latest": "0.17.8",
+      "requires_python": ">=3.7",
+      "uploaded": "2026-12-17T17:07:24.408218Z"
+    },
+    {
+      "name": "ijson",
+      "pins": [
+        {
+          "file": "worker/requirements.txt",
+          "line": 3,
+          "version": "3.6.0"
+        }
+      ],
+      "url": "https://pypi.org/pypi/ijson/json",
+      "latest": "3.6.0",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-10-12T20:40:00.165965Z"
+    },
+    {
+      "name": "impacket",
+      "pins": [
+        {
+          "file": "collector/requirements.txt",
+          "line": 1,
+          "version": "0.13.1"
+        }
+      ],
+      "url": "https://pypi.org/pypi/impacket/json",
+      "latest": "0.13.1",
+      "requires_python": null,
+      "uploaded": "2026-05-19T15:30:38.956076Z"
+    },
+    {
+      "name": "msal",
+      "pins": [
+        {
+          "file": "collector/requirements.txt",
+          "line": 2,
+          "version": "1.37.0"
+        },
+        {
+          "file": "collector/requirements.txt",
+          "line": 3,
+          "version": "1.37.0"
+        }
+      ],
+      "url": "https://pypi.org/pypi/msal/json",
+      "latest": "1.40.0",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-12-09T18:49:36.647143Z"
+    },
+    {
+      "name": "requests",
+      "pins": [
+        {
+          "file": "collector/requirements.txt",
+          "line": 4,
+          "version": "2.34.2"
+        }
+      ],
+      "url": "https://pypi.org/pypi/requests/json",
+      "latest": "2.34.2",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-05-14T19:25:27.735762Z"
+    },
+    {
+      "name": "pip-audit",
+      "pins": [],
+      "url": "https://pypi.org/pypi/pip-audit/json",
+      "latest": "2.10.1",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-06-10T22:17:01.744735Z"
+    },
+    {
+      "name": "pip",
+      "pins": [],
+      "url": "https://pypi.org/pypi/pip/json",
+      "latest": "26.3.1",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-12-10T06:47:35.631917Z"
+    },
+    {
+      "name": "setuptools",
+      "pins": [],
+      "url": "https://pypi.org/pypi/setuptools/json",
+      "latest": "84.2.1",
+      "requires_python": ">=3.10",
+      "uploaded": "2026-10-20T19:01:37.742699Z"
+    },
+    {
+      "name": "wheel",
+      "pins": [],
+      "url": "https://pypi.org/pypi/wheel/json",
+      "latest": "0.48.0",
+      "requires_python": ">=3.9",
+      "uploaded": "2026-08-11T22:02:27.327210Z"
+    },
+    {
+      "name": "argon2-cffi",
+      "pins": [],
+      "url": "https://pypi.org/pypi/argon2-cffi/json",
+      "latest": "25.1.0",
+      "requires_python": ">=3.8",
+      "uploaded": "2025-06-03T06:55:32.073787Z"
+    },
+    {
+      "name": "pymsalruntime",
+      "pins": [],
+      "url": "https://pypi.org/pypi/pymsalruntime/json",
+      "latest": "0.20.8",
+      "requires_python": ">=3.11",
+      "uploaded": "2026-12-09T01:04:33.948830Z"
+    }
+  ],
+  "outdated_npm_direct": {
+    "@testing-library/dom": {
+      "current": "10.4.1",
+      "wanted": "10.4.1",
+      "latest": "10.4.2",
+      "dependent": "audit",
+      "location": "/audit/node_modules/@testing-library/dom"
+    },
+    "@testing-library/jest-dom": {
+      "current": "6.8.0",
+      "wanted": "6.8.0",
+      "latest": "8.0.0",
+      "dependent": "audit",
+      "location": "/audit/node_modules/@testing-library/jest-dom"
+    },
+    "@testing-library/react": {
+      "current": "16.3.0",
+      "wanted": "16.3.0",
+      "latest": "16.3.3",
+      "dependent": "audit",
+      "location": "/audit/node_modules/@testing-library/react"
+    },
+    "@types/node": {
+      "current": "22.20.1",
+      "wanted": "22.20.1",
+      "latest": "26.6.12",
+      "dependent": "audit",
+      "location": "/audit/node_modules/@types/node"
+    },
+    "@types/react": {
+      "current": "18.3.31",
+      "wanted": "18.3.31",
+      "latest": "19.3.4",
+      "dependent": "audit",
+      "location": "/audit/node_modules/@types/react"
+    },
+    "@types/react-dom": {
+      "current": "18.3.7",
+      "wanted": "18.3.7",
+      "latest": "19.3.0",
+      "dependent": "audit",
+      "location": "/audit/node_modules/@types/react-dom"
+    },
+    "@vitejs/plugin-react": {
+      "current": "6.0.3",
+      "wanted": "6.0.3",
+      "latest": "6.3.1",
+      "dependent": "audit",
+      "location": "/audit/node_modules/@vitejs/plugin-react"
+    },
+    "autoprefixer": {
+      "current": "10.5.4",
+      "wanted": "10.5.4",
+      "latest": "10.7.1",
+      "dependent": "audit",
+      "location": "/audit/node_modules/autoprefixer"
+    },
+    "jsdom": {
+      "current": "26.1.0",
+      "wanted": "26.1.0",
+      "latest": "31.3.0",
+      "dependent": "audit",
+      "location": "/audit/node_modules/jsdom"
+    },
+    "postcss": {
+      "current": "8.5.26",
+      "wanted": "8.5.26",
+      "latest": "8.5.35",
+      "dependent": "audit",
+      "location": "/audit/node_modules/postcss"
+    },
+    "react": {
+      "current": "18.3.1",
+      "wanted": "18.3.1",
+      "latest": "19.3.1",
+      "dependent": "audit",
+      "location": "/audit/node_modules/react"
+    },
+    "react-dom": {
+      "current": "18.3.1",
+      "wanted": "18.3.1",
+      "latest": "19.3.1",
+      "dependent": "audit",
+      "location": "/audit/node_modules/react-dom"
+    },
+    "react-router-dom": {
+      "current": "7.18.7",
+      "wanted": "7.18.7",
+      "latest": "7.18.8",
+      "dependent": "audit",
+      "location": "/audit/node_modules/react-router-dom"
+    },
+    "tailwindcss": {
+      "current": "3.4.19",
+      "wanted": "3.4.19",
+      "latest": "4.3.5",
+      "dependent": "audit",
+      "location": "/audit/node_modules/tailwindcss"
+    },
+    "typescript": {
+      "current": "5.9.3",
+      "wanted": "5.9.3",
+      "latest": "7.1.2",
+      "dependent": "audit",
+      "location": "/audit/node_modules/typescript"
+    },
+    "vite": {
+      "current": "8.4.1",
+      "wanted": "8.4.1",
+      "latest": "8.4.4",
+      "dependent": "audit",
+      "location": "/audit/node_modules/vite"
+    },
+    "vitest": {
+      "current": "4.1.12",
+      "wanted": "4.1.12",
+      "latest": "5.1.2",
+      "dependent": "audit",
+      "location": "/audit/node_modules/vitest"
+    }
+  },
+  "trivy": {
+    "assessed_at": "2026-12-20T19:27:00.992961+00:00",
+    "source_revision": "524304dd7a7648ca6ff04b6ef830d190bd61aa9e",
+    "scanner": "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36",
+    "database": {
+      "Version": 2,
+      "NextUpdate": "2026-12-21T13:09:48.089373035Z",
+      "UpdatedAt": "2026-12-20T13:09:48.089373296Z",
+      "DownloadedAt": "2026-12-20T19:19:33.816597817Z"
+    },
+    "gate_flags": [
+      "--exit-code",
+      "1",
+      "--ignore-unfixed",
+      "--severity",
+      "HIGH,CRITICAL",
+      "--scanners",
+      "vuln"
+    ],
+    "images": [
+      {
+        "component": "api",
+        "kind": "assessment-rebuilt-candidate-not-published",
+        "ref": "share-sentinel-assessment-20261220-api:524304d",
+        "manifest_or_index_id": "sha256:196444a8640638313928f86d15f64deccf940df3bb08f443633316459775d2ab",
+        "image_config_id": "sha256:ab357f20583c327149ff70ef4290451d562f820671765a1f1b594e347229d572",
+        "gate_exit": 0,
+        "gate_occurrences": 0,
+        "gate_unique_advisories": 0,
+        "gate_by_severity": {},
+        "report_sha256": "3e3f3b51751315de36feffeb2bb9d2750f1b90920fc83d48c22b7ad37fe820c2",
+        "unfiltered_occurrences": 202,
+        "unfiltered_unique_advisories": 103,
+        "unfiltered_by_severity": {
+          "LOW": 68,
+          "HIGH": 51,
+          "MEDIUM": 72,
+          "UNKNOWN": 11
+        },
+        "unfiltered_report_sha256": "a1512fc1be815d1e9fb59d78b5c9964724e1f20769ec2cef58a537aaee0fbfcf"
+      },
+      {
+        "component": "worker",
+        "kind": "assessment-rebuilt-candidate-not-published",
+        "ref": "share-sentinel-assessment-20261220-worker:524304d",
+        "manifest_or_index_id": "sha256:ec56e62568c744cb00f8a9ae64e7913a2d611b0ab13eba399dbca132c4d552f6",
+        "image_config_id": "sha256:6e562fa858f31b02e13c72b64d6de20382b00fe45351621733502895ec44a5fa",
+        "gate_exit": 0,
+        "gate_occurrences": 0,
+        "gate_unique_advisories": 0,
+        "gate_by_severity": {},
+        "report_sha256": "8e5f05f8c03ae09f01aea273eed665f7fa3f1e52db5fb64ad2f3c19df2a6988a",
+        "unfiltered_occurrences": 202,
+        "unfiltered_unique_advisories": 103,
+        "unfiltered_by_severity": {
+          "LOW": 68,
+          "HIGH": 51,
+          "MEDIUM": 72,
+          "UNKNOWN": 11
+        },
+        "unfiltered_report_sha256": "0104e3ef605e95d0161f1afc1b9ca34d820cbd32b324523557a1207f74378444"
+      },
+      {
+        "component": "collector",
+        "kind": "assessment-rebuilt-candidate-not-published",
+        "ref": "share-sentinel-assessment-20261220-collector:524304d",
+        "manifest_or_index_id": "sha256:bab6a6f10e401150f030769c80bc1bcf798462e7d21374d8fbaa5fbe9067c9f3",
+        "image_config_id": "sha256:f72fbb109f8e3bd3e96df24c58ce14cc0997be0bc625a5ae663db6dfa744f08c",
+        "gate_exit": 0,
+        "gate_occurrences": 0,
+        "gate_unique_advisories": 0,
+        "gate_by_severity": {},
+        "report_sha256": "f8fe777019a3e9113b8ad3c2275b57cd52a2138b1520f6c25380f0b32b6a0b19",
+        "unfiltered_occurrences": 278,
+        "unfiltered_unique_advisories": 133,
+        "unfiltered_by_severity": {
+          "LOW": 89,
+          "HIGH": 56,
+          "MEDIUM": 122,
+          "UNKNOWN": 11
+        },
+        "unfiltered_report_sha256": "035f22b461efae3071e0786c28021131af9851aa600e845a01d9ad5364b380f5"
+      },
+      {
+        "component": "ui",
+        "kind": "assessment-rebuilt-candidate-not-published",
+        "ref": "share-sentinel-assessment-20261220-ui:524304d",
+        "manifest_or_index_id": "sha256:630e4d6068c5ab51a8330218bfa9fd89f51e4aa7f1385b8536a84dc947fea913",
+        "image_config_id": "sha256:f1bf5f23738f6eb57e10de0bafadbc837102e2b0cb0a4d4566a40993cb5c6aa1",
+        "gate_exit": 0,
+        "gate_occurrences": 0,
+        "gate_unique_advisories": 0,
+        "gate_by_severity": {},
+        "report_sha256": "30ba64aeb287586af000a73c0f3757ebc542a9e62a6b04ec9ece27ba1a5df87c",
+        "unfiltered_occurrences": 0,
+        "unfiltered_unique_advisories": 0,
+        "unfiltered_by_severity": {},
+        "unfiltered_report_sha256": "e3deda93be5c3c96772958cbe368703a53e856001da5230c92267d1c6fc29a47"
+      },
+      {
+        "component": "traefik",
+        "kind": "source-pinned-service",
+        "ref": "traefik@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17",
+        "manifest_or_index_id": "sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17",
+        "image_config_id": "sha256:01cfccdef2fd9144a75922dcc0dc71f6c76bb25244c709a709a4b5fa1a5c9c13",
+        "gate_exit": 1,
+        "gate_occurrences": 21,
+        "gate_unique_advisories": 11,
+        "gate_by_severity": {
+          "HIGH": 21
+        },
+        "report_sha256": "f808ad855c47b3e0bf497283a7ce9f91b555af3d6d336e6b3e6893181b045b56",
+        "unfiltered_occurrences": 51,
+        "unfiltered_unique_advisories": 25,
+        "unfiltered_by_severity": {
+          "HIGH": 21,
+          "MEDIUM": 17,
+          "LOW": 13
+        },
+        "unfiltered_report_sha256": "ffeccbf2e5861a30eeab00cfa7ee8b60608bb82930501434ef386003ba833314"
+      },
+      {
+        "component": "postgres",
+        "kind": "source-pinned-service",
+        "ref": "postgres@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e",
+        "manifest_or_index_id": "sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e",
+        "image_config_id": "sha256:d4bc84774caeb69f85d1453368c340824392d6ca9bca20ba8594b7f47ffa39e2",
+        "gate_exit": 1,
+        "gate_occurrences": 45,
+        "gate_unique_advisories": 36,
+        "gate_by_severity": {
+          "HIGH": 44,
+          "CRITICAL": 1
+        },
+        "report_sha256": "13d81b86758780c545ce02863f81692221c89803d967b8a0c8b1d09d5f716ff6",
+        "unfiltered_occurrences": 548,
+        "unfiltered_unique_advisories": 255,
+        "unfiltered_by_severity": {
+          "LOW": 179,
+          "HIGH": 117,
+          "MEDIUM": 236,
+          "UNKNOWN": 14,
+          "CRITICAL": 2
+        },
+        "unfiltered_report_sha256": "91272aa65dac7cb01b6608796d8ebd40386abd90afabef4406f43128810de5fa"
+      },
+      {
+        "component": "redis",
+        "kind": "source-pinned-service",
+        "ref": "redis@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed",
+        "manifest_or_index_id": "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed",
+        "image_config_id": "sha256:c2883fed99b2c7d025a2380effe3a20da5ae1fd16e71e17f83adf8b9071e8bb2",
+        "gate_exit": 1,
+        "gate_occurrences": 9,
+        "gate_unique_advisories": 5,
+        "gate_by_severity": {
+          "HIGH": 9
+        },
+        "report_sha256": "aa2f97a68d403542bc686fdba7adbe3d441e51e168e6bace769f3757b9549a9e",
+        "unfiltered_occurrences": 245,
+        "unfiltered_unique_advisories": 127,
+        "unfiltered_by_severity": {
+          "LOW": 82,
+          "HIGH": 59,
+          "MEDIUM": 93,
+          "UNKNOWN": 11
+        },
+        "unfiltered_report_sha256": "dc934b7a6e4df40bf691695282423a22485a6058fd3bc154fb7146d1885b5d2e"
+      },
+      {
+        "component": "traefik-candidate",
+        "kind": "official-same-family-update-candidate-not-applied",
+        "ref": "traefik@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+        "manifest_or_index_id": "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+        "image_config_id": "sha256:2a571719e34b95bef2c4a449f503f73547829fbacdc9eb96f4035f18eb3f0634",
+        "gate_exit": 1,
+        "gate_occurrences": 3,
+        "gate_unique_advisories": 1,
+        "gate_by_severity": {
+          "HIGH": 3
+        },
+        "report_sha256": "e13bfdd9f89f24e936d5dd6cbd66ad77e6a6f9ec65f1e299aacb38060127674b"
+      },
+      {
+        "component": "postgres-candidate",
+        "kind": "official-same-family-update-candidate-not-applied",
+        "ref": "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+        "manifest_or_index_id": "sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+        "image_config_id": "sha256:aaedd39cfb96d19ad2b279709e36360b25a6e1fd6251e65979eb71d3e96dd021",
+        "gate_exit": 1,
+        "gate_occurrences": 31,
+        "gate_unique_advisories": 31,
+        "gate_by_severity": {
+          "CRITICAL": 1,
+          "HIGH": 30
+        },
+        "report_sha256": "b8d20049e35274b4b3f4cad2738982644fd3d25cdc2bd3f936c88872138c6e42"
+      },
+      {
+        "component": "redis-candidate",
+        "kind": "official-same-family-update-candidate-not-applied",
+        "ref": "redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+        "manifest_or_index_id": "sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+        "image_config_id": "sha256:ecbf5f004271802de91b6274f9e05aebcab31a7a82cd448a420c506f1733a1f7",
+        "gate_exit": 0,
+        "gate_occurrences": 0,
+        "gate_unique_advisories": 0,
+        "gate_by_severity": {},
+        "report_sha256": "14bff483b79e5be0d193e3f2302c4e8abf7d722dd78210737ec1acdc7482d4f1"
+      }
+    ],
+    "limits": [
+      "Published exact SHA images unavailable anonymously (token exchange401); application images are no-cache assessment rebuild candidates from git archive, not published/deployed artifacts.",
+      "All images scanned linux/amd64 only; installed Python package audit separate because database coverage differs.",
+      "No suppression file, no live stack/network scan, no source changes, no existing volume or deployment used."
+    ]
+  },
+  "report_session_probe": {
+    "head": "524304dd7a7648ca6ff04b6ef830d190bd61aa9e",
+    "scope": "Mocked helper-level unit observation only; no ASGI, PostgreSQL, network, or active campaign",
+    "expected_contract": "A session invalidated before the fresh report snapshot is rejected before evidence reads",
+    "results": [
+      {
+        "change": "session_version_changed",
+        "report_snapshot_helper_actual": {
+          "accepted": true
+        },
+        "shared_revalidator_actual": {
+          "accepted": false,
+          "status": 401,
+          "detail": "session revoked"
+        },
+        "report_database_gets": [],
+        "report_queries": [
+          "SELECT project_members.role, users.is_active, users.is_approved \nFROM project_members JOIN users ON users.id = project_members.user_id \nWHERE project_members.project_id = :project_id_1 AND project_members.user_id = :user_id_1"
+        ]
+      },
+      {
+        "change": "refresh_session_revoked",
+        "report_snapshot_helper_actual": {
+          "accepted": true
+        },
+        "shared_revalidator_actual": {
+          "accepted": false,
+          "status": 401,
+          "detail": "session revoked"
+        },
+        "report_database_gets": [],
+        "report_queries": [
+          "SELECT project_members.role, users.is_active, users.is_approved \nFROM project_members JOIN users ON users.id = project_members.user_id \nWHERE project_members.project_id = :project_id_1 AND project_members.user_id = :user_id_1"
+        ]
+      },
+      {
+        "change": "refresh_session_missing",
+        "report_snapshot_helper_actual": {
+          "accepted": true
+        },
+        "shared_revalidator_actual": {
+          "accepted": false,
+          "status": 401,
+          "detail": "session revoked"
+        },
+        "report_database_gets": [],
+        "report_queries": [
+          "SELECT project_members.role, users.is_active, users.is_approved \nFROM project_members JOIN users ON users.id = project_members.user_id \nWHERE project_members.project_id = :project_id_1 AND project_members.user_id = :user_id_1"
+        ]
+      },
+      {
+        "change": "refresh_session_expired",
+        "report_snapshot_helper_actual": {
+          "accepted": true
+        },
+        "shared_revalidator_actual": {
+          "accepted": false,
+          "status": 401,
+          "detail": "session revoked"
+        },
+        "report_database_gets": [],
+        "report_queries": [
+          "SELECT project_members.role, users.is_active, users.is_approved \nFROM project_members JOIN users ON users.id = project_members.user_id \nWHERE project_members.project_id = :project_id_1 AND project_members.user_id = :user_id_1"
+        ]
+      }
+    ]
+  },
+  "private_vulnerability_reporting": {
+    "queried_on": "2026-12-20",
+    "enabled": false,
+    "scope": "Read-only GitHub flag; no setting changed"
+  },
+  "performance": {
+    "byte_scope": "Build/manifest sizes; not browser latency. gzip6 is a theoretical compressed-size estimate. Private split experiment not adopted or browser-tested.",
+    "entry_js_raw_bytes": 391849,
+    "css_raw_bytes": 203160,
+    "existing_lazy_routes": 8,
+    "split_hypothesis_entry_js_raw_bytes": 226242,
+    "entry_js_reduction_percent": 42.26,
+    "manifest_comparison": {
+      "scope": "Manifest transitive static import closure; no dynamic descendants until rendered; build-only hypothesis not runtime-tested. Baseline dashboard eager, proposed dynamic. gzip6 theoretical compressed bytes,not live transfer/latency.",
+      "results": {
+        "baseline": {
+          "login": {
+            "js_files": [
+              "assets/index-IBnU1vGZ.js"
+            ],
+            "js_requests": 1,
+            "js_bytes": 391849,
+            "gzip6_js_bytes": 104868
+          },
+          "inventory": {
+            "js_files": [
+              "assets/clipboard-C-j-yOvN.js",
+              "assets/index-IBnU1vGZ.js",
+              "assets/inventory-query-Bl_ZzcIT.js",
+              "assets/monitoring-BaLeV_nU.js",
+              "assets/project-inventory-page-CIea4Z2k.js",
+              "assets/use-modal-panel-DH9TJ3sa.js"
+            ],
+            "js_requests": 6,
+            "js_bytes": 539287,
+            "gzip6_js_bytes": 144737
+          },
+          "run_detail": {
+            "js_files": [
+              "assets/clipboard-C-j-yOvN.js",
+              "assets/comparisons-Bg310BGw.js",
+              "assets/index-IBnU1vGZ.js",
+              "assets/monitoring-BaLeV_nU.js",
+              "assets/run-detail-page-ZjFsA3P7.js",
+              "assets/use-modal-panel-DH9TJ3sa.js"
+            ],
+            "js_requests": 6,
+            "js_bytes": 532996,
+            "gzip6_js_bytes": 139566
+          },
+          "dashboard": {
+            "js_files": [
+              "assets/index-IBnU1vGZ.js"
+            ],
+            "js_requests": 1,
+            "js_bytes": 391849,
+            "gzip6_js_bytes": 104868
+          }
+        },
+        "split_hypothesis": {
+          "login": {
+            "js_files": [
+              "assets/index-BufXajBo.js"
+            ],
+            "js_requests": 1,
+            "js_bytes": 226242,
+            "gzip6_js_bytes": 72024
+          },
+          "inventory": {
+            "js_files": [
+              "assets/clipboard-GEdtSBEd.js",
+              "assets/dialog-CX8pZrGW.js",
+              "assets/index-BufXajBo.js",
+              "assets/inventory-query-Bl_ZzcIT.js",
+              "assets/modal-focus-CXUlkFhv.js",
+              "assets/monitoring-BaLeV_nU.js",
+              "assets/project-inventory-page-D4w4SAFJ.js",
+              "assets/provider-context-BJX_jK8I.js",
+              "assets/use-modal-panel-aO6pAg5l.js"
+            ],
+            "js_requests": 9,
+            "js_bytes": 394421,
+            "gzip6_js_bytes": 118450
+          },
+          "run_detail": {
+            "js_files": [
+              "assets/clipboard-GEdtSBEd.js",
+              "assets/comparisons-Bg310BGw.js",
+              "assets/honest-progress-DoB3pfoS.js",
+              "assets/index-BufXajBo.js",
+              "assets/modal-focus-CXUlkFhv.js",
+              "assets/monitoring-BaLeV_nU.js",
+              "assets/provider-context-BJX_jK8I.js",
+              "assets/run-detail-page-DJaWfqQy.js",
+              "assets/run-diagnostics-D8S9LHze.js",
+              "assets/use-modal-panel-aO6pAg5l.js"
+            ],
+            "js_requests": 10,
+            "js_bytes": 388592,
+            "gzip6_js_bytes": 113272
+          },
+          "dashboard": {
+            "js_files": [
+              "assets/dialog-CX8pZrGW.js",
+              "assets/honest-progress-DoB3pfoS.js",
+              "assets/index-BufXajBo.js",
+              "assets/modal-focus-CXUlkFhv.js",
+              "assets/projects-page-CLlQEJjL.js",
+              "assets/provider-context-BJX_jK8I.js",
+              "assets/query-state-notice-DRMwmkgr.js",
+              "assets/run-diagnostics-D8S9LHze.js",
+              "assets/use-latest-query-DSTZfJZo.js"
+            ],
+            "js_requests": 9,
+            "js_bytes": 284788,
+            "gzip6_js_bytes": 88739
+          }
+        }
+      }
+    },
+    "http_header_probe": "Private Nginx with current configuration/fresh bundle: no Content-Encoding for gzip request; long-lived hashed assets; shell/runtime/startup no-cache; missing asset404.",
+    "browser_sql_latency_and_capacity": "not measured"
+  },
+  "local_ai": {
+    "status": "proposal only; no model executed, installed or selected for release",
+    "target_hardware": "unknown; must benchmark before sizing/latency promises",
+    "sources": [
+      {
+        "url": "https://docs.ollama.com/faq",
+        "supports": "Local-only flag, host binding, current MLX disk-cache controls and bounded-serving considerations"
+      },
+      {
+        "url": "https://docs.ollama.com/capabilities/structured-outputs",
+        "supports": "JSON-schema response format; application still validates output and facts"
+      },
+      {
+        "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+        "supports": "CPU/GPU quantised serving, schema output, authentication/tool surface configuration"
+      },
+      {
+        "url": "https://huggingface.co/Qwen/Qwen3.5-4B",
+        "supports": "Official candidate model card and Apache-2.0 metadata"
+      },
+      {
+        "url": "https://huggingface.co/Qwen/Qwen3.5-9B",
+        "supports": "Official candidate model card and Apache-2.0 metadata"
+      }
+    ]
+  },
+  "local_evidence_root": "/tmp/share-sentinel-assessment-20261220",
+  "evidence_files": [
+    {
+      "file": "security-backend-notes.md",
+      "bytes": 22814,
+      "sha256": "dffd8ec2338f34dca4b0dcb9d802ac1333cb274c756ed9175069ca48a756d049"
+    },
+    {
+      "file": "security-report-session-probe.py",
+      "bytes": 3376,
+      "sha256": "77c6fba3d91c569731913293f5c1b48a528dcacd31c1b4de7e89cdb324093cc3"
+    },
+    {
+      "file": "security-report-session-probe.json",
+      "bytes": 2573,
+      "sha256": "a0f36e89b86e441b89e9ac0ad5324dd65f9c9fbb114562c80f89bd3ac19d3d4a"
+    },
+    {
+      "file": "dependencies/dependency-assessment.md",
+      "bytes": 20959,
+      "sha256": "eb3cc44e40ec8ce6af50cdc0b84b560f0a828495b16c19e98675118ed8233f9f"
+    },
+    {
+      "file": "dependencies/trivy-summary.json",
+      "bytes": 9225,
+      "sha256": "6b09a1025e7201286edfa25755968f6c1a126811087f7cbdda9dca89f13ce0da"
+    },
+    {
+      "file": "dependencies/audit-command-ledger.json",
+      "bytes": 1880,
+      "sha256": "6955ad551b9f1e4aa57ed9c2dbef29b933f0cee40b8f9c515f4b0e85013d2456"
+    },
+    {
+      "file": "dependencies/pypi-latest.json",
+      "bytes": 8523,
+      "sha256": "30751a49bb3194c3e9dbd5e1c4723972611cb85b252590b48a07cf378b629849"
+    },
+    {
+      "file": "dependencies/ui/npm-audit.json",
+      "bytes": 364,
+      "sha256": "37de60773a8b020a292bc78d07fd8fffba673d5e515a05a7b2747133981b87a7"
+    },
+    {
+      "file": "dependencies/ui/npm-outdated-installed.json",
+      "bytes": 2983,
+      "sha256": "793d44d9fff567127fb4cdeff5abc639681a3c2043ec396c1d8628be6cd05474"
+    },
+    {
+      "file": "performance/performance-assessment.md",
+      "bytes": 18181,
+      "sha256": "e01f8416596bc723e86a076417117868c2780090c6edef8e5eef483eb743d952"
+    },
+    {
+      "file": "performance/bundle-measurements.json",
+      "bytes": 12144,
+      "sha256": "488896994a99f9b618d55cdd05a7d326c1232e21c09022406600d0e529d2118e"
+    },
+    {
+      "file": "performance/bundle-split-comparison.json",
+      "bytes": 3428,
+      "sha256": "2f0099238740a8db2a399e1b859e48b502500e84ce4c32bfd9302d655d25e118"
+    },
+    {
+      "file": "performance/static-headers.json",
+      "bytes": 5671,
+      "sha256": "04a131e7352daa24b0b44213328445da8aa0fccaebbec1273bbd4f487cd00030"
+    },
+    {
+      "file": "performance/artifact-manifest.json",
+      "bytes": 1645,
+      "sha256": "c299a3ff7beb304ca88f9de4c0b79c12f361b1ef961395c3a2e23e8a7a0b20c8"
+    },
+    {
+      "file": "dependencies/python/api-audit.json",
+      "bytes": 5231,
+      "sha256": "aa055d985a85f3fbb0581139b60ce8dfb9add1ac32b3651841804abe6b753e11"
+    },
+    {
+      "file": "dependencies/python/api-image-audit.json",
+      "bytes": 4733,
+      "sha256": "a5e057601d86bb3f997839c31d9d24cc2081bbf3fa525952f54611cd528a3212"
+    },
+    {
+      "file": "dependencies/python/worker-audit.json",
+      "bytes": 575,
+      "sha256": "c64b220dc000780a771b348d7844b7acafe009f921827fd46bd282c803f0867c"
+    },
+    {
+      "file": "dependencies/python/worker-image-audit.json",
+      "bytes": 359,
+      "sha256": "efa172dbc2f2897c6f7c238ee072cbb505f1df1b6059639004214118fbf93509"
+    },
+    {
+      "file": "dependencies/python/collector-audit.json",
+      "bytes": 1749,
+      "sha256": "35221e902f272ac855bf4922b681910215064b843b5dd68070e2b56065d0ec0a"
+    },
+    {
+      "file": "dependencies/python/collector-image-audit.json",
+      "bytes": 1533,
+      "sha256": "a3d2114f1e9bdb90d4436d168a850c9d2dc57905296d609939151e9969ebeaf9"
+    }
+  ],
+  "limitations": [
+    "Published/deployed GHCR artifacts were not rescanned: anonymous exact-SHA access unauthorized; app scans are fresh assessment rebuilds with current OS/dependency resolution.",
+    "Trivy language coverage did not report the orjson findings that pip-audit reports; not explained solely by ignore-unfixed.",
+    "Session freshness evidence is a mocked helper probe, not an ASGI/PostgreSQL exploit reproduction.",
+    "No active penetration/fault/load campaign, live vendor/WAM test, realistic browser/SQL latency benchmark, production restore or AI model evaluation performed.",
+    "No package upgrade, application change, deployment, repository-setting change or remote publication performed."
+  ]
+}
