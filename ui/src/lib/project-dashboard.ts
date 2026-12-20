@@ -48,4 +48,3 @@ export type ExtensionStat = {
   ext: string;
   count: number;
 };
-
