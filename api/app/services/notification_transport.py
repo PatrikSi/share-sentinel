@@ -69,7 +69,14 @@ def validate_webhook(value: str, settings: Settings) -> tuple[str, int, str]:
         port = 443 if parsed.port is None else parsed.port
     except (ValueError, UnicodeError) as exc:
         raise DeliveryError("INVALID_WEBHOOK_TARGET") from exc
-    if parsed.scheme != "https" or not host or not 1 <= port <= 65535 or parsed.username or parsed.password or parsed.fragment:
+    if (
+        parsed.scheme != "https"
+        or not host
+        or not 1 <= port <= 65535
+        or parsed.username
+        or parsed.password
+        or parsed.fragment
+    ):
         raise DeliveryError("INVALID_WEBHOOK_TARGET")
     authority = host if port == 443 else f"{host}:{port}"
     if authority not in _configured_names(settings.notification_webhook_allowed_hosts):
@@ -309,6 +316,33 @@ def send_email(target: str, envelope: dict, settings: Settings) -> None:
         if monotonic() >= end:
             raise TimeoutError("delivery deadline")
         connection.send_message(message)
+    except ssl.SSLCertVerificationError as exc:
+        raise DeliveryError("SMTP_TLS_INVALID", retryable=False) from exc
+    except smtplib.SMTPAuthenticationError as exc:
+        raise DeliveryError(
+            "SMTP_TEMPORARY_FAILURE" if exc.smtp_code < 500 else "SMTP_AUTH_REJECTED", retryable=exc.smtp_code < 500
+        ) from exc
+    except smtplib.SMTPSenderRefused as exc:
+        raise DeliveryError(
+            "SMTP_TEMPORARY_FAILURE" if exc.smtp_code < 500 else "SMTP_SENDER_REJECTED", retryable=exc.smtp_code < 500
+        ) from exc
+    except smtplib.SMTPRecipientsRefused as exc:
+        # send_email submits exactly one validated recipient. Do not retain or
+        # expose the server's recipient dictionary/messages in durable errors.
+        codes = [
+            reply[0]
+            for reply in exc.recipients.values()
+            if isinstance(reply, tuple) and reply and isinstance(reply[0], int)
+        ]
+        if not codes or len(codes) != len(exc.recipients):
+            raise DeliveryError("SMTP_OUTCOME_UNCONFIRMED", retryable=True) from exc
+        retryable = any(code < 500 for code in codes)
+        raise DeliveryError(
+            "SMTP_TEMPORARY_FAILURE" if retryable else "SMTP_RECIPIENT_REJECTED", retryable=retryable
+        ) from exc
+    except smtplib.SMTPNotSupportedError as exc:
+        # Mandatory TLS, configured AUTH or SMTPUTF8 cannot silently downgrade.
+        raise DeliveryError("SMTP_CAPABILITY_UNAVAILABLE", retryable=False) from exc
     except smtplib.SMTPResponseException as exc:
         raise DeliveryError(
             "SMTP_TEMPORARY_FAILURE" if exc.smtp_code < 500 else "SMTP_REJECTED", retryable=exc.smtp_code < 500

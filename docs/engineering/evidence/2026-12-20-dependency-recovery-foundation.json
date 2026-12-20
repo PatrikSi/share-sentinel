@@ -1,0 +1,156 @@
+{
+  "files": [
+    {
+      "path": "scripts/check-service-persistence.py",
+      "sha256": "89cbdabe9b27a4eb2285680e3c9f4e19559ada19434cca42010fc36e0384a1c1"
+    },
+    {
+      "path": "api/tests/test_service_persistence_tool.py",
+      "sha256": "feccdfdac07ba9fcb6c2fea7c526c55597dbf7ca8ee1e4beb9fee599e8cc191c"
+    },
+    {
+      "path": "api/app/services/notification_transport.py",
+      "sha256": "790000367a348b88c653036ca462aa14ff342585c8852fa518e2f35f77947671"
+    },
+    {
+      "path": "api/tests/test_notification_smtp_network.py",
+      "sha256": "14f2656bbc3f7110d0c720f86dd2bd7f8a12279a99c8925fc3aea3f470dc6705"
+    }
+  ],
+  "file_set_sha256": "bf6049d37de2c2de5c7d6f3d58d2d15380ee7d4a74d196491707997a38c85e3a",
+  "scope": "B4 service persistence/SMTP foundation only; remaining fault/worker/fullstack gates continue",
+  "service_findings_fixed": [
+    "Reject existingvolume beforecreate; postcreate identity/label verify beforeanymount",
+    "Kernel bounded private outputfiles beforeparentread (notcapture_output)",
+    "Cleanup continues otherownedresources whenoneinspectionfails, thenreportsincomplete"
+  ],
+  "smtp_findings_fixed": [
+    "Untrustedcertificate andunsupportedmandatorycapability terminal safe codes",
+    "Explicit SMTPauth/sender/recipient rejection codes; temporaryRCPT classifiedretryable"
+  ],
+  "validation": {
+    "focused_native315": {
+      "passed": 61,
+      "skipped": 0,
+      "artifact": "b4-smtp-persistence-focused.log"
+    },
+    "actual_persistence": "service-persistence-owner-fixed.json",
+    "actual_persistence_log": "service-persistence-owner-fixed.log",
+    "smtp_negative": "smtp-network-before-fix.log (6positivepass/6oldclassificationfail, allactualloopbackTLS)",
+    "final_native_with_pg": {
+      "passed": 82,
+      "skipped": 0,
+      "seconds": 7.85,
+      "log_sha256": "b523b541d4df1fa4c3521f3cc60e2291430bc250511597d86a99a229f2932b12"
+    }
+  },
+  "previous_file_set_sha256": "64eda1dbe70ebe58410a29a94f2300cfad243361eb3a1fd3a33ce3dccffde451",
+  "last_delta": "Parent imports resource before preexec callback; strengthen same12SMTPtests to proveAUTH onlyafterverifiedTLS andnoAUTH onunsupportedSTARTTLS",
+  "independent_review": {
+    "reviewed_file_set_sha256": "bf6049d37de2c2de5c7d6f3d58d2d15380ee7d4a74d196491707997a38c85e3a",
+    "all4_frozen_hashes_verified_before_after": true,
+    "review_result": "No remaining findings in reviewed root fixes",
+    "tests_log": "/tmp/share-sentinel-implementation-20261220/b4-independent-final-tests.log",
+    "tests_log_sha256": "f45ac8a8a7c2530ebcc5f1b1b239c3c61cb920c4d2a565d4ab10be6eb98f9611",
+    "scope": [
+      "new-only volume boundary including create-race postcondition",
+      "kernel output bound and best-effort fail-closed cleanup",
+      "SMTP exception inheritance/order, retry class, mandatory TLS/AUTH behavior and safe error strings"
+    ],
+    "replayed": "61 native315 tests including12 actual loopback TLS/SMTP and4HTTPS cases; no skips",
+    "limitations": [
+      "Author exact-digest service persistence replay reviewed; not rerun independently after output/import-only and owner-guard fixes.",
+      "No live vendor/SMTP/DNS recipients; loopback synthetic transports only."
+    ],
+    "reviewed_at": "2026-12-20T22:05:53.908480+00:00"
+  },
+  "actual_service_persistence": {
+    "schema_version": 1,
+    "scope": "synthetic owned volumes; no application or production recovery claim",
+    "source_images": {
+      "postgres": "postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e",
+      "redis": "redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed"
+    },
+    "target_images": {
+      "postgres": "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+      "redis": "redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a"
+    },
+    "platform": "linux/amd64",
+    "image_identities": {
+      "postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e": {
+        "Id": "sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e",
+        "Os": "linux",
+        "Architecture": "amd64"
+      },
+      "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6": {
+        "Id": "sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+        "Os": "linux",
+        "Architecture": "amd64"
+      },
+      "redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed": {
+        "Id": "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed",
+        "Os": "linux",
+        "Architecture": "amd64"
+      },
+      "redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a": {
+        "Id": "sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+        "Os": "linux",
+        "Architecture": "amd64"
+      }
+    },
+    "postgres": {
+      "before_rows": 100,
+      "after_update_and_restart_rows": 101,
+      "sequence_resumed": true,
+      "incompatible_version_marker_refused": true,
+      "source_version_num": "190000",
+      "target_version_num": "190000",
+      "database_collation": {
+        "stored": "2.41",
+        "actual": "2.41",
+        "provider": "c"
+      },
+      "synthetic_rows_sha256": "bf1496a7ff1fbe9cc8e61e04f1b9b37a75afba2bcbb12133bf8258ff99fa7651"
+    },
+    "redis": {
+      "aof_entries": 3,
+      "pending_entries": 1,
+      "pending_owner_and_delivery_count_preserved": true,
+      "consumer_group_state_preserved": true,
+      "volatile_key_expired": true,
+      "durable_key_retained": true,
+      "target_restart_verified": true
+    },
+    "owned_resources_removed": true
+  },
+  "artifacts": [
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/service-persistence-owner-fixed.json",
+      "sha256": "c9f1509634970e430ca7103a274a02189b80667ea47ded4f1df90045ac477ed9"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/service-persistence-owner-fixed.log",
+      "sha256": "7975d7ef98ffbb3e02119909d8287575cb6c085fe678f70defbc9673163b0f45"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/b4-foundation-final-focused.log",
+      "sha256": "b523b541d4df1fa4c3521f3cc60e2291430bc250511597d86a99a229f2932b12"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/b4-independent-final-tests.log",
+      "sha256": "f45ac8a8a7c2530ebcc5f1b1b239c3c61cb920c4d2a565d4ab10be6eb98f9611"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/b4-foundation-independent-review.json",
+      "sha256": "d3f377ca50755adad9d9f67efa04d1e0af9f6a843e4c16adf20c00b5c287ba46"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/smtp-network-before-fix.log",
+      "sha256": "d4061ab48351a83169f67858e6777f9414e81655f660a65d7fe63909b3c432e2"
+    },
+    {
+      "path": "/tmp/share-sentinel-implementation-20261220/b4-owned-volume-before-fix.json",
+      "sha256": "846132f160acf9304202138939121e445aebb5e48bee3859c063478cf613c748"
+    }
+  ]
+}
