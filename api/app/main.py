@@ -14,6 +14,7 @@ from app.routers import (
     health,
     inventory,
     monitoring,
+    notifications,
     projects,
     reports,
     runs,
@@ -71,6 +72,7 @@ app.include_router(comparisons.router)
 app.include_router(source_history.router)
 app.include_router(reports.router)
 app.include_router(monitoring.router)
+app.include_router(notifications.router)
 app.include_router(inventory.router)
 app.include_router(audit.router)
 app.include_router(users.router)

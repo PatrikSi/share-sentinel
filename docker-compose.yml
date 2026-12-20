@@ -209,6 +209,12 @@ services:
       API_INVENTORY_EXPORT_RATE_LIMIT: ${API_INVENTORY_EXPORT_RATE_LIMIT:-12}
       API_INVENTORY_EXPORT_RATE_WINDOW_SECONDS: ${API_INVENTORY_EXPORT_RATE_WINDOW_SECONDS:-60}
       API_SAVED_INVESTIGATIONS_MAX_PER_PROJECT: ${API_SAVED_INVESTIGATIONS_MAX_PER_PROJECT:-200}
+      NOTIFICATION_ENCRYPTION_KEYS: ${NOTIFICATION_ENCRYPTION_KEYS:-}
+      NOTIFICATION_WEBHOOK_ALLOWED_HOSTS: ${NOTIFICATION_WEBHOOK_ALLOWED_HOSTS:-}
+      NOTIFICATION_WEBHOOK_PRIVATE_HOSTS: ${NOTIFICATION_WEBHOOK_PRIVATE_HOSTS:-}
+      NOTIFICATION_EMAIL_ALLOWED_DOMAINS: ${NOTIFICATION_EMAIL_ALLOWED_DOMAINS:-}
+      NOTIFICATION_SMTP_HOST: ${NOTIFICATION_SMTP_HOST:-}
+      NOTIFICATION_SMTP_FROM: ${NOTIFICATION_SMTP_FROM:-}
       REDIS_URL: redis://redis:6379/0
       REDIS_CONNECT_TIMEOUT_SECONDS: ${REDIS_CONNECT_TIMEOUT_SECONDS:-3}
       REDIS_SOCKET_TIMEOUT_SECONDS: ${REDIS_SOCKET_TIMEOUT_SECONDS:-5}
@@ -385,6 +391,54 @@ services:
       timeout: 5s
       retries: 10
     networks:
+      - edge
+    logging: *default-logging
+
+  notifications:
+    <<: *restricted-runtime
+    image: ghcr.io/patriksi/share-sentinel-api:${SHARE_SENTINEL_IMAGE_TAG:-latest}
+    pull_policy: always
+    profiles: ["notifications"]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    command: ["python", "-m", "app.notification_dispatcher"]
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://share_sentinel@db:5432/share_sentinel
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      TOKEN_PEPPER: ${TOKEN_PEPPER:?set TOKEN_PEPPER in .env}
+      API_DATABASE_POOL_SIZE: 2
+      API_DATABASE_MAX_OVERFLOW: 0
+      NOTIFICATION_ENCRYPTION_KEYS: ${NOTIFICATION_ENCRYPTION_KEYS:-}
+      NOTIFICATION_WEBHOOK_ALLOWED_HOSTS: ${NOTIFICATION_WEBHOOK_ALLOWED_HOSTS:-}
+      NOTIFICATION_WEBHOOK_PRIVATE_HOSTS: ${NOTIFICATION_WEBHOOK_PRIVATE_HOSTS:-}
+      NOTIFICATION_EMAIL_ALLOWED_DOMAINS: ${NOTIFICATION_EMAIL_ALLOWED_DOMAINS:-}
+      NOTIFICATION_SMTP_HOST: ${NOTIFICATION_SMTP_HOST:-}
+      NOTIFICATION_SMTP_PORT: ${NOTIFICATION_SMTP_PORT:-587}
+      NOTIFICATION_SMTP_USERNAME: ${NOTIFICATION_SMTP_USERNAME:-}
+      NOTIFICATION_SMTP_PASSWORD: ${NOTIFICATION_SMTP_PASSWORD:-}
+      NOTIFICATION_SMTP_FROM: ${NOTIFICATION_SMTP_FROM:-}
+      NOTIFICATION_SMTP_TLS: ${NOTIFICATION_SMTP_TLS:-starttls}
+      NOTIFICATION_DELIVERY_TIMEOUT_SECONDS: ${NOTIFICATION_DELIVERY_TIMEOUT_SECONDS:-10}
+      NOTIFICATION_POLL_SECONDS: ${NOTIFICATION_POLL_SECONDS:-10}
+      NOTIFICATION_HISTORY_DAYS: ${NOTIFICATION_HISTORY_DAYS:-30}
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.notification_dispatcher", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - data
       - edge
     logging: *default-logging
 

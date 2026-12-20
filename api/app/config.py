@@ -4,7 +4,7 @@ from ipaddress import ip_network
 from math import isfinite
 from urllib.parse import SplitResult, urlsplit
 
-from pydantic import EmailStr, field_validator, model_validator
+from pydantic import EmailStr, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.password_policy import password_policy_kwargs, validate_password_strength
@@ -54,6 +54,20 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     redis_connect_timeout_seconds: float = 3.0
     redis_socket_timeout_seconds: float = 5.0
+
+    notification_encryption_keys: SecretStr = SecretStr("")
+    notification_webhook_allowed_hosts: str = ""
+    notification_webhook_private_hosts: str = ""
+    notification_email_allowed_domains: str = ""
+    notification_smtp_host: str = ""
+    notification_smtp_port: int = Field(default=587, ge=1, le=65535)
+    notification_smtp_username: str = ""
+    notification_smtp_password: SecretStr = SecretStr("")
+    notification_smtp_from: str = ""
+    notification_smtp_tls: str = "starttls"
+    notification_delivery_timeout_seconds: float = Field(default=10.0, ge=1, le=20)
+    notification_poll_seconds: float = Field(default=10.0, ge=1, le=60)
+    notification_history_days: int = Field(default=30, ge=7, le=365)
 
     artifact_storage_path: str = "/artifacts"
     artifact_storage_min_free_bytes: int = 1024 * 1024 * 1024

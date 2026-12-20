@@ -15,6 +15,10 @@ services:
     build:
       context: ./worker
 
+  notifications:
+    image: share-sentinel-api:dev
+    pull_policy: never
+
   ui:
     image: share-sentinel-ui:dev
     pull_policy: never

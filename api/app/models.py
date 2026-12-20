@@ -10,6 +10,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 from app.enums import AccessLevel, ErrorSeverity, ProjectRole, ResourceType, RunStatus, UITheme
 
+# Register cohesive feature models with the same Alembic/SQLAlchemy metadata.
+from app.notification_models import (  # noqa: F401
+    NotificationDelivery,
+    NotificationDestination,
+    NotificationEvent,
+    NotificationRateBucket,
+    NotificationRuntime,
+)
+
 
 def value_enum(enum_cls: type[Enum], name: str) -> sa.Enum:
     return sa.Enum(
