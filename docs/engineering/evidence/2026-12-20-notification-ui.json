@@ -1,0 +1,155 @@
+{
+  "scope": "E1 session-admin notification UI only;13paths; no dependencies/backend/globaldocs/commits/push",
+  "source_manifest": {
+    "path": "/tmp/share-sentinel-implementation-20261220/ui-notifications/source-manifest.json",
+    "sha256": "37732113f142f30f601083c5ac3424a245dc1a6ba0609610c510b190bfa236cd"
+  },
+  "images": {
+    "test": "sha256:47c0a531421eb5e27876163735ee2d74dd12f7d91bd6c6bd13112d1ebac3e51f",
+    "runtime": "sha256:1c2dea4eff8821edf06f2608077ab92583734bb666fe8c5236dba81583a11e30"
+  },
+  "validation": [
+    {
+      "check": "ExactNode26.15.1 fullsuite260/43+typecheck/build",
+      "scope": "All semantic fixes; immediately preceding two-file wrapping-only delta; source-manifest-before-css.json",
+      "artifact": {
+        "path": "/tmp/share-sentinel-implementation-20261220/ui-notifications/exact-node-tests.log",
+        "sha256": "77337390a3c086e366eea16ceb335da53c981158d9a9d18d9a0758488ce55a98"
+      }
+    },
+    {
+      "check": "ExactNode26.15.1 productionbuild/typecheck+focused26/3files",
+      "scope": "Final two-file wrapping-only delta",
+      "artifact": {
+        "path": "/tmp/share-sentinel-implementation-20261220/ui-notifications/exact-node-css-focused-tests.log",
+        "sha256": "b7a01469ccc2e2420b2eab1c36ede3ddefd8c93a1d487f915926b9d7217b8cd0"
+      }
+    },
+    {
+      "check": "Chromium159/Firefox159/WebKit27.2 notification flows;10Chromiumaxe0violations/nooverflow/noJSerrors; pendingbeforeunload; routehandoff/Back; ambiguousPOST no-replay/rotate; fresh403withdraw/freshrole retry",
+      "scope": "All semantic fixes; prior wrapping-only delta",
+      "artifact": {
+        "path": "/tmp/share-sentinel-implementation-20261220/ui-notifications/browser/browser-results.json",
+        "sha256": "2dee4f8e8d5f923d4ef86bd4ebabecf58ad07f2ba49e9c979f5a44cb1ab9969e"
+      }
+    },
+    {
+      "check": "FinalChromium159 desktop1440/mobile390 axe0violations/nooverflow/noJSerrors; state/header nowrap; ordinarymetadatawrap; keyboardinternaltablescroll",
+      "scope": "Final wrapping-only source and current runtimeimage",
+      "artifact": {
+        "path": "/tmp/share-sentinel-implementation-20261220/ui-notifications/browser/browser-css-results.json",
+        "sha256": "dd14c612a6491adc633aa4cd0f4382655da6e11730266edeb5c8281ab44604f9"
+      }
+    }
+  ],
+  "notes": {
+    "path": "/tmp/share-sentinel-implementation-20261220/ui-notifications/implementation-notes.md",
+    "sha256": "1eca0efadec9f05a1a0709f66697235372ab5513f7dbcbaf8939579c516bc3b7"
+  },
+  "browser_environment": {
+    "fixtures": "Fixed synthetic HTTP API on isolated private Docker network, no host ports, no real recipients",
+    "tooling": "Private pinnedPlaywright1.65.1/@axe-core/playwright4.14.1; no productdependencychanges",
+    "package_lock": {
+      "path": "/tmp/share-sentinel-implementation-20261220/ui-notifications/browser/package-lock.json",
+      "sha256": "a4619dbf4b25edb37accdb64b851a907eb8a3a8bb26c6a2d892e9b3b420feaf0"
+    }
+  },
+  "limitations": [
+    "Not a real delivery worker/SMTP/webhook/DNS/egress or backendlatency test.",
+    "Nativebeforeunload behavior can depend on browser interaction and policy.",
+    "No OS clipboardcontents read; legacycopyevent selection/focus verified.",
+    "Mobile activeNotifications tab visibility remains a tracked sharednavigation correction for approvedE3nav addition; root explicitly accepted handoff.",
+    "Two private harness errors retained in browser/run-pending-navigation-harness-error.log and run-filter-locator-harness-error.log; no productioncodechange for either."
+  ],
+  "retained_private_resources": [
+    "share-sentinel-ui-notifications-ui",
+    "share-sentinel-ui-notifications-api",
+    "share-sentinel-ui-notifications-20261220 network"
+  ],
+  "next": "Root independent review/explicitpathcommit; then E3 policy configuration/provenance UI and sharedactive-tab visibility.",
+  "files": [
+    {
+      "path": "ui/src/App.tsx",
+      "sha256": "5a4e67054553cf864546b32c7889140c01927f84684d5ab7159af53e434319a9"
+    },
+    {
+      "path": "ui/src/components/notification-delivery-history.tsx",
+      "sha256": "d5811862b167be57dfbc45c0819d75a8217cea4fbd47c64cf71d2b406d1154aa"
+    },
+    {
+      "path": "ui/src/components/notification-destination-editor.tsx",
+      "sha256": "87244fa5055cc7c8a34bd46ba88ddf8573f2fdda32f7af599c44e30856d72034"
+    },
+    {
+      "path": "ui/src/components/project-nav.tsx",
+      "sha256": "58d4bbcc49f6c53cfb4f95cf727facdfde4dd4770034957c975c93ce799dec7b"
+    },
+    {
+      "path": "ui/src/lib/dashboard-workspace.tsx",
+      "sha256": "e4da5fb19e5d1c2d0471cfa7b32c45241e4e1d2c9b455c9e8c0609b48759d315"
+    },
+    {
+      "path": "ui/src/lib/notification-disclosure.test.tsx",
+      "sha256": "e26d877dd5d2d6c48a9b2dd8a959b9208ddcb0da05a47cf5ba8e16a562a79253"
+    },
+    {
+      "path": "ui/src/lib/notification-disclosure.tsx",
+      "sha256": "bb04790e12d42e922d8eb79bba05d0b80d096c503d6b446cd25f12a89e9c103c"
+    },
+    {
+      "path": "ui/src/lib/notifications.test.ts",
+      "sha256": "db5f3a617cea4570ab9bb790a113bc607b544686477660fd072cbb2de0e08efa"
+    },
+    {
+      "path": "ui/src/lib/notifications.ts",
+      "sha256": "205198bb5d4b92cd770e63ad6b646470781703c9928a058d5a0dd4dc05b3e37f"
+    },
+    {
+      "path": "ui/src/lib/route-modules.ts",
+      "sha256": "390aeec7cf57c97dbbfec6a1a79fc3e21178c5c9ee0a8fb29ba3363e3a8efbbc"
+    },
+    {
+      "path": "ui/src/lib/use-project-admin.ts",
+      "sha256": "d0e675fd3882c2518c9cbceec7ecd4812003f821f97595444de0cdc39e5cd6a5"
+    },
+    {
+      "path": "ui/src/pages/project-notifications-page.test.tsx",
+      "sha256": "9719773e1179d3e16059d4538c2265a09369465507b8f7f9399e8538c7369245"
+    },
+    {
+      "path": "ui/src/pages/project-notifications-page.tsx",
+      "sha256": "b6c77ed05290ea846b6813724c956d5f111ed1f01de4fb5a04aac80e424e4dc2"
+    }
+  ],
+  "independent_review": {
+    "reviewer": "root",
+    "findings_fixed": [
+      "Fresh private read denial retained prior admin data; now exact-view withdrawal/abort/reset and project-specific secret invalidation",
+      "Pending writes lacked native leave-page warning",
+      "Mobile arbitrary wrapping broke state/revision labels; wrapping scoped to long data"
+    ],
+    "source_manifest_sha256": "37732113f142f30f601083c5ac3424a245dc1a6ba0609610c510b190bfa236cd",
+    "validation": [
+      {
+        "check": "Full260tests/43files andtypecheck",
+        "scope": "allsemanticfixes immediatelybeforetwo-fileCSSdelta",
+        "artifact": "/tmp/share-sentinel-implementation-20261220/ui-notifications/root-full-tests.log",
+        "sha256": "5ab3d168fc8b784a9a170dc64f0308b67f62959a00651ac04a54dbebef086426"
+      },
+      {
+        "check": "External current-read403denial regression",
+        "scope": "fails beforefix, passes aftersemanticfix",
+        "artifact": "/tmp/share-sentinel-implementation-20261220/ui-notifications/root-review-denial-final.log",
+        "sha256": "64bf84612a0d12e16dd24a4c7bf871bab4f0e285f8cd24d230f41b363b5d3cc2"
+      },
+      {
+        "check": "Final13source/imagehashes and26focusedtests",
+        "scope": "finalstyle+semanticrevision",
+        "artifact": "/tmp/share-sentinel-implementation-20261220/ui-notifications/root-final-css-focused.log",
+        "sha256": "e015d9f17f608951e866943cce1b09ff32b3479156e0dc88a3dbcfb0c28c1b08"
+      }
+    ],
+    "visual_review": "Root inspected390px configured/secret screenshots, requested wrapping fix; finalChromium2axe/keyboard/geometry evidence inspected",
+    "unavailable_image": "Prior semantic testimage cb6904 was subsequently removed; its completed independent260-test log is retained, final47c0image retained."
+  }
+}

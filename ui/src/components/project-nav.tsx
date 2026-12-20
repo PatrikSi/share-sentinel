@@ -11,9 +11,11 @@ const PROJECT_NAV_ITEMS = [
   { key: "inventory", label: "Inventory" },
   { key: "changes", label: "Changes" },
   { key: "sources", label: "Sources" },
+  { key: "notifications", label: "Notifications" },
 ] as const;
 
 function activeSection(pathname: string): (typeof PROJECT_NAV_ITEMS)[number]["key"] {
+  if (pathname.includes("/notifications")) return "notifications";
   if (pathname.includes("/findings")) return "findings";
   if (pathname.includes("/inventory")) return "inventory";
   if (pathname.includes("/changes") || pathname.includes("/comparisons/")) return "changes";
