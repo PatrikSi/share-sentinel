@@ -60,7 +60,8 @@ class Database:
 def actor(*, token=False, scopes=None):
     return AuthContext(user_id=uuid.uuid4(), token_id=uuid.uuid4() if token else None,
                        token_project_id=uuid.uuid4() if token else None,
-                       token_role=ProjectRole.VIEWER if token else None, token_scopes=scopes)
+                       token_role=ProjectRole.VIEWER if token else None, token_scopes=scopes,
+                       session_version=None if token else 1)
 
 
 def example_report(kind="finding"):
@@ -232,6 +233,43 @@ def test_snapshot_accepts_current_scoped_token():
     token = SimpleNamespace(user_id=auth.user_id, project_id=auth.token_project_id, role=ProjectRole.VIEWER,
                             revoked_at=None, expires_at=None, scopes=["read:*"])
     service._reauthorize_report_actor(Database(membership, token), auth.token_project_id, auth, "finding")
+
+
+@pytest.mark.parametrize("change", ["version", "revoked", "missing", "expired", "wrong_owner"])
+def test_snapshot_rejects_stale_session_before_any_evidence_read(change):
+    auth = actor()
+    auth.session_id = uuid.uuid4()
+    membership = SimpleNamespace(role=ProjectRole.VIEWER, is_active=True, is_approved=True,
+                                 session_version=2 if change == "version" else 1)
+    session = SimpleNamespace(
+        user_id=uuid.uuid4() if change == "wrong_owner" else auth.user_id,
+        revoked_at=datetime.now(tz=UTC) if change == "revoked" else None,
+        expires_at=datetime.now(tz=UTC) + timedelta(seconds=-1 if change == "expired" else 60),
+    )
+    db = Database(membership, None if change == "missing" else session)
+    with pytest.raises(HTTPException) as error:
+        service._reauthorize_report_actor(db, uuid.uuid4(), auth, "finding")
+    assert error.value.status_code == 401
+    assert len(db.statements) == 2
+    assert all("token_hash" not in str(statement) for statement in db.statements)
+    assert "refresh_tokens.expires_at" in str(db.statements[1])
+
+
+@pytest.mark.parametrize("with_session_id", [False, True])
+def test_snapshot_accepts_current_session_with_bounded_scalar_reads(with_session_id):
+    auth = actor()
+    membership = SimpleNamespace(role=ProjectRole.VIEWER, is_active=True, is_approved=True, session_version=1)
+    values = [membership]
+    if with_session_id:
+        auth.session_id = uuid.uuid4()
+        values.append(SimpleNamespace(user_id=auth.user_id, revoked_at=None,
+                                      expires_at=datetime.now(tz=UTC) + timedelta(minutes=1)))
+    db = Database(*values)
+    service._reauthorize_report_actor(db, uuid.uuid4(), auth, "finding")
+    assert len(db.statements) == (2 if with_session_id else 1)
+    assert "users.session_version" in str(db.statements[0])
+    assert all("password_hash" not in str(statement) and "token_hash" not in str(statement)
+               for statement in db.statements)
 
 
 def _route_client(monkeypatch, *, auth=None, fail_render=False, fail_snapshot=False):

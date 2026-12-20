@@ -1,6 +1,8 @@
 import pytest
+from app.error_handlers import register_error_handlers
 from app.main import app
-from fastapi import HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
@@ -82,6 +84,39 @@ def test_invalid_body_values_cannot_break_validation_error_serialization(body, c
     assert payload["error"]["code"] == "validation_error"
     assert payload["error"]["message"] == "Request validation failed"
     assert isinstance(payload["detail"], list)
+    assert all("input" not in error and "ctx" not in error for error in payload["detail"])
+
+
+def test_login_validation_does_not_echo_submitted_password_values() -> None:
+    response = TestClient(app).post("/auth/login", json={
+        "email": "invalid-email", "password": ["SyntheticPasswordMustNotBeEchoed"],
+    })
+    assert response.status_code == 422
+    assert "SyntheticPasswordMustNotBeEchoed" not in response.text
+    assert any(error["loc"] == ["body", "password"] for error in response.json()["detail"])
+
+
+@pytest.mark.parametrize("location", [("body", "webhook_secret"), ("body",), ("query", "target")])
+def test_validation_diagnostics_omit_nested_input_and_exception_context(location) -> None:
+    application = FastAPI()
+    register_error_handlers(application)
+
+    @application.post("/validation")
+    def validation():
+        raise RequestValidationError([{
+            "loc": location, "msg": "Value error, invalid configuration", "type": "value_error",
+            "input": {"nested": {"secret": "SyntheticInputMustNotBeEchoed"}},
+            "ctx": {"error": ValueError("SyntheticContextMustNotBeEchoed")},
+        }])
+
+    response = TestClient(application).post("/validation")
+    assert response.status_code == 422
+    assert response.json()["detail"] == [{
+        "loc": list(location), "msg": "Value error, invalid configuration", "type": "value_error",
+    }]
+    assert "SyntheticInputMustNotBeEchoed" not in response.text
+    assert "SyntheticContextMustNotBeEchoed" not in response.text
+    assert response.headers["cache-control"] == "private, no-store"
 
 
 def test_database_pool_saturation_is_retriable_and_does_not_leak_exception_text() -> None:

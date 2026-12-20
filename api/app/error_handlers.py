@@ -51,11 +51,14 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
 
 
 async def request_validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Pydantic diagnostics may retain submitted passwords, webhook secrets,
+    # entire bodies, and exception objects. Return field guidance only.
+    errors = [{key: error[key] for key in ("loc", "msg", "type") if key in error} for error in exc.errors()]
     return _error_response(
         request,
         status_code=422,
         code="validation_error",
-        detail=exc.errors(),
+        detail=errors,
         message="Request validation failed",
     )
 
@@ -113,6 +116,10 @@ def _error_response(
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "Permissions-Policy": "camera=(), geolocation=(), microphone=()",
         **(headers or {}),
+        # This also covers unhandled errors rendered outside the request
+        # middleware, after an authenticated handler has failed.
+        "Cache-Control": "private, no-store",
+        "Pragma": "no-cache",
     }
     return JSONResponse(
         status_code=status_code,

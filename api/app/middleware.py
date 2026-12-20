@@ -55,8 +55,26 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         )
         response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()"
         if request.url.path.startswith("/auth/") or "set-cookie" in response.headers:
-            response.headers["Cache-Control"] = "no-store"
+            if "no-store" not in {
+                value.strip().lower() for value in response.headers.get("cache-control", "").split(",")
+            }:
+                response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"
+        else:
+            content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            is_json = content_type == "application/json" or content_type.endswith("+json")
+            if is_json and (
+                getattr(request.state, "authenticated", False) or response.status_code in {401, 403}
+            ):
+                # Ordinary project JSON must not outlive its authorization in
+                # a browser/shared HTTP cache. Keep stronger download policies.
+                directives = {
+                    value.strip().lower()
+                    for value in response.headers.get("cache-control", "").split(",")
+                }
+                if "no-store" not in directives:
+                    response.headers["Cache-Control"] = "private, no-store"
+                response.headers.setdefault("Pragma", "no-cache")
         logger.info(
             "request method=%s path=%s status=%s latency_ms=%s request_id=%s",
             request.method,

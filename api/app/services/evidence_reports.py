@@ -28,7 +28,7 @@ from app.comparison_contract import (
 )
 from app.config import get_settings
 from app.db import SessionLocal
-from app.deps import ROLE_ORDER, AuthContext
+from app.deps import ROLE_ORDER, AuthContext, SessionCredentialState, validate_session_state
 from app.enums import ProjectRole
 from app.models import (
     ApiToken,
@@ -39,6 +39,7 @@ from app.models import (
     FindingOccurrence,
     Project,
     ProjectMember,
+    RefreshToken,
     RunComparison,
     ScanRun,
     User,
@@ -275,12 +276,23 @@ def _reauthorize_report_actor(db: Session, project_id: uuid.UUID, auth: AuthCont
     """Recheck mutable authorization at the evidence snapshot boundary."""
     if auth.user_id is None:
         raise HTTPException(status_code=403, detail="report access denied")
-    membership = db.execute(select(ProjectMember.role, User.is_active, User.is_approved).join(
+    membership = db.execute(select(ProjectMember.role, User.is_active, User.is_approved, User.session_version).join(
         User, User.id == ProjectMember.user_id,
     ).where(ProjectMember.project_id == project_id, ProjectMember.user_id == auth.user_id)).one_or_none()
     if membership is None or membership.is_active is not True or membership.is_approved is not True or ROLE_ORDER.get(membership.role, 0) < ROLE_ORDER[ProjectRole.VIEWER]:
         raise HTTPException(status_code=403, detail="report access denied")
     if auth.token_id is None:
+        # Read only scalar credential state inside the fresh evidence snapshot;
+        # loading a User/ApiToken ORM object here can expand unbounded JSON.
+        session = db.execute(select(
+            RefreshToken.user_id, RefreshToken.revoked_at, RefreshToken.expires_at,
+        ).where(RefreshToken.id == auth.session_id)).one_or_none() if auth.session_id is not None else None
+        validate_session_state(
+            auth,
+            membership.session_version,
+            SessionCredentialState(session.user_id, session.revoked_at, session.expires_at)
+            if session is not None else None,
+        )
         return
     token = db.execute(select(
         ApiToken.user_id, ApiToken.project_id, ApiToken.role, ApiToken.revoked_at, ApiToken.expires_at,

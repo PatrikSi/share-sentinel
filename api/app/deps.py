@@ -39,8 +39,32 @@ class AuthContext:
     session_id: uuid.UUID | None = None
 
 
+@dataclass(frozen=True)
+class SessionCredentialState:
+    user_id: uuid.UUID
+    revoked_at: datetime | None
+    expires_at: datetime
+
+
 def _unauthorized(message: str = "unauthorized") -> HTTPException:
     return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=message)
+
+
+def validate_session_state(
+    auth: AuthContext,
+    current_session_version: object,
+    refresh_session: SessionCredentialState | None,
+) -> None:
+    """Apply the same session invariant to ORM and bounded snapshot reads."""
+    if auth.session_version != session_version_value(current_session_version):
+        raise _unauthorized("session revoked")
+    if auth.session_id is not None and (
+        refresh_session is None
+        or refresh_session.user_id != auth.user_id
+        or refresh_session.revoked_at is not None
+        or _coerce_utc(refresh_session.expires_at) <= datetime.now(tz=UTC)
+    ):
+        raise _unauthorized("session revoked")
 
 
 def get_auth_context(
@@ -49,6 +73,7 @@ def get_auth_context(
     db: Session = Depends(get_db),
 ) -> AuthContext:
     request.state.token_scopes = None
+    request.state.authenticated = False
     token_source = "header"
 
     token: str | None = None
@@ -76,8 +101,6 @@ def get_auth_context(
                 raise _unauthorized("user not active")
             if not user.is_approved:
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account pending approval")
-            if session_version_value(payload.get("sv")) != session_version_value(getattr(user, "session_version", 1)):
-                raise _unauthorized("session revoked")
             session_id = payload.get("sid")
             refresh_token_id = None
             if session_id is not None:
@@ -85,15 +108,19 @@ def get_auth_context(
                     refresh_token_id = uuid.UUID(str(session_id))
                 except Exception as exc:  # noqa: BLE001
                     raise _unauthorized("invalid session token") from exc
-                refresh_token = db.get(RefreshToken, refresh_token_id)
-                if refresh_token is None or refresh_token.user_id != user_id or refresh_token.revoked_at is not None:
-                    raise _unauthorized("session revoked")
-                if _coerce_utc(refresh_token.expires_at) < datetime.now(tz=UTC):
-                    raise _unauthorized("session revoked")
-            return AuthContext(
+            auth = AuthContext(
                 user_id=user_id, token_id=None, token_project_id=None, token_role=None, token_scopes=None,
                 session_version=session_version_value(payload.get("sv")), session_id=refresh_token_id,
             )
+            refresh_token = db.get(RefreshToken, refresh_token_id) if refresh_token_id is not None else None
+            validate_session_state(
+                auth,
+                getattr(user, "session_version", 1),
+                SessionCredentialState(refresh_token.user_id, refresh_token.revoked_at, refresh_token.expires_at)
+                if refresh_token is not None else None,
+            )
+            request.state.authenticated = True
+            return auth
         except InvalidTokenError:
             # Fallback to API token lookup for token strings that resemble JWTs.
             pass
@@ -127,6 +154,7 @@ def get_auth_context(
 
     token_scopes = normalize_token_scopes(api_token.scopes)
     request.state.token_scopes = token_scopes
+    request.state.authenticated = True
 
     return AuthContext(
         user_id=api_token.user_id,
@@ -147,17 +175,13 @@ def revalidate_auth_context(auth: AuthContext, db: Session) -> AuthContext:
     if user is None or not user.is_active or not user.is_approved:
         raise _unauthorized("identity no longer active")
     if auth.token_id is None:
-        if auth.session_version != session_version_value(getattr(user, "session_version", 1)):
-            raise _unauthorized("session revoked")
-        if auth.session_id is not None:
-            refresh_token = db.get(RefreshToken, auth.session_id)
-            if (
-                refresh_token is None
-                or refresh_token.user_id != auth.user_id
-                or refresh_token.revoked_at is not None
-                or _coerce_utc(refresh_token.expires_at) <= datetime.now(tz=UTC)
-            ):
-                raise _unauthorized("session revoked")
+        refresh_token = db.get(RefreshToken, auth.session_id) if auth.session_id is not None else None
+        validate_session_state(
+            auth,
+            getattr(user, "session_version", 1),
+            SessionCredentialState(refresh_token.user_id, refresh_token.revoked_at, refresh_token.expires_at)
+            if refresh_token is not None else None,
+        )
         return auth
 
     token = db.get(ApiToken, auth.token_id)

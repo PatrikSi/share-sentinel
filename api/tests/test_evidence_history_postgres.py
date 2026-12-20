@@ -4,13 +4,18 @@ import asyncio
 import json
 import os
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from app.db import Base
+from app import deps as deps_module
+from app.config import get_settings
+from app.db import Base, get_db
 from app.deps import AuthContext
 from app.enums import AccessLevel, ProjectRole, ResourceType, RunStatus
+from app.error_handlers import register_error_handlers
+from app.middleware import RequestContextMiddleware
 from app.models import (
     ApiToken,
     AuditEvent,
@@ -23,6 +28,7 @@ from app.models import (
     Item,
     Project,
     ProjectMember,
+    RefreshToken,
     Resource,
     RunComparison,
     ScanRun,
@@ -30,9 +36,11 @@ from app.models import (
 )
 from app.routers import comparisons, reports, source_history
 from app.routers import runs as runs_router
+from app.security import hash_external_token, make_access_token
 from app.services import evidence_reports
 from app.services.source_coverage import load_run_coverage_snapshots
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.requests import Request
@@ -108,7 +116,8 @@ def evidence(pg_engine, monkeypatch):
             occurrence_key=uuid.uuid4().hex, policy_id=finding.policy_id, policy_version=1,
             evidence_state="indeterminate", evidence={"summary": "Original observation"}))
         db.commit()
-        auth = AuthContext(user_id=user.id, token_id=None, token_project_id=None, token_role=None, token_scopes=None)
+        auth = AuthContext(user_id=user.id, token_id=None, token_project_id=None, token_role=None,
+                           token_scopes=None, session_version=user.session_version)
         yield SimpleNamespace(db=db, project=project, outsider=outsider, source=source, runs=runs,
                               comparison=comparison, finding=finding, auth=auth, engine=pg_engine)
 
@@ -328,3 +337,289 @@ def test_report_route_releases_auth_connection_before_snapshot_and_audits_genera
             assert released == [True]
     finally:
         engine.dispose()
+
+
+@pytest.fixture
+def report_http(evidence, monkeypatch):
+    """Real ASGI/auth/DB chain; only Redis capacity and rate IO are substituted."""
+    e = evidence
+    factory = sessionmaker(bind=e.engine)
+    monkeypatch.setattr(deps_module, "SessionLocal", factory)
+    application = FastAPI()
+    application.add_middleware(RequestContextMiddleware)
+    application.include_router(reports.router)
+    application.include_router(source_history.router)
+    register_error_handlers(application)
+    request_pids, primary_reads, leases = [], [], []
+
+    def request_database():
+        with factory() as db:
+            request_pids.append(db.execute(text("SELECT pg_backend_pid()")).scalar_one())
+            yield db
+
+    application.dependency_overrides[get_db] = request_database
+    monkeypatch.setattr(reports.rate_limiter, "check", lambda *_args, **_kwargs: None)
+
+    def acquire():
+        lease = SimpleNamespace(released=0)
+        lease.renew = lambda: True
+        lease.release = lambda: setattr(lease, "released", lease.released + 1)
+        leases.append(lease)
+        return lease
+
+    monkeypatch.setattr(reports.report_admission, "acquire", acquire)
+    original_load = evidence_reports._load_primary
+
+    def load_primary(*args, **kwargs):
+        primary_reads.append(args[1].__tablename__)
+        return original_load(*args, **kwargs)
+
+    monkeypatch.setattr(evidence_reports, "_load_primary", load_primary)
+
+    def credential(*, token=False, role=ProjectRole.VIEWER, scopes=None, cookie=False):
+        member = e.db.get(ProjectMember, {"project_id": e.project.id, "user_id": e.auth.user_id})
+        member.role = role
+        if token:
+            raw = uuid.uuid4().hex + uuid.uuid4().hex
+            row = ApiToken(user_id=e.auth.user_id, project_id=e.project.id, name="Synthetic report reader",
+                           role=role, scopes=scopes if scopes is not None else ["read:*"],
+                           token_hash=hash_external_token(raw), last_used_at=datetime.now(tz=UTC))
+        else:
+            row = RefreshToken(user_id=e.auth.user_id, token_hash=uuid.uuid4().hex,
+                               expires_at=datetime.now(tz=UTC) + timedelta(hours=1))
+        e.db.add(row)
+        e.db.commit()
+        if not token:
+            raw = make_access_token(str(e.auth.user_id), e.auth.session_version, str(row.id))
+        if cookie:
+            client.cookies.set(get_settings().auth_cookie_name, raw)
+            return row, {}
+        return row, {"Authorization": f"Bearer {raw}"}
+
+    def audit_count():
+        with factory() as db:
+            return len(db.execute(select(AuditEvent.id).where(
+                AuditEvent.project_id == e.project.id, AuditEvent.action == "EVIDENCE_REPORT_GENERATED",
+            )).all())
+
+    with TestClient(application, raise_server_exceptions=False) as client:
+        yield SimpleNamespace(evidence=e, client=client, credential=credential, audit_count=audit_count,
+                              request_pids=request_pids, primary_reads=primary_reads, leases=leases)
+
+
+def _report_url(evidence, kind, *, project_id=None, object_id=None, format="json"):
+    subject = evidence.finding if kind == "finding" else evidence.comparison
+    return f"/projects/{project_id or evidence.project.id}/{kind}s/{object_id or subject.id}/report?format={format}"
+
+
+@pytest.mark.parametrize("kind", ["finding", "comparison"])
+@pytest.mark.parametrize("change", ["version", "revoked", "missing", "expired", "unchanged"])
+def test_report_http_snapshot_rechecks_session_committed_on_another_connection(report_http, monkeypatch, kind, change):
+    h, e = report_http, report_http.evidence
+    session, headers = h.credential()
+    original_snapshot = reports.report_snapshot
+    with e.engine.connect() as concurrent:
+        other_pid = concurrent.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        concurrent.rollback()
+
+        @contextmanager
+        def changed_before_snapshot():
+            # Reaching here proves the real authentication dependency and
+            # initial project check already succeeded. The held connection is
+            # physically different from the one used by that request.
+            assert h.request_pids[-1] != other_pid
+            if change == "version":
+                concurrent.execute(update(User).where(User.id == e.auth.user_id).values(session_version=2))
+            elif change == "missing":
+                concurrent.execute(delete(RefreshToken).where(RefreshToken.id == session.id))
+            elif change in {"revoked", "expired"}:
+                values = ({"revoked_at": datetime.now(tz=UTC)} if change == "revoked" else
+                          {"expires_at": datetime.now(tz=UTC) - timedelta(seconds=1)})
+                concurrent.execute(update(RefreshToken).where(RefreshToken.id == session.id).values(**values))
+            concurrent.commit()
+            with original_snapshot() as snapshot:
+                yield snapshot
+
+        monkeypatch.setattr(reports, "report_snapshot", changed_before_snapshot)
+        response = h.client.get(_report_url(e, kind), headers=headers)
+
+    assert response.status_code == (200 if change == "unchanged" else 401)
+    assert h.audit_count() == (1 if change == "unchanged" else 0)
+    assert bool(h.primary_reads) is (change == "unchanged")
+    assert len(h.leases) == 1 and h.leases[0].released == 1
+    if change != "unchanged":
+        assert "content-disposition" not in response.headers
+        assert e.finding.title not in response.text
+
+
+@pytest.mark.parametrize("kind", ["finding", "comparison"])
+@pytest.mark.parametrize("change", ["revoked", "expired", "scopes", "oversized_scopes", "member_removed", "demoted"])
+def test_report_http_snapshot_rechecks_current_scoped_token(report_http, monkeypatch, kind, change):
+    h, e = report_http, report_http.evidence
+    token, headers = h.credential(token=True, role=ProjectRole.ADMIN)
+    original_snapshot = reports.report_snapshot
+
+    @contextmanager
+    def changed_before_snapshot():
+        with Session(e.engine) as concurrent:
+            if change == "member_removed":
+                concurrent.execute(delete(ProjectMember).where(ProjectMember.project_id == e.project.id,
+                                                               ProjectMember.user_id == e.auth.user_id))
+            elif change == "demoted":
+                concurrent.execute(update(ProjectMember).where(ProjectMember.project_id == e.project.id,
+                    ProjectMember.user_id == e.auth.user_id).values(role=ProjectRole.VIEWER))
+            else:
+                values = {
+                    "revoked": {"revoked_at": datetime.now(tz=UTC)},
+                    "expired": {"expires_at": datetime.now(tz=UTC) - timedelta(seconds=1)},
+                    "scopes": {"scopes": ["read:runs"]},
+                    "oversized_scopes": {"scopes": ["x" * 20_000]},
+                }[change]
+                concurrent.execute(update(ApiToken).where(ApiToken.id == token.id).values(**values))
+            concurrent.commit()
+        with original_snapshot() as snapshot:
+            yield snapshot
+
+    monkeypatch.setattr(reports, "report_snapshot", changed_before_snapshot)
+    response = h.client.get(_report_url(e, kind), headers=headers)
+    assert response.status_code == 403
+    assert h.audit_count() == 0 and h.primary_reads == []
+    assert len(h.leases) == 1 and h.leases[0].released == 1
+    assert e.finding.title not in response.text
+
+
+@pytest.mark.parametrize("kind", ["finding", "comparison"])
+@pytest.mark.parametrize("role", list(ProjectRole))
+@pytest.mark.parametrize("format", ["json", "html"])
+def test_report_http_session_role_matrix_preserves_safe_output(report_http, kind, role, format):
+    h, e = report_http, report_http.evidence
+    _, headers = h.credential(role=role, cookie=True)
+    response = h.client.get(_report_url(e, kind, format=format), headers=headers)
+    assert response.status_code == 200 and h.audit_count() == 1
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["content-disposition"].endswith(f'.{format}"')
+    assert "hidden-value" not in response.text and "/private/" not in response.text
+    if format == "html":
+        assert "<script>" not in response.text
+        assert "script-src 'none'" in response.headers["content-security-policy"]
+    else:
+        assert response.json()["kind"] == kind
+    assert len(h.leases) == 1 and h.leases[0].released == 1
+
+
+@pytest.mark.parametrize("kind", ["finding", "comparison"])
+@pytest.mark.parametrize("role", list(ProjectRole))
+@pytest.mark.parametrize("scopes,expected", [
+    ([], 403), (["read:runs"], 403), (["read:inventory"], 403),
+    (["read:runs", "read:inventory"], "comparison"),
+    (["read:runs", "read:inventory", "read:findings"], 200),
+    (["read:*"], 200), (["admin:*"], 200), (["write:findings", "read:runs", "read:inventory"], 200),
+    (["*:*"], 200), (["write:*"], 403),
+])
+def test_report_http_api_token_scope_matrix(report_http, kind, role, scopes, expected):
+    h, e = report_http, report_http.evidence
+    _, headers = h.credential(token=True, role=role, scopes=scopes)
+    response = h.client.get(_report_url(e, kind), headers=headers)
+    allowed = expected == 200 or expected == kind
+    assert response.status_code == (200 if allowed else 403)
+    assert h.audit_count() == int(allowed)
+    assert bool(h.primary_reads) is allowed
+    assert len(h.leases) == int(allowed)
+    assert all(lease.released == 1 for lease in h.leases)
+
+
+@pytest.mark.parametrize("kind", ["finding", "comparison"])
+@pytest.mark.parametrize("actor", ["anonymous", "disabled", "unapproved", "nonmember", "revoked_token", "expired_token", "other_project_token"])
+def test_report_http_denied_actor_matrix_reads_no_evidence(report_http, kind, actor):
+    h, e = report_http, report_http.evidence
+    headers = {}
+    if actor != "anonymous":
+        is_token = actor.endswith("token")
+        row, headers = h.credential(token=is_token)
+        if actor in {"disabled", "unapproved"}:
+            field = "is_active" if actor == "disabled" else "is_approved"
+            e.db.execute(update(User).where(User.id == e.auth.user_id).values(**{field: False}))
+        elif actor == "nonmember":
+            e.db.execute(delete(ProjectMember).where(ProjectMember.project_id == e.project.id,
+                                                    ProjectMember.user_id == e.auth.user_id))
+        elif actor == "revoked_token":
+            e.db.execute(update(ApiToken).where(ApiToken.id == row.id).values(revoked_at=datetime.now(tz=UTC)))
+        elif actor == "expired_token":
+            e.db.execute(update(ApiToken).where(ApiToken.id == row.id).values(expires_at=datetime.now(tz=UTC) - timedelta(seconds=1)))
+        elif actor == "other_project_token":
+            e.db.add(ProjectMember(project_id=e.outsider.id, user_id=e.auth.user_id, role=ProjectRole.VIEWER))
+            e.db.execute(update(ApiToken).where(ApiToken.id == row.id).values(project_id=e.outsider.id))
+        e.db.commit()
+    response = h.client.get(_report_url(e, kind), headers=headers)
+    expected = 403 if actor in {"unapproved", "nonmember", "other_project_token"} else 401
+    assert response.status_code == expected
+    assert h.audit_count() == 0 and h.primary_reads == [] and h.leases == []
+    assert e.finding.title not in response.text
+    assert response.headers["cache-control"] == "private, no-store"
+
+
+@pytest.mark.parametrize("kind", ["finding", "comparison"])
+def test_report_http_project_and_subject_boundaries_are_independent(report_http, kind):
+    h, e = report_http, report_http.evidence
+    _, headers = h.credential()
+    # A legitimate identifier cannot be relabelled with another project.
+    response = h.client.get(_report_url(e, kind, project_id=e.outsider.id), headers=headers)
+    assert response.status_code == 403 and h.primary_reads == [] and h.leases == []
+    # A project member also cannot use an arbitrary/missing subject identifier.
+    response = h.client.get(_report_url(e, kind, object_id=uuid.uuid4()), headers=headers)
+    assert response.status_code == 404
+    assert h.audit_count() == 0 and e.finding.title not in response.text
+    assert len(h.leases) == 1 and h.leases[0].released == 1
+
+
+def test_report_http_invalid_format_keeps_structured_noncacheable_client_error(report_http):
+    h, e = report_http, report_http.evidence
+    _, headers = h.credential()
+    response = h.client.get(_report_url(e, "finding", format="script"), headers=headers)
+    assert response.status_code == 422 and response.json()["error"]["code"] == "validation_error"
+    assert response.headers["cache-control"] == "private, no-store"
+    assert h.primary_reads == [] and h.audit_count() == 0 and h.leases == []
+
+
+@pytest.mark.parametrize("token", [False, True])
+def test_ordinary_project_json_is_noncacheable_after_real_authentication(report_http, token):
+    h, e = report_http, report_http.evidence
+    _, headers = h.credential(token=token)
+    response = h.client.get(f"/projects/{e.project.id}/sources/{e.source.id}/history", headers=headers)
+    assert response.status_code == 200 and len(response.json()["items"]) == 3
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["pragma"] == "no-cache"
+
+
+@pytest.mark.parametrize("kind", ["finding", "comparison"])
+def test_report_http_existing_cross_project_subject_cannot_be_relabelled(report_http, kind):
+    h, e = report_http, report_http.evidence
+    _, headers = h.credential()
+    # Membership in both projects must not authorize a mismatched project/id
+    # pair. Positive controls prove the foreign subject actually exists.
+    e.db.add(ProjectMember(project_id=e.outsider.id, user_id=e.auth.user_id, role=ProjectRole.VIEWER))
+    if kind == "finding":
+        foreign = Finding(project_id=e.outsider.id, policy_id="resource.appeared", policy_version=1,
+                          dedupe_key=uuid.uuid4().hex, severity="info", title="Other project private title",
+                          description="Synthetic unrelated evidence", evidence={"state": "confirmed"})
+    else:
+        before = ScanRun(project_id=e.outsider.id, name="Other project baseline", status=RunStatus.COMPLETE)
+        after = ScanRun(project_id=e.outsider.id, name="Other project current", status=RunStatus.COMPLETE)
+        e.db.add_all([before, after])
+        e.db.flush()
+        foreign = RunComparison(project_id=e.outsider.id, baseline_run_id=before.id, current_run_id=after.id,
+                                algorithm_version="resource-evidence-v3", options_hash="b" * 64,
+                                state="complete", summary={"private_label": "Other project private title"},
+                                compatibility={"status": "compatible", "structural_interpretable": True})
+    e.db.add(foreign)
+    e.db.commit()
+    for project_id, object_id in [(e.project.id, foreign.id),
+                                  (e.outsider.id, e.finding.id if kind == "finding" else e.comparison.id)]:
+        response = h.client.get(_report_url(e, kind, project_id=project_id, object_id=object_id), headers=headers)
+        assert response.status_code == 404
+        assert "Other project private title" not in response.text and e.finding.title not in response.text
+    assert h.audit_count() == 0
+    response = h.client.get(_report_url(e, kind, project_id=e.outsider.id, object_id=foreign.id), headers=headers)
+    assert response.status_code == 200 and response.json()["subject_id"] == str(foreign.id)
+    assert len(h.leases) == 3 and all(lease.released == 1 for lease in h.leases)
