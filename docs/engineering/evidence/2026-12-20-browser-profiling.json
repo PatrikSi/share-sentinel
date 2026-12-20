@@ -1,0 +1,261 @@
+{
+  "schema_version": 1,
+  "scope": "Reproducible local synthetic browser profiler, original three-image cohort and independent final-tool validation",
+  "source": {
+    "files": {
+      "scripts/browser-profiling/.gitignore": "2f21d2245886c2ee7c64b5b515976d29bad0baed47b5fb9e23ff8779179a4393",
+      "scripts/browser-profiling/README.md": "8ef1cdb428200e99949d3ac2f493c8e83d70df9321253df573c468c79e013af0",
+      "scripts/browser-profiling/fixture-api.mjs": "e0edaef23f7e6ae146833c1580a62b040e5478b4cb7b7cf607552982ebe930b0",
+      "scripts/browser-profiling/measure.mjs": "b2f33c900a51fb6088e14b01f14db81b0965493df86f0acbd804205296285dcb",
+      "scripts/browser-profiling/package-lock.json": "f39267979e803608c86a990731c62a9287782e7271d8d3a5b1dd2177592ce99f",
+      "scripts/browser-profiling/package.json": "f62481bf97bb3c2392710afc5b92001379a8ac92de8e89819b7a6d0dbfed6a1b",
+      "scripts/browser-profiling/probe.mjs": "a1b28f6b7577bb472f517320c91409e2d5a6425602f70c1915cc89b28c504d03",
+      "scripts/browser-profiling/profile.mjs": "b3925d2f297ba3143318b1b9bda804bcc1bcac664cba98384fdf49469bc35c6c",
+      "scripts/browser-profiling/profile.test.mjs": "36502e5f0c1b492136f933e41deaa1e12c56cba79882d14341b69d4fdde28a0d",
+      "scripts/browser-profiling/run.py": "78a8dd3e1d74f9bf35dd6d84934535b1a524306d9f7a346c90378d41b6f515a6",
+      "scripts/browser-profiling/test_runner.py": "70aefc959a3caa939e7476e31ffa4b9a6c9543ffb30e2907fd47b6e99fca70da"
+    },
+    "shared_retention_dependency": {
+      "scripts/profile_format.py": "abd720627071f56996632e6250fbdb1f43a53acbda910c8c5f455f63c7f980b4"
+    },
+    "state": "source frozen pending final owned-container smoke/deadline evidence and independent review"
+  },
+  "original_cohort": {
+    "artifact": "2026-12-20-browser-cohort.json",
+    "sha256": "0ff846336aea00b7aa26cb6035471cbd436b1b5ee7406361d3b53d42ce1b226a",
+    "rows": 648,
+    "documents": 324,
+    "interactions": 324,
+    "failures": 0,
+    "omitted": 0,
+    "source_is_distinct_from_promoted_tool": true,
+    "current_ui_revision": "70eaaa234e7d6143aadbd89c58af2b5ab5b29852",
+    "provisional_5_percent_p95_budget": "not uniformly met; retain comparison/Findings misses and repeat final integrated images"
+  },
+  "independent_review": {
+    "reviewer": "root, separate from UI/tool author",
+    "source_review": "all eleven final paths; immutable local image admission, internal resource ownership, bounded sanitization/retention, exact statistic/censoring semantics and fixture/metric lifecycle",
+    "source_hashes_unchanged": true,
+    "node_units": {
+      "passed": 12,
+      "runtime": "Node26.15.1 exact pinned container",
+      "exit": 0,
+      "command_record_sha256": "9bcf17817c6e6b2b843ca037893ec0a7bd2da1327ad7144faa79d162fa945822",
+      "log_sha256": "545c70e4046bfcbb65b3fd991a32dddf6f751384aa989d2dd95780ae4f2e8133"
+    },
+    "python_units": {
+      "passed": 13,
+      "runtime": "3.12.3",
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/browser-profiling -p 'test_*.py'",
+      "exit": 0,
+      "raw_log_retained": false
+    },
+    "actual_browser_profiles": [
+      {
+        "profile": "profile-30db14dc996d48a09aead1e0a73e4736",
+        "status": "complete",
+        "samples": {
+          "rows": 36,
+          "bytes": 31926,
+          "omitted": 0,
+          "failed": 0
+        },
+        "engines": {
+          "chromium": "159.0.8154.6",
+          "firefox": "159.0",
+          "webkit": "27.2"
+        },
+        "rows": 36,
+        "kinds": {
+          "navigation": 18,
+          "interaction": 18,
+          "failure": 0
+        },
+        "manifest_sha256": "ca52d26f6fc9f6be550ca4b0de858f0bab8eb64031c90746135d9f5a82bbc806",
+        "samples_sha256": "0194b97648cf2a7cfe68358398b215f8364e1fe02c6c6777b2138414481ae90d"
+      },
+      {
+        "profile": "profile-71aa3849b7a645bfae00829244cf9283",
+        "status": "interrupted",
+        "samples": {
+          "rows": 40,
+          "bytes": 35240,
+          "omitted": 0,
+          "failed": 0
+        },
+        "engines": {
+          "chromium": "159.0.8154.6"
+        },
+        "rows": 40,
+        "kinds": {
+          "navigation": 20,
+          "interaction": 20,
+          "failure": 0
+        },
+        "manifest_sha256": "86bc5d7368a85743908458a420510f2388962e715c2885fbe5fcc63b8bd21641",
+        "samples_sha256": "6dc11624ce5e450def370f1241c7e43d588509b3bf941bb72c12ec005bb01940"
+      }
+    ],
+    "owned_resources_remaining": {
+      "containers": 0,
+      "networks": 0
+    },
+    "rejected_runner_attempt": "Initial read-only Node runner omitted /tmp tmpfs, causing six EROFS file-test failures before behavior execution. Corrected runner only; all twelve pass."
+  },
+  "licenses": {
+    "scope": "separate development-only browser profiling; no UI runtime dependency",
+    "source_inventory_path": "/tmp/share-sentinel-implementation-20261220/browser-tool-dependency-inventory.json",
+    "source_inventory_sha256": "8b670397029d7a559806465682874b846b0c1a16eb1b1a867f08120a8a49c3a4",
+    "lock_path": "/home/patrik/share-sentinel/scripts/browser-profiling/package-lock.json",
+    "lock_sha256": "f39267979e803608c86a990731c62a9287782e7271d8d3a5b1dd2177592ce99f",
+    "locked_component_count": 2,
+    "packages": [
+      {
+        "name": "playwright",
+        "version": "1.65.1",
+        "spdx": "Apache-2.0",
+        "license_sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb",
+        "notice_sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d",
+        "upstream": "https://github.com/microsoft/playwright/tree/v1.65.1",
+        "use": "development-only separate process; upstream image/package notices retained",
+        "disposition": "engineering obligations recorded; no legal clearance",
+        "metadata_path": "/home/patrik/share-sentinel/scripts/browser-profiling/node_modules/playwright/package.json",
+        "installed_license_and_notice_hashes_independently_verified": true
+      },
+      {
+        "name": "playwright-core",
+        "version": "1.65.1",
+        "spdx": "Apache-2.0",
+        "license_sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb",
+        "notice_sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d",
+        "upstream": "https://github.com/microsoft/playwright/tree/v1.65.1",
+        "use": "development-only separate process; upstream image/package notices retained",
+        "disposition": "engineering obligations recorded; no legal clearance",
+        "metadata_path": "/home/patrik/share-sentinel/scripts/browser-profiling/node_modules/playwright-core/package.json",
+        "installed_license_and_notice_hashes_independently_verified": true
+      }
+    ],
+    "audit": {
+      "path": "/tmp/share-sentinel-implementation-20261220/browser-tool-npm-audit.json",
+      "sha256": "12931fe186a1d5341d0bd56a90726249c7208945f5b9168701ba8b1af5ce8dc3",
+      "known_vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      }
+    },
+    "installed_tree": {
+      "path": "/tmp/share-sentinel-implementation-20261220/browser-tool-npm-tree.json",
+      "sha256": "6506e33ca369ba5aa56f274e8f4a38057b961a22ced78c76c09e75461a197d44"
+    },
+    "installation": {
+      "command": "npm ci --ignore-scripts --omit=optional --prefix scripts/browser-profiling",
+      "exit_code": 0,
+      "added_packages": 2,
+      "raw_install_log_retained": false,
+      "evidence_basis": "Actual successful session command output plus current installed metadata/tree; no fabricated raw install log"
+    },
+    "independent_verification": "Read current lock, installed package metadata, fullLICENSE/NOTICE bytes and retained audit/tree hashes. No package installation, audit rerun, image publication or legal clearance performed. Raw successful npm-ci log was not retained; preserve that limitation.",
+    "runtime_impact": "separate development tool; no UI runtime dependency added",
+    "root_review": "tool source independent review pending with root"
+  },
+  "owner_validation": {
+    "schema_version": 1,
+    "scope": "C1 versioned reproducible browser profiler and private comparison evidence",
+    "source_manifest": {
+      "path": "/tmp/share-sentinel-implementation-20261220/browser-tool-source-freeze.json",
+      "sha256": "5ce60857fc20deff2a62c4a10e2dc5780ec2fd9346185d94e38117c8bd049bb7",
+      "files": {
+        "scripts/browser-profiling/.gitignore": "2f21d2245886c2ee7c64b5b515976d29bad0baed47b5fb9e23ff8779179a4393",
+        "scripts/browser-profiling/README.md": "8ef1cdb428200e99949d3ac2f493c8e83d70df9321253df573c468c79e013af0",
+        "scripts/browser-profiling/fixture-api.mjs": "e0edaef23f7e6ae146833c1580a62b040e5478b4cb7b7cf607552982ebe930b0",
+        "scripts/browser-profiling/measure.mjs": "b2f33c900a51fb6088e14b01f14db81b0965493df86f0acbd804205296285dcb",
+        "scripts/browser-profiling/package-lock.json": "f39267979e803608c86a990731c62a9287782e7271d8d3a5b1dd2177592ce99f",
+        "scripts/browser-profiling/package.json": "f62481bf97bb3c2392710afc5b92001379a8ac92de8e89819b7a6d0dbfed6a1b",
+        "scripts/browser-profiling/probe.mjs": "a1b28f6b7577bb472f517320c91409e2d5a6425602f70c1915cc89b28c504d03",
+        "scripts/browser-profiling/profile.mjs": "b3925d2f297ba3143318b1b9bda804bcc1bcac664cba98384fdf49469bc35c6c",
+        "scripts/browser-profiling/profile.test.mjs": "36502e5f0c1b492136f933e41deaa1e12c56cba79882d14341b69d4fdde28a0d",
+        "scripts/browser-profiling/run.py": "78a8dd3e1d74f9bf35dd6d84934535b1a524306d9f7a346c90378d41b6f515a6",
+        "scripts/browser-profiling/test_runner.py": "70aefc959a3caa939e7476e31ffa4b9a6c9543ffb30e2907fd47b6e99fca70da"
+      },
+      "unchanged": true
+    },
+    "unit_checks": {
+      "node": {
+        "passed": 12,
+        "runtime": "26.13.1",
+        "log_sha256": "3cba57b8baa91f7cc4aade459f6570333f8adba89bab81f4e83a99a281396308"
+      },
+      "python": {
+        "passed": 13,
+        "runtime": "3.12.3",
+        "log_sha256": "5e4264ec50b6176be1442df57154f1d3987914da6d925789b666201f7fe9f355"
+      },
+      "ruff": "format/check --no-cache passed"
+    },
+    "exact_final_browser_smoke": {
+      "profile": "/tmp/share-sentinel-implementation-20261220/browser-tool-profiles/profile-4bd64e6cc5ec4ba79fc8bb595d392ce3",
+      "status": "complete",
+      "samples": {
+        "rows": 36,
+        "bytes": 31767,
+        "omitted": 0,
+        "failed": 0
+      },
+      "manifest_sha256": "b3d1846bcc3964ad9864338ae28b3a7c26fa78009f5b54d7b0141c5b54c72322",
+      "samples_sha256": "12f778221c25203a432743096e86014505a59459080c23b12784ca5b5bdb079b",
+      "exit_code": 0,
+      "all_three_engines": true,
+      "mode": "cold smoke; prior72row full cold/warm runs on same browser JS with earlier launcher guard revision are retained separately"
+    },
+    "exact_final_deadline_negative": {
+      "profile": "/tmp/share-sentinel-implementation-20261220/browser-tool-profiles/profile-a0a76b474f584fc2abdcb3baaaaee3b4",
+      "status": "interrupted",
+      "samples": {
+        "rows": 44,
+        "bytes": 38586,
+        "omitted": 0,
+        "failed": 0
+      },
+      "manifest_sha256": "95b76f5b03b5ce619ec0ac2faf8ad13d4f60c9c4e886c84d494334dede054c71",
+      "samples_sha256": "dc43601b5bb4389d8a3523dbc70d5b22d36d41bf2581bfc83a824e3fed7f088c",
+      "exit_code": 1,
+      "deadline_seconds": 15
+    },
+    "owned_resources_remaining": {
+      "containers": 0,
+      "networks": 0
+    },
+    "dependency_inventory": {
+      "path": "/tmp/share-sentinel-implementation-20261220/browser-tool-dependency-inventory.json",
+      "sha256": "8b670397029d7a559806465682874b846b0c1a16eb1b1a867f08120a8a49c3a4"
+    },
+    "original_measured_cohort": {
+      "path": "/tmp/share-sentinel-implementation-20261220/browser-timing/profiles/profile-ee3ba412338b464ab566aade4d6945cb",
+      "rows": 648,
+      "documents": 324,
+      "interactions": 324,
+      "failure_rows": 0,
+      "omitted_rows": 0,
+      "summary_sha256": "0ff846336aea00b7aa26cb6035471cbd436b1b5ee7406361d3b53d42ce1b226a",
+      "notes_sha256": "6e5509f68f517298319bd185649f391000d54ea16162169aabc69f4de90f403b",
+      "source_is_distinct_from_promoted_refactor": true
+    },
+    "limitations": [
+      "Original measured cohort uses n=3 and current E3 revision70eaaa; provisional latency5% hypothesis not uniformly met.",
+      "Final integration requires matched-condition worst comparison/Findings repeats and same six-route regression after D1/E5.",
+      "No backend/SLO/largeDOM/mobilehardware/concurrency/remoteCI acceptance implied.",
+      "Independent source/tool review is pending; no commit or push performed."
+    ]
+  },
+  "limitations": [
+    "Synthetic fixed80ms API and small payloads, not actual backend latency, capacity, customer device or SLO evidence.",
+    "Original648row cohort predates final D1/E5; final integrated six-route and worst-case repeats remain required.",
+    "At n3/n<=5, nearest-rank empirical p95 equals max; no statistical confidence.",
+    "Linux browser tooling does not establish native Windows/WAM, live vendor, production or remoteCI acceptance.",
+    "No product image is repackaged with Playwright; dependency notices and exact browser/system inventories require recheck if tooling is redistributed."
+  ]
+}

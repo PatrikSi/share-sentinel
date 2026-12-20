@@ -1,0 +1,8 @@
+{
+  "name": "share-sentinel-browser-profiling",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "test": "node --test profile.test.mjs" },
+  "dependencies": { "playwright": "1.65.1" }
+}
