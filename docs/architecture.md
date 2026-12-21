@@ -74,6 +74,8 @@ This is a hard deployment invariant: both services must share the same durable f
 
 The React UI is a browser client for the API. It does not talk directly to Postgres, Redis, or the worker.
 
+Inventory and run browsing use separate typed query/collection controllers and presentation modules. Route pages retain saved-view/export or lifecycle/comparison admission, and every server request still performs authorization. Collection state is bounded and scoped to the current actor, authentication generation and project/run/query; it cannot grant access. See [UI processing boundaries](ui-performance-and-caching.md#inventory-and-run-processing-boundaries) and the [reviewed source/evidence](engineering/evidence/2026-12-21-ui-boundaries.json).
+
 ### Collector
 
 The bundled collector is an external producer. It can write a compatible artifact locally or create a run and upload the artifact directly to the API.

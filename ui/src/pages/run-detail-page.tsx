@@ -1,179 +1,33 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import type { AccessCapabilities } from "@/components/access-capability-cell";
 import { AccessEvidencePanel } from "@/components/access-evidence-panel";
-import { AccessEvidenceSummaryCell } from "@/components/access-evidence-summary";
 import { RunActivityPanel } from "@/components/run-activity-panel";
 import { HonestProgress } from "@/components/honest-progress";
-import { CollectionContextPanel, ExposureBadge, ProviderBadge } from "@/components/provider-context";
+import { CollectionContextPanel, ProviderBadge } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
 import { useSettledPolling } from "@/lib/use-settled-polling";
-import type { AccessEvidenceSummary } from "@/lib/access-evidence";
-import { useSession } from "@/lib/auth";
+import { useSession, useSessionGeneration } from "@/lib/auth";
 import { copyText } from "@/lib/clipboard";
 import { canCreateMaterializedComparison } from "@/lib/comparisons";
-import { CONNECTION_OBSERVATION_DESCRIPTION, diagnosticCategory, runDiagnosticCounts, type DiagnosticCategory, type RunSummary } from "@/lib/run-diagnostics";
+import { CONNECTION_OBSERVATION_DESCRIPTION, diagnosticCategory, runDiagnosticCounts, type DiagnosticCategory } from "@/lib/run-diagnostics";
 import {
   collectionContextProvider,
   compareCollectionContexts,
-  exposureLabel,
-  metadataString,
-  normalizedProvider,
-  resourceTypeLabel,
-  safeExternalUrl,
-  type CollectionContext,
-  type ProviderMetadata,
 } from "@/lib/provider-context";
 
-type RunProgress = {
-  line_offset?: number;
-  last_error?: string;
-  attempt_count?: number;
-  next_retry_at?: string;
-  [key: string]: unknown;
-};
+import { RunDiagnosticsPanel } from "./run-detail/diagnostics-panel";
+import { RunExplorePanel } from "./run-detail/explore-panel";
+import { RunSearchPanel } from "./run-detail/search-panel";
+import { formatBytes, issueSeverityLabel, issueSeverityTone } from "./run-detail/presentation";
+import type { ProjectRoleStatus, RunCompareOption, RunDetailTab, RunDiffResult, RunInfo, RunIssue, RunProgress } from "./run-detail/types";
+import { useRunBrowser } from "./run-detail/use-run-browser";
+import { useRunDiagnostics } from "./run-detail/use-run-diagnostics";
+import { privateReadDenied } from "./run-detail/use-run-collection";
 
-type RunInfo = {
-  id: string;
-  name: string;
-  description: string | null;
-  status: string;
-  created_at: string;
-  artifact_size: number | null;
-  artifact_sha256: string | null;
-  artifact_content_type: string | null;
-  target_scope: Record<string, unknown>;
-  collection_context?: CollectionContext | null;
-  ingest_progress: RunProgress;
-  summary: RunSummary;
-};
-type RunCompareOption = {
-  id: string;
-  name: string;
-  status: string;
-  created_at: string;
-  collection_context?: CollectionContext | null;
-};
-type ProjectRoleStatus = "idle" | "loading" | "ready" | "error";
-
-type Endpoint = {
-  id: number;
-  endpoint_key: string;
-  ip: string | null;
-  hostname: string | null;
-  smb_signing: string | null;
-  provider?: string | null;
-  metadata?: ProviderMetadata | null;
-};
-type Resource = {
-  id: number;
-  name: string;
-  access_level: string;
-  access_capabilities: AccessCapabilities | null;
-  access_evidence_summary?: AccessEvidenceSummary | null;
-  remark: string | null;
-  share_type: string;
-  resource_type?: string | null;
-  provider?: string | null;
-  provider_resource_id?: string | null;
-  web_url?: string | null;
-  metadata?: ProviderMetadata | null;
-  exposure?: string | null;
-  exposure_evidence?: ProviderMetadata | null;
-};
-type Item = {
-  id: number;
-  path: string;
-  is_dir: boolean;
-  resource_id?: number;
-  name?: string;
-  size_bytes?: number | null;
-  mtime?: string | null;
-  provider?: string | null;
-  provider_item_id?: string | null;
-  provider_parent_id?: string | null;
-  web_url?: string | null;
-  mime_type?: string | null;
-  deleted?: boolean;
-  metadata?: ProviderMetadata | null;
-  exposure?: string | null;
-  exposure_evidence?: ProviderMetadata | null;
-  resource_name?: string | null;
-  resource_type?: string | null;
-  share_type?: string | null;
-  provider_resource_id?: string | null;
-  endpoint_key?: string | null;
-  hostname?: string | null;
-  endpoint_metadata?: ProviderMetadata | null;
-};
-type SavedQuery = { id: string; label: string; q: string; ext: string; provider: string; exposure: string; includeDeleted: boolean };
-type RunDiffShare = {
-  endpoint_key: string;
-  hostname: string | null;
-  ip: string | null;
-  share_name: string;
-  share_type: string;
-  provider_resource_id?: string;
-  access_level: string | null;
-  item_count: number;
-};
-type RunDiffChurn = Omit<RunDiffShare, "item_count"> & {
-  added_items: number;
-  removed_items: number;
-  added_examples: string[];
-  removed_examples: string[];
-  access_level_changed?: boolean;
-  previous_access_level?: string | null;
-  moved_items?: number;
-  moved_examples?: Array<string | { from_path?: string; to_path?: string; path?: string; provider_item_id?: string }>;
-};
-type RunDiffResult = {
-  current_run: { id: string; name: string; created_at: string | null; status: string; collection_context?: CollectionContext | null };
-  baseline_run: { id: string; name: string; created_at: string | null; status: string; collection_context?: CollectionContext | null } | null;
-  summary: {
-    new_shares: number;
-    disappeared_shares: number;
-    changed_shares: number;
-    added_items: number;
-    removed_items: number;
-    moved_items?: number;
-  };
-  new_shares: RunDiffShare[];
-  disappeared_shares: RunDiffShare[];
-  item_churn: RunDiffChurn[];
-  comparison_compatibility?: {
-    compatible: boolean;
-    warning: string | null;
-    mismatched_fields: string[];
-  };
-  truncation?: {
-    detail_limit: number;
-    truncated: boolean;
-    sections: {
-      new_shares: boolean;
-      disappeared_shares: boolean;
-      item_churn: boolean;
-    };
-  };
-};
-type RunIssueSeverity = "all" | "error" | "warn";
-type RunIssue = {
-  id: number;
-  category?: Exclude<DiagnosticCategory, "all">;
-  severity: Exclude<RunIssueSeverity, "all">;
-  code: string;
-  message: string;
-  endpoint_key: string | null;
-  resource_name: string | null;
-  path: string | null;
-  created_at: string;
-};
-type RunDetailTab = "overview" | "issues" | "diff" | "explore" | "search";
 const RUN_DETAIL_TABS: RunDetailTab[] = ["overview", "issues", "diff", "explore", "search"];
-const MAX_SAVED_QUERIES = 25;
 
 const RUN_STATUS_COLORS: Record<string, string> = {
   PENDING_UPLOAD: "bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-200",
@@ -222,147 +76,10 @@ function readInitialBaselineRun(): string {
   return new URLSearchParams(window.location.search).get("baselineRun")?.trim() || "";
 }
 
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delayMs);
-    return () => window.clearTimeout(timer);
-  }, [delayMs, value]);
-  return debounced;
-}
-
-function parseSavedQueries(raw: string | null): SavedQuery[] {
-  if (!raw) return [];
-  const parsed: unknown = JSON.parse(raw);
-  if (!Array.isArray(parsed)) throw new Error("Saved search data is not a list.");
-
-  return parsed
-    .filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object")
-    .filter(
-      (entry) =>
-        typeof entry.id === "string" &&
-        typeof entry.label === "string" &&
-        entry.label.trim().length > 0 &&
-        typeof entry.q === "string" &&
-        typeof entry.ext === "string",
-    )
-    .slice(-MAX_SAVED_QUERIES)
-    .map((entry) => ({
-      id: entry.id as string,
-      label: (entry.label as string).trim(),
-      q: entry.q as string,
-      ext: entry.ext as string,
-      provider: typeof entry.provider === "string" ? entry.provider : "",
-      exposure: typeof entry.exposure === "string" ? entry.exposure : "",
-      includeDeleted: entry.includeDeleted === true,
-    }));
-}
-
-type CursorPagerProps = {
-  label: string;
-  page: number;
-  canPrevious: boolean;
-  canNext: boolean;
-  busy: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
-};
-
-function CursorPager({ label, page, canPrevious, canNext, busy, onPrevious, onNext }: CursorPagerProps) {
-  return (
-    <nav aria-label={`${label} pagination`} className="mb-3 flex items-center gap-2">
-      <span aria-live="polite" className="mr-auto text-xs text-slate-500">
-        Page {page}
-      </span>
-      <button
-        className="rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-700"
-        disabled={!canPrevious || busy}
-        onClick={onPrevious}
-        type="button"
-      >
-        Previous
-      </button>
-      <button
-        className="rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50 dark:border-slate-700"
-        disabled={!canNext || busy}
-        onClick={onNext}
-        type="button"
-      >
-        Next
-      </button>
-    </nav>
-  );
-}
-
 function parseLineOffset(progress: RunProgress | null | undefined): number {
   const raw = progress?.line_offset;
   const parsed = typeof raw === "number" ? raw : Number.parseInt(String(raw ?? "0"), 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
-function issueSeverityTone(issue: RunIssue): string {
-  if (issue.category === "connection_observation") {
-    return "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300";
-  }
-  if (issue.severity === "warn") {
-    return "border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200";
-  }
-  return "border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-900/40 dark:bg-rose-900/20 dark:text-rose-200";
-}
-
-function issueSeverityLabel(issue: RunIssue): string {
-  return issue.category === "connection_observation" ? "Connection observation" : issue.severity;
-}
-
-function formatBytes(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "—";
-  if (value <= 0) return "0 B";
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
-
-function ItemResultCard({ item }: { item: Item }) {
-  const provider = normalizedProvider(item.provider);
-  const exposure = item.exposure || (provider === "sharepoint" ? "UNKNOWN" : null);
-  const webUrl = safeExternalUrl(item.web_url);
-  const driveId = metadataString(item.metadata, "drive_id", "driveId");
-  const siteId = metadataString(item.metadata, "site_id", "siteId");
-  const siteName = metadataString(item.endpoint_metadata, "display_name", "displayName", "site_name", "siteName", "name");
-  const sourceLabel = siteName || item.hostname || item.endpoint_key;
-
-  return (
-    <li className={`rounded-2xl border px-3 py-3 text-xs dark:border-slate-700 ${item.deleted ? "border-slate-300 bg-slate-100/80 text-slate-500 dark:bg-slate-900/80" : "border-slate-300"}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 break-all font-mono">{item.path}</div>
-        <div className="flex flex-wrap items-center gap-1">
-          {provider !== "unknown" ? <ProviderBadge provider={provider} /> : null}
-          {exposure ? <ExposureBadge compact evidence={item.exposure_evidence} exposure={exposure} /> : null}
-          {item.deleted ? <span className="rounded bg-slate-200 px-1.5 py-0.5 font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Deleted</span> : null}
-        </div>
-      </div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-slate-500 dark:text-slate-400">
-        {sourceLabel ? <span className="max-w-full truncate" title={sourceLabel}>{provider === "sharepoint" ? "Site" : "Source"}: {sourceLabel}</span> : null}
-        {item.resource_name ? <span className="max-w-full truncate" title={item.resource_name}>{provider === "sharepoint" ? "Library" : "Resource"}: {item.resource_name}</span> : null}
-        <span>{item.is_dir ? "Folder" : "File"}</span>
-        {!item.is_dir && item.size_bytes != null ? <span>{formatBytes(item.size_bytes)}</span> : null}
-        {item.mime_type ? <span>{item.mime_type}</span> : null}
-        {item.mtime ? <span>Modified {new Date(item.mtime).toLocaleString()}</span> : null}
-        {item.resource_id != null ? <span>Resource: <code>{item.resource_id}</code></span> : null}
-        {item.provider_item_id ? <span className="max-w-full truncate" title={item.provider_item_id}>Provider ID: <code>{item.provider_item_id}</code></span> : null}
-        {driveId ? <span className="max-w-full truncate" title={driveId}>Drive: <code>{driveId}</code></span> : null}
-        {siteId ? <span className="max-w-full truncate" title={siteId}>Site: <code>{siteId}</code></span> : null}
-      </div>
-      {webUrl ? (
-        <a className="mt-2 inline-flex rounded text-xs font-semibold text-sky-700 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-sky-300" href={webUrl} rel="noreferrer" target="_blank">
-          {provider === "sharepoint" ? "Open in SharePoint" : "Open source item"} <span aria-hidden="true" className="ml-1">↗</span>
-        </a>
-      ) : item.web_url ? (
-        <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">Unsafe external URL blocked.</p>
-      ) : null}
-    </li>
-  );
 }
 
 function isAbortError(error: unknown): boolean {
@@ -490,16 +207,22 @@ function describeRunStatus(run: RunInfo | null) {
 
 export function RunDetailPage() {
   const { projectId, runId } = useParams<{ projectId: string; runId: string }>();
-  const runRouteKey = `${projectId || ""}:${runId || ""}`;
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const session = useSession();
-  const lastEndpointRequestKey = useRef<string | null>(null);
-  const lastResourceRequestKey = useRef<string | null>(null);
-  const lastItemRequestKey = useRef<string | null>(null);
-  const lastGlobalSearchRequestKey = useRef<string | null>(null);
-
+  const generation = useSessionGeneration();
+  const sessionReady = session.status === "authenticated" && session.user?.is_active === true && session.user?.is_approved === true;
+  const runRouteKey = JSON.stringify([session.status, session.user?.id, generation, projectId, runId]);
+  const currentRoute = useRef<string | null>(runRouteKey);
+  currentRoute.current = runRouteKey;
+  const readBoundary = useRef({ route: runRouteKey, epoch: 0, denied: false });
+  if (readBoundary.current.route !== runRouteKey) readBoundary.current = { route: runRouteKey, epoch: readBoundary.current.epoch + 1, denied: false };
+  const [, updateReadAdmission] = useState(0);
+  const privateReadsDenied = readBoundary.current.denied;
+  const readIsCurrent = (signal: AbortSignal, epoch: number) => !signal.aborted && currentRoute.current === runRouteKey && readBoundary.current.route === runRouteKey && readBoundary.current.epoch === epoch && !readBoundary.current.denied;
+  const comparisonFlight = useRef(false);
   const [run, setRun] = useState<RunInfo | null>(null);
+  const [runScope, setRunScope] = useState<string | null>(null);
   const [runLoading, setRunLoading] = useState(true);
   const [projectRuns, setProjectRuns] = useState<RunCompareOption[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -507,6 +230,7 @@ export function RunDetailPage() {
   const [refreshWarning, setRefreshWarning] = useState<string | null>(null);
   const [baselineOptionsError, setBaselineOptionsError] = useState<string | null>(null);
   const [diffError, setDiffError] = useState<string | null>(null);
+  const [diffReferenceUnavailable, setDiffReferenceUnavailable] = useState(false);
   const [diffLoading, setDiffLoading] = useState(false);
   const [selectedBaselineRunId, setSelectedBaselineRunId] = useState(readInitialBaselineRun);
   const [runDiff, setRunDiff] = useState<RunDiffResult | null>(null);
@@ -514,107 +238,43 @@ export function RunDetailPage() {
   const [selectedEvidenceResource, setSelectedEvidenceResource] = useState<number | null>(readInitialEvidenceResource);
   const [creatingComparison, setCreatingComparison] = useState(false);
   const [comparisonCreateError, setComparisonCreateError] = useState<string | null>(null);
+  const [comparisonOutcomeUnknown, setComparisonOutcomeUnknown] = useState(false);
   const [projectRole, setProjectRole] = useState<string | null>(null);
   const [projectRoleStatus, setProjectRoleStatus] = useState<ProjectRoleStatus>("idle");
   const [projectRoleReloadNonce, setProjectRoleReloadNonce] = useState(0);
 
-  const [endpointSearch, setEndpointSearch] = useState("");
-  const [itemSearch, setItemSearch] = useState("");
-  const [pathPrefix, setPathPrefix] = useState("");
-  const [globalQuery, setGlobalQuery] = useState("");
-  const [globalExt, setGlobalExt] = useState("");
-  const [globalProvider, setGlobalProvider] = useState("");
-  const [globalExposure, setGlobalExposure] = useState("");
-  const [globalIncludeDeleted, setGlobalIncludeDeleted] = useState(false);
-
-  const [endpoints, setEndpoints] = useState<Endpoint[]>([]);
-  const [resources, setResources] = useState<Resource[]>([]);
-  const [items, setItems] = useState<Item[]>([]);
-  const [globalItems, setGlobalItems] = useState<Item[]>([]);
-  const [endpointsLoading, setEndpointsLoading] = useState(false);
-  const [resourcesLoading, setResourcesLoading] = useState(false);
-  const [itemsLoading, setItemsLoading] = useState(false);
-  const [globalItemsLoading, setGlobalItemsLoading] = useState(false);
-  const [endpointsError, setEndpointsError] = useState<string | null>(null);
-  const [resourcesError, setResourcesError] = useState<string | null>(null);
-  const [itemsError, setItemsError] = useState<string | null>(null);
-  const [globalItemsError, setGlobalItemsError] = useState<string | null>(null);
-
-  const [selectedEndpoint, setSelectedEndpoint] = useState<number | null>(null);
-  const [selectedResource, setSelectedResource] = useState<number | null>(null);
-
-  const [endpointCursor, setEndpointCursor] = useState<string | null>(null);
-  const [endpointHistory, setEndpointHistory] = useState<Array<string | null>>([]);
-  const [endpointNext, setEndpointNext] = useState<string | null>(null);
-
-  const [resourceCursor, setResourceCursor] = useState<string | null>(null);
-  const [resourceHistory, setResourceHistory] = useState<Array<string | null>>([]);
-  const [resourceNext, setResourceNext] = useState<string | null>(null);
-
-  const [itemCursor, setItemCursor] = useState<string | null>(null);
-  const [itemHistory, setItemHistory] = useState<Array<string | null>>([]);
-  const [itemNext, setItemNext] = useState<string | null>(null);
-
-  const [globalCursor, setGlobalCursor] = useState<string | null>(null);
-  const [globalHistory, setGlobalHistory] = useState<Array<string | null>>([]);
-  const [globalNext, setGlobalNext] = useState<string | null>(null);
-  const [issues, setIssues] = useState<RunIssue[]>([]);
-  const [issuesLoading, setIssuesLoading] = useState(false);
-  const [issuesError, setIssuesError] = useState<string | null>(null);
-  const [issueSearch, setIssueSearch] = useState("");
-  const [issueSeverity, setIssueSeverity] = useState<RunIssueSeverity>("all");
-  const [issueCategory, setIssueCategory] = useState<DiagnosticCategory>(() => diagnosticCategory(searchParams.get("category")));
-  const [issueCursor, setIssueCursor] = useState<string | null>(null);
-  const [issueHistory, setIssueHistory] = useState<Array<string | null>>([]);
-  const [issueNext, setIssueNext] = useState<string | null>(null);
-  const [selectedIssueId, setSelectedIssueId] = useState<number | null>(null);
   const [artifactCopyStatus, setArtifactCopyStatus] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const savedQueriesKey = useMemo(() => {
-    const userId = session.user?.id || "anonymous";
-    const scopedProjectId = projectId || "no-project";
-    return `share_sentinel_saved_queries_${userId}_${scopedProjectId}_${runId || "default"}`;
-  }, [projectId, runId, session.user?.id]);
-  const [savedQueries, setSavedQueries] = useState<SavedQuery[]>([]);
-  const [savedQueryLabel, setSavedQueryLabel] = useState("");
-  const [savedQueryError, setSavedQueryError] = useState<string | null>(null);
-  const debouncedEndpointSearch = useDebouncedValue(endpointSearch, 300);
-  const debouncedItemSearch = useDebouncedValue(itemSearch, 300);
-  const debouncedPathPrefix = useDebouncedValue(pathPrefix, 300);
-  const debouncedGlobalQuery = useDebouncedValue(globalQuery, 300);
-  const debouncedGlobalExt = useDebouncedValue(globalExt, 300);
-  const debouncedGlobalProvider = useDebouncedValue(globalProvider, 150);
-  const debouncedGlobalExposure = useDebouncedValue(globalExposure, 150);
-  const debouncedIssueSearch = useDebouncedValue(issueSearch, 300);
+  function withdrawRunAccess(caught: unknown) {
+    if (currentRoute.current !== runRouteKey || readBoundary.current.route !== runRouteKey || readBoundary.current.denied) return;
+    readBoundary.current = { route: runRouteKey, epoch: readBoundary.current.epoch + 1, denied: true };
+    updateReadAdmission((value) => value + 1);
+    setProjectRuns([]);
+    setProjectRole(null);
+    setProjectRoleStatus("error");
+    setRunDiff(null);
+    setDiffLoading(false);
+    setDiffError(null);
+    setDiffReferenceUnavailable(false);
+    setBaselineOptionsError(null);
+    setRefreshWarning(null);
+    setRun(null);
+    setRunScope(null);
+    setRunLoading(false);
+    setErrorRunRouteKey(runRouteKey);
+    setError(caught instanceof Error ? caught.message : "Current access to this run could not be confirmed. Retry to make a fresh request.");
+    setSelectedEvidenceResource(null);
+  }
+  const availableRun = runScope === runRouteKey && sessionReady && !privateReadsDenied && run?.id.toLowerCase() === runId?.toLowerCase() ? run : null;
+  const browser = useRunBrowser({ projectId, runId, activeTab, reloadNonce, available: !!availableRun, onAccessDenied: withdrawRunAccess });
+  const diagnostics = useRunDiagnostics({ projectId, runId, run: availableRun, activeTab, reloadNonce, initialCategory: diagnosticCategory(searchParams.get("category")), onAccessDenied: withdrawRunAccess });
+  const { issueCategory, issuesError, issuesBusy, issuePreview, issueCount, connectionCount, setSelectedIssueId } = diagnostics;
 
   useEffect(() => {
-    if (!runId) return;
-    try {
-      setSavedQueries(parseSavedQueries(localStorage.getItem(savedQueriesKey)));
-      setSavedQueryError(null);
-    } catch (err) {
-      setSavedQueries([]);
-      setSavedQueryError(
-        `${err instanceof Error ? err.message : "Saved search data could not be read."} Browser-local presets were ignored; you can create new ones.`,
-      );
-    }
-  }, [runId, savedQueriesKey]);
-
-  function persistSavedQueries(next: SavedQuery[]): boolean {
-    const bounded = next.slice(-MAX_SAVED_QUERIES);
-    try {
-      localStorage.setItem(savedQueriesKey, JSON.stringify(bounded));
-      setSavedQueries(bounded);
-      setSavedQueryError(null);
-      return true;
-    } catch (err) {
-      setSavedQueryError(
-        `${err instanceof Error ? err.message : "Browser storage is unavailable."} The preset was not saved; keep this tab open or copy the query before leaving.`,
-      );
-      return false;
-    }
-  }
+    currentRoute.current = runRouteKey;
+    return () => { currentRoute.current = null; };
+  }, [runRouteKey]);
 
   useEffect(() => {
     setSearchParams((current) => {
@@ -632,21 +292,23 @@ export function RunDetailPage() {
   }, [activeTab, issueCategory, selectedBaselineRunId, selectedEvidenceResource, setSearchParams]);
 
   useEffect(() => {
-    if (!projectId || !runId) {
+    if (privateReadsDenied) return;
+    if (!projectId || !runId || !sessionReady) {
       setRun(null);
       setRunLoading(false);
       setErrorRunRouteKey(runRouteKey);
-      setError("The project or run identifier is missing from this route.");
+      setError(!projectId || !runId ? "The project or run identifier is missing from this route." : "This session cannot load project runs until the account is active and approved.");
       return;
     }
     const controller = new AbortController();
+    const requestEpoch = readBoundary.current.epoch;
     setRun(null);
     setRunLoading(true);
     setErrorRunRouteKey(null);
     setError(null);
     apiFetch(`/projects/${projectId}/runs/${runId}`, { signal: controller.signal })
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (!readIsCurrent(controller.signal, requestEpoch)) return;
         const fetchedRun = data as RunInfo | null;
         if (!fetchedRun || fetchedRun.id.toLowerCase() !== runId.toLowerCase()) {
           setErrorRunRouteKey(runRouteKey);
@@ -654,60 +316,66 @@ export function RunDetailPage() {
           return;
         }
         setRun(fetchedRun);
+        setRunScope(runRouteKey);
       })
       .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) {
+        if (readIsCurrent(controller.signal, requestEpoch) && !isAbortError(err)) {
+          if (privateReadDenied(err)) { withdrawRunAccess(err); return; }
           setErrorRunRouteKey(runRouteKey);
           setError(err instanceof Error ? err.message : "Run details could not be loaded.");
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setRunLoading(false);
+        if (readIsCurrent(controller.signal, requestEpoch)) setRunLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, reloadNonce, runId, runRouteKey]);
+  }, [projectId, reloadNonce, runId, runRouteKey, privateReadsDenied]);
 
   useEffect(() => {
-    if (!projectId || activeTab !== "diff") return;
+    if (!projectId || !sessionReady || privateReadsDenied || activeTab !== "diff") return;
     const controller = new AbortController();
+    const requestEpoch = readBoundary.current.epoch;
     setProjectRuns([]);
     setBaselineOptionsError(null);
     apiFetch(`/projects/${projectId}/runs?limit=200`, { signal: controller.signal })
       .then((data) => {
-        if (!controller.signal.aborted) setProjectRuns((data?.items || []) as RunCompareOption[]);
+        if (readIsCurrent(controller.signal, requestEpoch)) setProjectRuns((data?.items || []) as RunCompareOption[]);
       })
       .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) {
+        if (readIsCurrent(controller.signal, requestEpoch) && !isAbortError(err)) {
+          if (privateReadDenied(err)) { withdrawRunAccess(err); return; }
           setBaselineOptionsError(
             err instanceof Error ? err.message : "Recent baseline run choices could not be loaded.",
           );
         }
       });
     return () => controller.abort();
-  }, [activeTab, projectId, reloadNonce]);
+  }, [activeTab, projectId, reloadNonce, runRouteKey, privateReadsDenied]);
 
   useEffect(() => {
-    if (!projectId || activeTab !== "diff") {
+    if (!projectId || !sessionReady || privateReadsDenied || activeTab !== "diff") {
       setProjectRole(null);
       setProjectRoleStatus("idle");
       return;
     }
     const controller = new AbortController();
+    const requestEpoch = readBoundary.current.epoch;
     setProjectRole(null);
     setProjectRoleStatus("loading");
     apiFetch(`/projects/${encodeURIComponent(projectId)}/my-role`, { signal: controller.signal })
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (!readIsCurrent(controller.signal, requestEpoch)) return;
         setProjectRole(typeof data?.role === "string" ? data.role.toLowerCase() : null);
         setProjectRoleStatus("ready");
       })
       .catch((caught) => {
-        if (controller.signal.aborted || isAbortError(caught)) return;
+        if (!readIsCurrent(controller.signal, requestEpoch) || isAbortError(caught)) return;
+        if (privateReadDenied(caught)) { withdrawRunAccess(caught); return; }
         setProjectRole(null);
         setProjectRoleStatus("error");
       });
     return () => controller.abort();
-  }, [activeTab, projectId, projectRoleReloadNonce]);
+  }, [activeTab, projectId, projectRoleReloadNonce, reloadNonce, runRouteKey, privateReadsDenied]);
 
   const baselineOptions = useMemo(() => {
     if (!runId) return [];
@@ -723,62 +391,16 @@ export function RunDetailPage() {
     setSelectedBaselineRunId(readInitialBaselineRun());
     setRunDiff(null);
     setDiffError(null);
-    setIssueSearch("");
-    setIssueSeverity("all");
-    setIssueCursor(null);
-    setIssueHistory([]);
-    setIssueNext(null);
-    setIssues([]);
-    setIssuesError(null);
-    setSelectedIssueId(null);
+    setDiffReferenceUnavailable(false);
     setArtifactCopyStatus(null);
     setSelectedEvidenceResource(readInitialEvidenceResource());
-    setCreatingComparison(false);
     setComparisonCreateError(null);
-    setEndpointSearch("");
-    setItemSearch("");
-    setPathPrefix("");
-    setGlobalQuery("");
-    setGlobalExt("");
-    setGlobalProvider("");
-    setGlobalExposure("");
-    setGlobalIncludeDeleted(false);
-    setEndpoints([]);
-    setResources([]);
-    setItems([]);
-    setGlobalItems([]);
-    setSelectedEndpoint(null);
-    setSelectedResource(null);
-    setEndpointCursor(null);
-    setEndpointHistory([]);
-    setEndpointNext(null);
-    setResourceCursor(null);
-    setResourceHistory([]);
-    setResourceNext(null);
-    setItemCursor(null);
-    setItemHistory([]);
-    setItemNext(null);
-    setGlobalCursor(null);
-    setGlobalHistory([]);
-    setGlobalNext(null);
-    setEndpointsLoading(false);
-    setResourcesLoading(false);
-    setItemsLoading(false);
-    setGlobalItemsLoading(false);
-    setEndpointsError(null);
-    setResourcesError(null);
-    setItemsError(null);
-    setGlobalItemsError(null);
-    lastEndpointRequestKey.current = null;
-    lastResourceRequestKey.current = null;
-    lastItemRequestKey.current = null;
-    lastGlobalSearchRequestKey.current = null;
+    setComparisonOutcomeUnknown(false);
     setActiveTab(readInitialRunDetailTab(searchParams));
-    setIssueCategory(diagnosticCategory(searchParams.get("category")));
-  }, [projectId, runId]);
+  }, [projectId, runId, runRouteKey]);
 
   useEffect(() => {
-    if (!projectId || !runId || !run) return;
+    if (!projectId || !runId || !availableRun || !run || privateReadsDenied) return;
     if (activeTab !== "diff") return;
     if (run.status !== "COMPLETE") {
       setDiffLoading(false);
@@ -787,6 +409,7 @@ export function RunDetailPage() {
       return;
     }
     const controller = new AbortController();
+    const requestEpoch = readBoundary.current.epoch;
     setDiffLoading(true);
     setDiffError(null);
     setRunDiff(null);
@@ -796,341 +419,62 @@ export function RunDetailPage() {
 
     apiFetch(`/projects/${projectId}/runs/${runId}/diff${suffix}`, { signal: controller.signal })
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (!readIsCurrent(controller.signal, requestEpoch)) return;
         const payload = data as RunDiffResult;
         setRunDiff(payload);
+        setDiffReferenceUnavailable(false);
         if (!selectedBaselineRunId && payload.baseline_run?.id) {
           setSelectedBaselineRunId(payload.baseline_run.id);
         }
       })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) setDiffError(err.message);
+      .catch(async (err) => {
+        if (readIsCurrent(controller.signal, requestEpoch) && !isAbortError(err)) {
+          const missingReference = err && typeof err === "object" && "status" in err && err.status === 404;
+          // Both current/baseline lookups share404. Reconfirm this run before
+          // retaining its facts and allowing the optional baseline to change.
+          if (missingReference && selectedBaselineRunId) {
+            setDiffReferenceUnavailable(true);
+            try {
+              const current = await apiFetch(`/projects/${projectId}/runs/${runId}`, { signal: controller.signal });
+              if (!readIsCurrent(controller.signal, requestEpoch)) return;
+              if (!current || typeof current.id !== "string" || current.id.toLowerCase() !== runId.toLowerCase()) throw new Error("The current run could not be reconfirmed from a matching record.");
+              setRun(current as RunInfo);
+              setRunScope(runRouteKey);
+            } catch (confirmationError) {
+              if (!readIsCurrent(controller.signal, requestEpoch) || isAbortError(confirmationError)) return;
+              if (privateReadDenied(confirmationError)) { withdrawRunAccess(confirmationError); return; }
+              setDiffError(`A referenced run is unavailable and the current run could not be reconfirmed. ${confirmationError instanceof Error ? confirmationError.message : "Retry when the API is available."}`);
+              return;
+            }
+          } else if (privateReadDenied(err)) { withdrawRunAccess(err); return; }
+          setDiffError(err.message);
+        }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setDiffLoading(false);
+        if (readIsCurrent(controller.signal, requestEpoch)) setDiffLoading(false);
       });
     return () => controller.abort();
-  }, [activeTab, projectId, reloadNonce, run?.status, runId, selectedBaselineRunId]);
+  }, [activeTab, projectId, reloadNonce, availableRun?.status, runId, selectedBaselineRunId, runRouteKey, privateReadsDenied]);
 
   const shouldPollRun = run?.status === "UPLOADED" || run?.status === "INGESTING";
 
   useSettledPolling({
-    enabled: !!projectId && !!runId && shouldPollRun,
-    scope: `${projectId}:${runId}:${reloadNonce}`,
+    enabled: !!availableRun && shouldPollRun,
+    scope: `${runRouteKey}:${reloadNonce}`,
     intervalMs: 4000,
     run: async (signal) => {
+      const requestEpoch = readBoundary.current.epoch;
       try {
         const data = await apiFetch(`/projects/${projectId}/runs/${runId}`, { signal });
-        if (!signal.aborted) { setRun(data as RunInfo); setRefreshWarning(null); }
+        if (readIsCurrent(signal, requestEpoch)) { setRun(data as RunInfo); setRunScope(runRouteKey); setRefreshWarning(null); }
       } catch (caught) {
-        if (signal.aborted || isAbortError(caught)) return;
+        if (!readIsCurrent(signal, requestEpoch) || isAbortError(caught)) return;
+        if (privateReadDenied(caught)) { withdrawRunAccess(caught); return; }
         setRefreshWarning(`Live run refresh is delayed; showing the last confirmed state. ${caught instanceof Error ? caught.message : "Retry when the API is available."}`);
         throw caught;
       }
     },
   });
-
-  useEffect(() => {
-    setIssueCursor(null);
-    setIssueHistory([]);
-  }, [debouncedIssueSearch, issueSeverity, issueCategory, projectId, runId]);
-
-  useEffect(() => {
-    if (!projectId || !runId || !run) return;
-    if (runDiagnosticCounts(run?.summary).issues === 0 && activeTab !== "issues") {
-      setIssues([]);
-      setIssueNext(null);
-      setIssuesError(null);
-      setSelectedIssueId(null);
-      return;
-    }
-
-    const query = new URLSearchParams({ limit: "50", category: activeTab === "issues" ? issueCategory : "issue" });
-    if (activeTab === "issues") {
-      if (debouncedIssueSearch.trim()) query.set("search", debouncedIssueSearch.trim());
-      if (issueSeverity !== "all") query.set("severity", issueSeverity);
-      if (issueCursor) query.set("cursor", issueCursor);
-    }
-
-    const controller = new AbortController();
-    setIssuesLoading(true);
-    setIssuesError(null);
-    setIssues([]);
-    setSelectedIssueId(null);
-    apiFetch(`/projects/${projectId}/runs/${runId}/errors?${query.toString()}`, { signal: controller.signal })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        const rows = (data?.items || []) as RunIssue[];
-        setIssues(rows);
-        setIssueNext((data?.next_cursor as string | null) || null);
-        setSelectedIssueId((current) => {
-          if (current && rows.some((issue) => issue.id === current)) {
-            return current;
-          }
-          return rows[0]?.id || null;
-        });
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) setIssuesError(err.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIssuesLoading(false);
-      });
-    return () => controller.abort();
-  }, [projectId, reloadNonce, runId, debouncedIssueSearch, issueSeverity, issueCategory, issueCursor, activeTab, run?.summary?.errors, run?.summary?.actionable_issues, run?.summary?.connection_observations, run?.status]);
-
-
-  useEffect(() => {
-    setEndpointCursor(null);
-    setEndpointHistory([]);
-  }, [debouncedEndpointSearch, projectId, runId]);
-
-  useEffect(() => {
-    if (!projectId || !runId || activeTab !== "explore") {
-      setEndpointsLoading(false);
-      return;
-    }
-    const requestKey = JSON.stringify([projectId, runId, debouncedEndpointSearch, endpointCursor, reloadNonce]);
-    if (lastEndpointRequestKey.current === requestKey) return;
-    const query = new URLSearchParams({ limit: "100", search: debouncedEndpointSearch });
-    if (endpointCursor) query.set("cursor", endpointCursor);
-
-    const controller = new AbortController();
-    setEndpointsLoading(true);
-    setEndpointsError(null);
-    setEndpoints([]);
-    setSelectedEndpoint(null);
-    setResourceCursor(null);
-    setResourceHistory([]);
-    setResourceNext(null);
-    apiFetch(`/projects/${projectId}/runs/${runId}/endpoints?${query.toString()}`, { signal: controller.signal })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        const rows = (data?.items || []) as Endpoint[];
-        lastEndpointRequestKey.current = requestKey;
-        setEndpoints(rows);
-        setEndpointNext((data?.next_cursor as string | null) || null);
-        setSelectedEndpoint(rows[0]?.id || null);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) {
-          setEndpointsError(err instanceof Error ? err.message : "Site and endpoint inventory could not be loaded.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setEndpointsLoading(false);
-      });
-    return () => controller.abort();
-  }, [activeTab, projectId, reloadNonce, runId, debouncedEndpointSearch, endpointCursor]);
-
-  useEffect(() => {
-    if (!projectId || !runId || !selectedEndpoint || activeTab !== "explore") {
-      if (activeTab !== "explore" && selectedEndpoint) {
-        setResourcesLoading(false);
-        return;
-      }
-      setResources([]);
-      setSelectedResource(null);
-      setResourceNext(null);
-      setResourcesLoading(false);
-      setResourcesError(null);
-      return;
-    }
-
-    const controller = new AbortController();
-    const query = new URLSearchParams({ limit: "200" });
-    if (resourceCursor) query.set("cursor", resourceCursor);
-    const requestKey = JSON.stringify([projectId, runId, selectedEndpoint, resourceCursor, reloadNonce]);
-    if (lastResourceRequestKey.current === requestKey) return;
-    setResourcesLoading(true);
-    setResourcesError(null);
-    setResources([]);
-    setSelectedResource(null);
-    setResourceNext(null);
-    apiFetch(`/projects/${projectId}/runs/${runId}/endpoints/${selectedEndpoint}/resources?${query.toString()}`, { signal: controller.signal })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        const rows = (data?.items || []) as Resource[];
-        lastResourceRequestKey.current = requestKey;
-        setResources(rows);
-        setResourceNext((data?.next_cursor as string | null) || null);
-        setSelectedResource((current) => {
-          if (current && rows.some((resource) => resource.id === current)) {
-            return current;
-          }
-          return rows[0]?.id || null;
-        });
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) {
-          setResourcesError(err instanceof Error ? err.message : "Resource inventory could not be loaded.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setResourcesLoading(false);
-      });
-    return () => controller.abort();
-  }, [activeTab, projectId, reloadNonce, resourceCursor, runId, selectedEndpoint]);
-
-  useEffect(() => {
-    setItemCursor(null);
-    setItemHistory([]);
-  }, [selectedResource, debouncedItemSearch, debouncedPathPrefix, projectId, runId]);
-
-  useEffect(() => {
-    if (!projectId || !runId || !selectedResource || activeTab !== "explore") {
-      if (activeTab !== "explore" && selectedResource) {
-        setItemsLoading(false);
-        return;
-      }
-      setItems([]);
-      setItemNext(null);
-      setItemsLoading(false);
-      setItemsError(null);
-      return;
-    }
-
-    const query = new URLSearchParams({ limit: "200", search: debouncedItemSearch });
-    if (debouncedPathPrefix.trim()) query.set("path_prefix", debouncedPathPrefix.trim());
-    if (itemCursor) query.set("cursor", itemCursor);
-    const requestKey = JSON.stringify([
-      projectId,
-      runId,
-      selectedResource,
-      debouncedItemSearch,
-      debouncedPathPrefix,
-      itemCursor,
-      reloadNonce,
-    ]);
-    if (lastItemRequestKey.current === requestKey) return;
-
-    const controller = new AbortController();
-    setItemsLoading(true);
-    setItemsError(null);
-    setItems([]);
-    setItemNext(null);
-    apiFetch(`/projects/${projectId}/runs/${runId}/resources/${selectedResource}/items?${query.toString()}`, { signal: controller.signal })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        lastItemRequestKey.current = requestKey;
-        setItems((data?.items || []) as Item[]);
-        setItemNext((data?.next_cursor as string | null) || null);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) {
-          setItemsError(err instanceof Error ? err.message : "Items could not be loaded for this resource.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setItemsLoading(false);
-      });
-    return () => controller.abort();
-  }, [activeTab, projectId, reloadNonce, runId, selectedResource, debouncedItemSearch, debouncedPathPrefix, itemCursor]);
-
-  useEffect(() => {
-    setGlobalCursor(null);
-    setGlobalHistory([]);
-  }, [debouncedGlobalQuery, debouncedGlobalExt, debouncedGlobalProvider, debouncedGlobalExposure, globalIncludeDeleted, projectId, runId]);
-
-  useEffect(() => {
-    if (!projectId || !runId || activeTab !== "search") {
-      setGlobalItemsLoading(false);
-      return;
-    }
-    const query = new URLSearchParams({ limit: "200", q: debouncedGlobalQuery });
-    if (debouncedGlobalExt) query.set("ext", debouncedGlobalExt);
-    if (debouncedGlobalProvider) query.set("provider", debouncedGlobalProvider);
-    if (debouncedGlobalExposure) query.set("exposure", debouncedGlobalExposure);
-    if (globalIncludeDeleted) query.set("include_deleted", "true");
-    if (globalCursor) query.set("cursor", globalCursor);
-    const requestKey = JSON.stringify([projectId, runId, debouncedGlobalQuery, debouncedGlobalExt, debouncedGlobalProvider, debouncedGlobalExposure, globalIncludeDeleted, globalCursor, reloadNonce]);
-    if (lastGlobalSearchRequestKey.current === requestKey) return;
-
-    const controller = new AbortController();
-    setGlobalItemsLoading(true);
-    setGlobalItemsError(null);
-    setGlobalItems([]);
-    setGlobalNext(null);
-    apiFetch(`/projects/${projectId}/runs/${runId}/search/items?${query.toString()}`, { signal: controller.signal })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        lastGlobalSearchRequestKey.current = requestKey;
-        setGlobalItems((data?.items || []) as Item[]);
-        setGlobalNext((data?.next_cursor as string | null) || null);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) {
-          setGlobalItemsError(err instanceof Error ? err.message : "Run-scoped item search could not be loaded.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setGlobalItemsLoading(false);
-      });
-    return () => controller.abort();
-  }, [activeTab, projectId, reloadNonce, runId, debouncedGlobalQuery, debouncedGlobalExt, debouncedGlobalProvider, debouncedGlobalExposure, globalIncludeDeleted, globalCursor]);
-
-  function moveCursor(
-    next: string | null,
-    current: string | null,
-    setCurrent: (value: string | null) => void,
-    setHistory: (fn: (prev: Array<string | null>) => Array<string | null>) => void,
-  ) {
-    if (!next) return;
-    setHistory((prev) => [...prev, current]);
-    setCurrent(next);
-  }
-
-  function moveBack(
-    setCurrent: (value: string | null) => void,
-    setHistory: (fn: (prev: Array<string | null>) => Array<string | null>) => void,
-  ) {
-    setHistory((prev) => {
-      if (prev.length === 0) return prev;
-      const copy = [...prev];
-      const value = copy.pop() ?? null;
-      setCurrent(value);
-      return copy;
-    });
-  }
-
-  function selectEndpoint(endpointId: number) {
-    if (selectedEndpoint === endpointId) return;
-    setSelectedEndpoint(endpointId);
-    setResourceCursor(null);
-    setResourceHistory([]);
-    setResourceNext(null);
-  }
-
-  function saveCurrentQuery() {
-    const label = savedQueryLabel.trim();
-    if (!label) {
-      setSavedQueryError("Enter a preset name before saving this search.");
-      return;
-    }
-    if (!globalQuery.trim() && !globalExt.trim() && !globalProvider && !globalExposure && !globalIncludeDeleted) {
-      setSavedQueryError("Enter a query or select at least one source, exposure, or deletion filter before saving a preset.");
-      return;
-    }
-    const next: SavedQuery[] = [
-      ...savedQueries.filter((query) => query.label.toLocaleLowerCase() !== label.toLocaleLowerCase()),
-      {
-        id: crypto.randomUUID(),
-        label,
-        q: globalQuery,
-        ext: globalExt,
-        provider: globalProvider,
-        exposure: globalExposure,
-        includeDeleted: globalIncludeDeleted,
-      },
-    ];
-    if (persistSavedQueries(next)) {
-      setSavedQueryLabel("");
-    }
-  }
-
-  function removeSavedQuery(id: string) {
-    persistSavedQueries(savedQueries.filter((query) => query.id !== id));
-  }
 
   async function copyArtifactSha256() {
     if (!run?.artifact_sha256) return;
@@ -1143,50 +487,34 @@ export function RunDetailPage() {
   }
 
   function openIssueInSearch(issue: RunIssue) {
-    setGlobalQuery(issue.path || issue.resource_name || issue.endpoint_key || issue.code);
-    setGlobalExt("");
-    setGlobalProvider("");
-    setGlobalExposure("");
-    setGlobalIncludeDeleted(false);
+    browser.openIssueInSearch(issue);
     setActiveTab("search");
   }
 
-  function changeDiagnosticCategory(category: DiagnosticCategory) {
-    setIssueCategory(category);
-    setIssueSeverity("all");
-    setIssueCursor(null);
-    setIssueHistory([]);
-    setIssueNext(null);
-    setIssues([]);
-    setSelectedIssueId(null);
-  }
-
   function openDiagnostics(category: DiagnosticCategory) {
-    changeDiagnosticCategory(category);
-    setIssueSearch("");
+    diagnostics.openDiagnostics(category);
     setActiveTab("issues");
   }
 
   function focusIssueEndpoint(issue: RunIssue) {
-    setEndpointSearch(issue.endpoint_key || "");
+    browser.setEndpointSearch(issue.endpoint_key || "");
     setActiveTab("explore");
   }
 
   function retryRunData() {
+    readBoundary.current = { route: runRouteKey, epoch: readBoundary.current.epoch + 1, denied: false };
+    updateReadAdmission((value) => value + 1);
     setErrorRunRouteKey(null);
     setError(null);
     setRefreshWarning(null);
     setBaselineOptionsError(null);
     setDiffError(null);
-    setIssuesError(null);
-    setEndpointsError(null);
-    setResourcesError(null);
-    setItemsError(null);
-    setGlobalItemsError(null);
     setReloadNonce((current) => current + 1);
   }
 
   async function createScalableComparison() {
+    if (comparisonFlight.current || readBoundary.current.denied || readBoundary.current.route !== runRouteKey) return;
+    if (diffReferenceUnavailable) return;
     if (!canCreateMaterializedComparison(projectRole, projectRoleStatus)) {
       setComparisonCreateError("Project operator or administrator access is required to start a materialized comparison.");
       return;
@@ -1197,7 +525,11 @@ export function RunDetailPage() {
       return;
     }
     setCreatingComparison(true);
+    comparisonFlight.current = true;
+    const requestScope = runRouteKey;
+    const requestAdmission = readBoundary.current.epoch;
     setComparisonCreateError(null);
+    setComparisonOutcomeUnknown(false);
     try {
       const data = await apiFetch(`/projects/${encodeURIComponent(projectId)}/comparisons`, {
         method: "POST",
@@ -1208,10 +540,17 @@ export function RunDetailPage() {
       });
       const comparisonId = typeof data?.id === "string" ? data.id : null;
       if (!comparisonId) throw new Error("The API accepted the request but did not return a comparison identifier.");
+      if (currentRoute.current !== requestScope || readBoundary.current.epoch !== requestAdmission || readBoundary.current.denied) return;
       navigate(`/projects/${projectId}/comparisons/${comparisonId}`);
     } catch (caught) {
+      if (currentRoute.current !== requestScope || readBoundary.current.epoch !== requestAdmission || readBoundary.current.denied) return;
       setComparisonCreateError(caught instanceof Error ? caught.message : "The comparison could not be started.");
-      setCreatingComparison(false);
+      const status = caught && typeof caught === "object" && "status" in caught ? Number(caught.status) : null;
+      setComparisonOutcomeUnknown(!status || status >= 500 || status === 408);
+      if (status === 403) { setProjectRole(null); setProjectRoleStatus("error"); }
+    } finally {
+      comparisonFlight.current = false;
+      if (currentRoute.current !== null) setCreatingComparison(false);
     }
   }
 
@@ -1236,10 +575,6 @@ export function RunDetailPage() {
   }
 
   const runStatus = useMemo(() => describeRunStatus(run), [run]);
-  const selectedIssue = useMemo(() => issues.find((issue) => issue.id === selectedIssueId) || null, [issues, selectedIssueId]);
-  const issuePreview = useMemo(() => issues.filter((issue) => issue.category !== "connection_observation").slice(0, 3), [issues]);
-  const { issues: issueCount, connections: connectionCount } = runDiagnosticCounts(run?.summary);
-  const diagnosticCount = issueCategory === "issue" ? issueCount : issueCategory === "connection_observation" ? connectionCount : issueCount + connectionCount;
   const targetScopeEntries = Object.entries(run?.target_scope || {}).filter(([, value]) => {
     if (Array.isArray(value)) return value.length > 0;
     return value !== null && value !== undefined && value !== "";
@@ -1259,17 +594,6 @@ export function RunDetailPage() {
   ];
   const activeDiffSummary = runDiff?.baseline_run ? runDiff.summary : null;
   const canCreateComparison = canCreateMaterializedComparison(projectRole, projectRoleStatus);
-  const issuesBusy = issuesLoading || issueSearch !== debouncedIssueSearch;
-  const endpointsBusy = endpointsLoading || endpointSearch !== debouncedEndpointSearch;
-  const itemsBusy =
-    itemsLoading || itemSearch !== debouncedItemSearch || pathPrefix !== debouncedPathPrefix;
-  const globalItemsBusy =
-    globalItemsLoading ||
-    globalQuery !== debouncedGlobalQuery ||
-    globalExt !== debouncedGlobalExt ||
-    globalProvider !== debouncedGlobalProvider ||
-    globalExposure !== debouncedGlobalExposure;
-  const selectedResourceRecord = resources.find((resource) => resource.id === selectedResource) || null;
   const diffCurrentContext = runDiff?.current_run.collection_context || run?.collection_context;
   const diffBaselineContext = runDiff?.baseline_run?.collection_context;
   const diffContextCompatibility = runDiff?.baseline_run
@@ -1298,14 +622,14 @@ export function RunDetailPage() {
     ? `Disappeared ${sharePointRun ? "Libraries" : "Resources"}`
     : `Baseline-only ${sharePointRun ? "Libraries" : "Resources"}`;
 
-  if (!run || run.id.toLowerCase() !== runId?.toLowerCase()) {
+  if (!run || !availableRun) {
     const activeError = errorRunRouteKey === runRouteKey ? error : null;
     const displayingLoadingState = runLoading || !activeError;
     return (
       <section className="workspace">
         <div className="workspace-header">
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Run explorer</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Run explorer</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">{displayingLoadingState ? "Loading run details" : "Run details unavailable"}</h1>
             <p className="mt-2 break-all text-sm text-slate-600 dark:text-slate-300">Run ID: {runId || "Not available"}</p>
           </div>
@@ -1347,7 +671,7 @@ export function RunDetailPage() {
       <div className="workspace-header gap-4">
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_360px]">
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Run explorer</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Run explorer</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">{run?.name || "Run explorer"}</h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Run ID: {runId}</p>
             {run?.description ? <p className="mt-3 max-w-3xl text-sm text-slate-600 dark:text-slate-300">{run.description}</p> : null}
@@ -1379,14 +703,14 @@ export function RunDetailPage() {
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-950">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Run status</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Run status</p>
             {run ? (
               <>
                 <div className="mt-2 flex items-center gap-3">
                   <span className={`rounded-full px-3 py-1 text-xs font-semibold ${RUN_STATUS_COLORS[run.status] || "bg-slate-200 text-slate-900"}`}>
                     {run.status}
                   </span>
-                  <span className="text-sm text-slate-500">Created {new Date(run.created_at).toLocaleString()}</span>
+                  <span className="text-sm text-muted">Created {new Date(run.created_at).toLocaleString()}</span>
                 </div>
                 <p className="mt-4 text-base font-semibold">{runStatus.headline}</p>
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{runStatus.detail}</p>
@@ -1396,22 +720,22 @@ export function RunDetailPage() {
                 <div className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{runStatus.metaLabel}</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">{runStatus.metaLabel}</p>
                       <p className="mt-1 text-sm font-semibold">{runStatus.metaValue}</p>
                     </div>
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Collection issues</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Collection issues</p>
                       <p className="mt-1 text-sm font-semibold">{issueCount.toLocaleString()}</p>
                     </div>
                   </div>
                   {runStatus.lastError ? (
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Last worker error</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Last worker error</p>
                       <p className="mt-1 text-sm text-rose-700 dark:text-rose-300">{runStatus.lastError}</p>
                     </div>
                   ) : null}
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Baseline</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Baseline</p>
                     <p className="mt-1 text-sm font-semibold">
                       {runDiff?.baseline_run
                         ? runDiff.baseline_run.name
@@ -1423,11 +747,11 @@ export function RunDetailPage() {
                   {activeDiffSummary ? (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{currentOnlyResourceLabel}</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">{currentOnlyResourceLabel}</p>
                         <p className="mt-1 text-sm font-semibold">{activeDiffSummary.new_shares.toLocaleString()}</p>
                       </div>
                       <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{diffAbsenceClaimsSupported ? `Changed ${sharePointRun ? "Libraries" : "Resources"}` : "Observed snapshot differences"}</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">{diffAbsenceClaimsSupported ? `Changed ${sharePointRun ? "Libraries" : "Resources"}` : "Observed snapshot differences"}</p>
                         <p className="mt-1 text-sm font-semibold">{activeDiffSummary.changed_shares.toLocaleString()}</p>
                       </div>
                     </div>
@@ -1435,7 +759,7 @@ export function RunDetailPage() {
                 </div>
               </>
             ) : (
-              <p className="mt-2 text-sm text-slate-500">Loading run details.</p>
+              <p className="mt-2 text-sm text-muted">Loading run details.</p>
             )}
           </div>
         </div>
@@ -1567,7 +891,7 @@ export function RunDetailPage() {
               ) : null}
               {targetScopeEntries.length > 0 ? (
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Target Scope</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Target Scope</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {targetScopeEntries.map(([key, value]) => (
                       <span className="rounded-full bg-slate-100 px-3 py-1 text-xs dark:bg-slate-800" key={key}>
@@ -1618,46 +942,46 @@ export function RunDetailPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/80">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Artifact size</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Artifact size</p>
                   <p className="mt-1 text-sm font-semibold">{run?.artifact_size ? formatBytes(run.artifact_size) : "Not uploaded"}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/80">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Worker checkpoint</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Worker checkpoint</p>
                   <p className="mt-1 text-sm font-semibold">
                     {parseLineOffset(run?.ingest_progress) > 0 ? `Line ${parseLineOffset(run?.ingest_progress).toLocaleString()}` : "No checkpoint yet"}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/80">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Content type</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Content type</p>
                   <p className="mt-1 truncate text-sm font-semibold" title={run?.artifact_content_type || undefined}>{run?.artifact_content_type || "Not recorded"}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/80">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Artifact SHA-256</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Artifact SHA-256</p>
                     {run?.artifact_sha256 ? <button className="rounded border border-slate-300 px-2 py-1 text-[10px] font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" onClick={copyArtifactSha256} type="button">Copy</button> : null}
                   </div>
                   <code className="mt-1 block truncate font-mono text-xs" title={run?.artifact_sha256 || undefined}>{run?.artifact_sha256 || "Not recorded"}</code>
-                  {artifactCopyStatus ? <p aria-live="polite" className="mt-1 text-xs text-slate-500">{artifactCopyStatus}</p> : null}
+                  {artifactCopyStatus ? <p aria-live="polite" className="mt-1 text-xs text-muted">{artifactCopyStatus}</p> : null}
                 </div>
               </div>
-              {diffLoading ? <p className="text-sm text-slate-500">Loading baseline comparison.</p> : null}
+              {diffLoading ? <p className="text-sm text-muted">Loading baseline comparison.</p> : null}
               {diffError ? <p className="rounded-2xl bg-rose-100 p-3 text-sm text-rose-700 dark:bg-rose-900/20 dark:text-rose-200">{diffError}</p> : null}
               {runDiff?.baseline_run ? (
                 <div className="space-y-3">
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/80">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Baseline Run</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Baseline Run</p>
                     <p className="mt-1 text-sm font-semibold">{runDiff.baseline_run.name}</p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted">
                       {runDiff.baseline_run.created_at ? new Date(runDiff.baseline_run.created_at).toLocaleString() : "unknown time"}
                     </p>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/80">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{currentOnlyResourceLabel}</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">{currentOnlyResourceLabel}</p>
                       <p className="mt-1 text-xl font-semibold">{runDiff.summary.new_shares.toLocaleString()}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/80">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
                         {diffAbsenceClaimsSupported ? "Added Items" : "Current-only Items"}
                       </p>
                       <p className="mt-1 text-xl font-semibold">{runDiff.summary.added_items.toLocaleString()}</p>
@@ -1673,199 +997,7 @@ export function RunDetailPage() {
         </div>
       ) : null}
 
-      {activeTab === "issues" ? (
-        <div aria-labelledby="run-tab-issues" className="workspace-section grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]" id="run-panel-issues" role="tabpanel" tabIndex={0}>
-          <div aria-busy={issuesBusy} className="workspace-card">
-            <div>
-              <h2 className="text-lg font-semibold">Run Diagnostics</h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                Collection issues are shown first. Choose a category to inspect its recorded messages, sources, resources, and paths.
-              </p>
-            </div>
-
-            <div className="mt-4 grid gap-3">
-              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Diagnostic category
-                <select className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" onChange={(event) => changeDiagnosticCategory(diagnosticCategory(event.target.value))} value={issueCategory}>
-                  <option value="issue">Collection issues ({issueCount.toLocaleString()})</option>
-                  <option value="connection_observation">Connection observations ({connectionCount.toLocaleString()})</option>
-                  <option value="all">All diagnostics ({(issueCount + connectionCount).toLocaleString()})</option>
-                </select>
-              </label>
-              {issueCategory !== "issue" ? <p className="text-xs text-slate-600 dark:text-slate-300">{CONNECTION_OBSERVATION_DESCRIPTION}</p> : null}
-              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Search diagnostic text
-                <input
-                  className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  placeholder="Code, message, source, resource, or path"
-                  value={issueSearch}
-                  onChange={(event) => setIssueSearch(event.target.value)}
-                />
-              </label>
-              {issueCategory !== "connection_observation" ? <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Recorded severity
-                <select
-                  className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  value={issueSeverity}
-                  onChange={(event) => setIssueSeverity(event.target.value as RunIssueSeverity)}
-                >
-                  <option value="all">All severities</option>
-                  <option value="error">Errors only</option>
-                  <option value="warn">Warnings only</option>
-                </select>
-              </label> : null}
-            </div>
-
-            <div className="mt-4">
-              <CursorPager
-                busy={issuesBusy}
-                canNext={!!issueNext}
-                canPrevious={issueHistory.length > 0}
-                label="Run diagnostics"
-                onNext={() => moveCursor(issueNext, issueCursor, setIssueCursor, setIssueHistory)}
-                onPrevious={() => moveBack(setIssueCursor, setIssueHistory)}
-                page={issueHistory.length + 1}
-              />
-            </div>
-
-            {issuesError ? (
-              <div className="mt-4">
-                <StatusBanner tone="error" title="Run Diagnostics Unavailable">
-                  <p>{issuesError}</p>
-                  <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={retryRunData} type="button">Retry diagnostics</button>
-                </StatusBanner>
-              </div>
-            ) : null}
-
-            {issuesBusy ? <p className="mt-4 text-sm text-slate-500" role="status">Updating diagnostics…</p> : null}
-            {!issuesBusy && !issuesError && issues.length === 0 ? (
-              <div className="mt-4">
-                <StatePanel
-                  title={issueCategory === "issue" ? "No Collection Issues In View" : issueCategory === "connection_observation" ? "No Connection Observations In View" : "No Diagnostics In View"}
-                  description={
-                    diagnosticCount > 0
-                      ? "No records match the current filters. Clear the search or severity filter to broaden the view."
-                      : run?.status === "INGESTING"
-                        ? "The worker is still ingesting. No records in this category have been recorded yet."
-                        : "No records in this category were recorded for this run."
-                  }
-                />
-              </div>
-            ) : null}
-
-            <ul className="mt-4 max-h-[560px] space-y-2 overflow-auto">
-              {issues.map((issue) => (
-                <li key={issue.id}>
-                  <button
-                    className={`w-full rounded-2xl border px-4 py-3 text-left transition ${
-                      selectedIssueId === issue.id
-                        ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-900/20"
-                        : "border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950/40 dark:hover:bg-slate-900/80"
-                    }`}
-                    onClick={() => setSelectedIssueId(issue.id)}
-                    type="button"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(issue)}`}>
-                        {issueSeverityLabel(issue)}
-                      </span>
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{issue.code}</span>
-                    </div>
-                    <p className="mt-2 text-sm font-semibold">{issue.message}</p>
-                    <div className="mt-2 space-y-1 text-xs text-slate-500">
-                      {issue.endpoint_key ? <p>{sharePointRun ? "Site" : "Host"}: {issue.endpoint_key}</p> : null}
-                      {issue.resource_name ? <p>{sharePointRun ? "Library" : "Resource"}: {issue.resource_name}</p> : null}
-                      {issue.path ? <p className="break-all font-mono">{issue.path}</p> : null}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="workspace-card">
-            {selectedIssue ? (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{selectedIssue.category === "connection_observation" ? "Selected Connection Observation" : "Selected Collection Issue"}</p>
-                    <h2 className="mt-2 text-2xl font-semibold tracking-tight">{selectedIssue.code}</h2>
-                  </div>
-                  <span className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] ${issueSeverityTone(selectedIssue)}`}>
-                    {issueSeverityLabel(selectedIssue)}
-                  </span>
-                </div>
-
-                {selectedIssue.category === "connection_observation" ? <p className="text-sm text-slate-600 dark:text-slate-300">{CONNECTION_OBSERVATION_DESCRIPTION} Original recorded severity: {selectedIssue.severity}.</p> : null}
-
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Message</p>
-                  <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">{selectedIssue.message}</p>
-                </div>
-
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{sharePointRun ? "Site" : "Host"}</p>
-                    <p className="mt-1 break-all text-sm font-semibold">{selectedIssue.endpoint_key || "Unavailable"}</p>
-                  </div>
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{sharePointRun ? "Library" : "Resource"}</p>
-                    <p className="mt-1 text-sm font-semibold">{selectedIssue.resource_name || "Unavailable"}</p>
-                  </div>
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Recorded</p>
-                    <p className="mt-1 text-sm font-semibold">{new Date(selectedIssue.created_at).toLocaleString()}</p>
-                  </div>
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Diagnostic ID</p>
-                    <p className="mt-1 text-sm font-semibold">{selectedIssue.id}</p>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/80">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Path</p>
-                  <p className="mt-2 break-all font-mono text-xs text-slate-600 dark:text-slate-300">{selectedIssue.path || "No path recorded"}</p>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {selectedIssue.endpoint_key ? (
-                    <button
-                      className="rounded-2xl bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
-                      onClick={() => focusIssueEndpoint(selectedIssue)}
-                      type="button"
-                    >
-                      Focus {sharePointRun ? "Site" : "Host"}
-                    </button>
-                  ) : null}
-                  <button
-                    className="rounded-2xl border border-slate-300 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                    onClick={() => openIssueInSearch(selectedIssue)}
-                    type="button"
-                  >
-                    Search Related Items
-                  </button>
-                  <button
-                    className="rounded-2xl border border-slate-300 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                    onClick={() => setActiveTab("diff")}
-                    type="button"
-                  >
-                    Compare With Baseline
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <StatePanel
-                title="Select A Diagnostic Record"
-                description={
-                  diagnosticCount > 0
-                    ? `Choose a record from the list to inspect the message and pivot into ${sharePointRun ? "site" : "host"} or item review.`
-                    : "No diagnostic records in this category are currently available for this run."
-                }
-              />
-            )}
-          </div>
-        </div>
-      ) : null}
+      {activeTab === "issues" ? <RunDiagnosticsPanel diagnostics={diagnostics} onCompare={() => setActiveTab("diff")} onFocusEndpoint={focusIssueEndpoint} onRetry={retryRunData} onSearch={openIssueInSearch} runStatus={run.status} sharePointRun={sharePointRun} /> : null}
 
       {activeTab === "diff" ? (
         <div aria-labelledby="run-tab-diff" className="workspace-section space-y-4" id="run-panel-diff" role="tabpanel" tabIndex={0}>
@@ -1878,7 +1010,7 @@ export function RunDetailPage() {
                 </p>
               </div>
               <div className="grid min-w-[280px] gap-2">
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted">
                   Baseline run
                   <select
                     aria-describedby={baselineOptionsError ? "baseline-options-error" : "baseline-options-help"}
@@ -1887,30 +1019,32 @@ export function RunDetailPage() {
                     value={selectedBaselineRunId}
                     onChange={(event) => {
                       setSelectedBaselineRunId(event.target.value);
+                      setDiffReferenceUnavailable(false);
                       setComparisonCreateError(null);
                     }}
                   >
                     <option value="">Nearest previous complete run</option>
+                    {selectedBaselineRunId && !baselineOptions.some((candidate) => candidate.id === selectedBaselineRunId) ? <option value={selectedBaselineRunId}>Selected baseline {selectedBaselineRunId} (outside current list)</option> : null}
                     {baselineOptions.map((candidate) => (
                       <option key={candidate.id} value={candidate.id}>
                         {candidate.name} [{candidate.status}] {new Date(candidate.created_at).toLocaleString()}
                       </option>
                     ))}
                   </select>
-                  <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-slate-500" id="baseline-options-help">
+                  <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-muted" id="baseline-options-help">
                     Bounded to the 200 most recent runs. Automatic preview chooses the nearest prior complete run.
                   </span>
                 </label>
                 <button
                   aria-describedby="comparison-create-access-help"
                   className="inventory-button-primary"
-                  disabled={!canCreateComparison || projectRoleStatus !== "ready" || creatingComparison || run?.status !== "COMPLETE" || (!selectedBaselineRunId && !runDiff?.baseline_run?.id && baselineOptions.length === 0)}
+                  disabled={!canCreateComparison || projectRoleStatus !== "ready" || creatingComparison || diffReferenceUnavailable || run?.status !== "COMPLETE" || (!selectedBaselineRunId && !runDiff?.baseline_run?.id && baselineOptions.length === 0)}
                   onClick={createScalableComparison}
                   type="button"
                 >
                   {creatingComparison ? "Starting comparison…" : "Start scalable resource comparison"}
                 </button>
-                <p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400" id="comparison-create-access-help">
+                <p className="text-[11px] leading-4 text-muted dark:text-slate-400" id="comparison-create-access-help">
                   {projectRoleStatus === "loading" || projectRoleStatus === "idle"
                     ? "Checking permission to create a materialized comparison…"
                     : projectRoleStatus === "error"
@@ -1937,7 +1071,8 @@ export function RunDetailPage() {
               <div className="mt-3">
                 <StatusBanner tone="error" title="Comparison could not be started">
                   <p>{comparisonCreateError}</p>
-                  <p className="mt-1">No comparison page was opened. Review the baseline and retry when the API is available.</p>
+                  <p className="mt-1">{comparisonOutcomeUnknown ? "The creation outcome could not be confirmed. The request was not replayed; check comparison history before trying again." : "No comparison page was opened. Review the recorded response and baseline before trying again."}</p>
+                  <Link className="mt-2 inline-flex underline" to={`/projects/${projectId}/changes`}>Check comparison history</Link>
                 </StatusBanner>
               </div>
             ) : null}
@@ -1978,11 +1113,12 @@ export function RunDetailPage() {
               </div>
             ) : null}
 
-            {diffLoading ? <p className="mt-3 text-sm text-slate-500">Loading run diff.</p> : null}
+            {diffLoading ? <p className="mt-3 text-sm text-muted">Loading run diff.</p> : null}
             {diffError ? (
               <div className="mt-3">
                 <StatusBanner tone="error" title="Run comparison unavailable">
                   <p>{diffError}</p>
+                  {diffReferenceUnavailable ? <p className="mt-1">A referenced run is unavailable. Choose another baseline or refresh run details before starting a comparison.</p> : null}
                   <p className="mt-1">No comparison result is being shown. Retrying this read is safe.</p>
                   <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={retryRunData} type="button">
                     Retry comparison
@@ -2012,17 +1148,17 @@ export function RunDetailPage() {
                 <div className="mt-4 space-y-4">
                   <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                     <div className="rounded-2xl border border-slate-300 p-3 text-sm dark:border-slate-700">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Baseline</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted">Baseline</p>
                       <p className="mt-1 font-semibold">{runDiff.baseline_run.name}</p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-muted">
                         {runDiff.baseline_run.status} •{" "}
                         {runDiff.baseline_run.created_at ? new Date(runDiff.baseline_run.created_at).toLocaleString() : "unknown time"}
                       </p>
                     </div>
                     <div className="rounded-2xl border border-slate-300 p-3 text-sm dark:border-slate-700">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted">Current</p>
                       <p className="mt-1 font-semibold">{runDiff.current_run.name}</p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-muted">
                         {runDiff.current_run.status} •{" "}
                         {runDiff.current_run.created_at ? new Date(runDiff.current_run.created_at).toLocaleString() : "unknown time"}
                       </p>
@@ -2031,27 +1167,27 @@ export function RunDetailPage() {
 
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
                     <div className="rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
-                      <p className="text-[11px] uppercase tracking-wide text-slate-500">{currentOnlyResourceLabel}</p>
+                      <p className="text-[11px] uppercase tracking-wide text-muted">{currentOnlyResourceLabel}</p>
                       <p className="mt-1 text-2xl font-semibold">{runDiff.summary.new_shares}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
-                      <p className="text-[11px] uppercase tracking-wide text-slate-500">{baselineOnlyResourceLabel}</p>
+                      <p className="text-[11px] uppercase tracking-wide text-muted">{baselineOnlyResourceLabel}</p>
                       <p className="mt-1 text-2xl font-semibold">{runDiff.summary.disappeared_shares}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
-                      <p className="text-[11px] uppercase tracking-wide text-slate-500">{diffAbsenceClaimsSupported ? `Changed ${sharePointRun ? "Libraries" : "Resources"}` : "Observed resource differences"}</p>
+                      <p className="text-[11px] uppercase tracking-wide text-muted">{diffAbsenceClaimsSupported ? `Changed ${sharePointRun ? "Libraries" : "Resources"}` : "Observed resource differences"}</p>
                       <p className="mt-1 text-2xl font-semibold">{runDiff.summary.changed_shares}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
-                      <p className="text-[11px] uppercase tracking-wide text-slate-500">{diffAbsenceClaimsSupported ? "Added Items" : "Current-only Items"}</p>
+                      <p className="text-[11px] uppercase tracking-wide text-muted">{diffAbsenceClaimsSupported ? "Added Items" : "Current-only Items"}</p>
                       <p className="mt-1 text-2xl font-semibold">{runDiff.summary.added_items}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
-                      <p className="text-[11px] uppercase tracking-wide text-slate-500">{diffAbsenceClaimsSupported ? "Removed Items" : "Baseline-only Items"}</p>
+                      <p className="text-[11px] uppercase tracking-wide text-muted">{diffAbsenceClaimsSupported ? "Removed Items" : "Baseline-only Items"}</p>
                       <p className="mt-1 text-2xl font-semibold">{runDiff.summary.removed_items}</p>
                     </div>
                     <div className="rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
-                      <p className="text-[11px] uppercase tracking-wide text-slate-500">Moved / Renamed</p>
+                      <p className="text-[11px] uppercase tracking-wide text-muted">Moved / Renamed</p>
                       <p className="mt-1 text-2xl font-semibold">{runDiff.summary.moved_items || 0}</p>
                     </div>
                   </div>
@@ -2073,14 +1209,14 @@ export function RunDetailPage() {
             <div className="grid gap-4 xl:grid-cols-3">
               <div className="workspace-card">
                 <h3 className="text-base font-semibold">{currentOnlyResourceLabel}</h3>
-                <p className="mt-1 text-xs text-slate-500">{diffAbsenceClaimsSupported ? "Resources present now but absent in the authoritative baseline scope." : "Resources observed in the current snapshot but not in the baseline snapshot; collection scope cannot prove they are new."}</p>
+                <p className="mt-1 text-xs text-muted">{diffAbsenceClaimsSupported ? "Resources present now but absent in the authoritative baseline scope." : "Resources observed in the current snapshot but not in the baseline snapshot; collection scope cannot prove they are new."}</p>
                 <ul className="mt-3 max-h-[320px] space-y-2 overflow-auto">
-                  {runDiff.new_shares.length === 0 ? <li className="text-sm text-slate-500">{diffAbsenceClaimsSupported ? "No newly discovered resources." : "No current-only resources in these snapshots."}</li> : null}
+                  {runDiff.new_shares.length === 0 ? <li className="text-sm text-muted">{diffAbsenceClaimsSupported ? "No newly discovered resources." : "No current-only resources in these snapshots."}</li> : null}
                   {runDiff.new_shares.map((share) => (
                     <li className="rounded-2xl border border-slate-300 p-3 text-xs dark:border-slate-700" key={`${share.endpoint_key}:${share.provider_resource_id || share.share_name}`}>
                       <div className="font-semibold">{share.share_name}</div>
-                      <div className="mt-1 text-slate-500">{share.endpoint_key}</div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-slate-500">
+                      <div className="mt-1 text-muted">{share.endpoint_key}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-muted">
                         <ProviderBadge provider={share.share_type} /> <span>{share.access_level || "unknown access"} • {share.item_count} item(s)</span>
                       </div>
                     </li>
@@ -2090,14 +1226,14 @@ export function RunDetailPage() {
 
               <div className="workspace-card">
                 <h3 className="text-base font-semibold">{baselineOnlyResourceLabel}</h3>
-                <p className="mt-1 text-xs text-slate-500">{diffAbsenceClaimsSupported ? "Resources present in the authoritative baseline scope and absent now." : "Resources observed in the baseline snapshot but not in the current snapshot; collection scope cannot prove they disappeared."}</p>
+                <p className="mt-1 text-xs text-muted">{diffAbsenceClaimsSupported ? "Resources present in the authoritative baseline scope and absent now." : "Resources observed in the baseline snapshot but not in the current snapshot; collection scope cannot prove they disappeared."}</p>
                 <ul className="mt-3 max-h-[320px] space-y-2 overflow-auto">
-                  {runDiff.disappeared_shares.length === 0 ? <li className="text-sm text-slate-500">{diffAbsenceClaimsSupported ? "No disappeared resources." : "No baseline-only resources in these snapshots."}</li> : null}
+                  {runDiff.disappeared_shares.length === 0 ? <li className="text-sm text-muted">{diffAbsenceClaimsSupported ? "No disappeared resources." : "No baseline-only resources in these snapshots."}</li> : null}
                   {runDiff.disappeared_shares.map((share) => (
                     <li className="rounded-2xl border border-slate-300 p-3 text-xs dark:border-slate-700" key={`${share.endpoint_key}:${share.provider_resource_id || share.share_name}`}>
                       <div className="font-semibold">{share.share_name}</div>
-                      <div className="mt-1 text-slate-500">{share.endpoint_key}</div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-slate-500">
+                      <div className="mt-1 text-muted">{share.endpoint_key}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-muted">
                         <ProviderBadge provider={share.share_type} /> <span>{share.access_level || "unknown access"} • {share.item_count} item(s)</span>
                       </div>
                     </li>
@@ -2107,14 +1243,14 @@ export function RunDetailPage() {
 
               <div className="workspace-card">
                 <h3 className="text-base font-semibold">{diffAbsenceClaimsSupported ? "Resource Changes" : "Observed Snapshot Differences"}</h3>
-                <p className="mt-1 text-xs text-slate-500">{diffAbsenceClaimsSupported ? "Resources that remained in authoritative scope but changed contents or observed access between runs." : "Differences between the returned snapshots; incompatible collection scope prevents a definitive change claim."}</p>
+                <p className="mt-1 text-xs text-muted">{diffAbsenceClaimsSupported ? "Resources that remained in authoritative scope but changed contents or observed access between runs." : "Differences between the returned snapshots; incompatible collection scope prevents a definitive change claim."}</p>
                 <ul className="mt-3 max-h-[320px] space-y-2 overflow-auto">
-                  {runDiff.item_churn.length === 0 ? <li className="text-sm text-slate-500">{diffAbsenceClaimsSupported ? "No resource changes detected." : "No snapshot differences detected."}</li> : null}
+                  {runDiff.item_churn.length === 0 ? <li className="text-sm text-muted">{diffAbsenceClaimsSupported ? "No resource changes detected." : "No snapshot differences detected."}</li> : null}
                   {runDiff.item_churn.map((share) => (
                     <li className="rounded-2xl border border-slate-300 p-3 text-xs dark:border-slate-700" key={`${share.endpoint_key}:${share.share_name}`}>
                       <div className="font-semibold">{share.share_name}</div>
-                      <div className="mt-1 text-slate-500">{share.endpoint_key}</div>
-                      <div className="mt-1 text-slate-500">
+                      <div className="mt-1 text-muted">{share.endpoint_key}</div>
+                      <div className="mt-1 text-muted">
                         {diffAbsenceClaimsSupported
                           ? `+${share.added_items} / -${share.removed_items} / ↔${share.moved_items || 0} item(s)`
                           : `${share.added_items} current-only / ${share.removed_items} baseline-only / ${share.moved_items || 0} paired path difference(s)`}
@@ -2127,7 +1263,7 @@ export function RunDetailPage() {
                       {share.added_examples.length > 0 ? (
                         <div className="mt-2">
                           <p className="font-semibold text-emerald-700 dark:text-emerald-300">{diffAbsenceClaimsSupported ? "Added" : "Current-only"}</p>
-                          <ul className="mt-1 space-y-1 text-slate-500">
+                          <ul className="mt-1 space-y-1 text-muted">
                             {share.added_examples.map((path) => (
                               <li className="break-all font-mono" key={`add:${share.endpoint_key}:${share.share_name}:${path}`}>
                                 {path}
@@ -2139,7 +1275,7 @@ export function RunDetailPage() {
                       {share.removed_examples.length > 0 ? (
                         <div className="mt-2">
                           <p className="font-semibold text-rose-700 dark:text-rose-300">{diffAbsenceClaimsSupported ? "Removed" : "Baseline-only"}</p>
-                          <ul className="mt-1 space-y-1 text-slate-500">
+                          <ul className="mt-1 space-y-1 text-muted">
                             {share.removed_examples.map((path) => (
                               <li className="break-all font-mono" key={`remove:${share.endpoint_key}:${share.share_name}:${path}`}>
                                 {path}
@@ -2151,7 +1287,7 @@ export function RunDetailPage() {
                       {(share.moved_examples?.length || 0) > 0 ? (
                         <div className="mt-2">
                           <p className="font-semibold text-sky-700 dark:text-sky-300">{diffAbsenceClaimsSupported ? "Moved or renamed" : "Paired path differences"}</p>
-                          <ul className="mt-1 space-y-1 text-slate-500">
+                          <ul className="mt-1 space-y-1 text-muted">
                             {share.moved_examples?.map((example, index) => {
                               const text =
                                 typeof example === "string"
@@ -2173,351 +1309,15 @@ export function RunDetailPage() {
         </div>
       ) : null}
 
-      {activeTab === "explore" ? (
-        <div
-          aria-labelledby="run-tab-explore"
-          className="workspace-section grid gap-4 xl:grid-cols-[minmax(250px,0.8fr)_minmax(280px,1fr)_minmax(340px,1.3fr)]"
-          id="run-panel-explore"
-          role="tabpanel"
-          tabIndex={0}
-        >
-          <div aria-busy={endpointsBusy} className="workspace-card">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-semibold">Sites & Endpoints</h2>
-                <p className="mt-1 text-xs text-slate-500">Choose a SharePoint site or network host to load its resources.</p>
-              </div>
-              <input
-                aria-label="Search sites and endpoints in this run"
-                className="w-44 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                placeholder="Search site or endpoint"
-                value={endpointSearch}
-                onChange={(event) => setEndpointSearch(event.target.value)}
-              />
-            </div>
-            <CursorPager
-              busy={endpointsBusy}
-              canNext={!!endpointNext}
-              canPrevious={endpointHistory.length > 0}
-              label="Site and endpoint inventory"
-              onNext={() => moveCursor(endpointNext, endpointCursor, setEndpointCursor, setEndpointHistory)}
-              onPrevious={() => moveBack(setEndpointCursor, setEndpointHistory)}
-              page={endpointHistory.length + 1}
-            />
-            {endpointsError ? (
-              <StatusBanner tone="error" title="Sites and endpoints unavailable">
-                <p>{endpointsError}</p>
-                <p className="mt-1">No source result is being shown. Retrying is safe.</p>
-                <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={retryRunData} type="button">
-                  Retry sources
-                </button>
-              </StatusBanner>
-            ) : null}
-            {endpointsBusy ? <p className="text-sm text-slate-500" role="status">Updating source inventory…</p> : null}
-            {!endpointsBusy && !endpointsError && endpoints.length === 0 ? <p className="text-sm text-slate-500">No sites or endpoints match this run search.</p> : null}
-            <ul className="max-h-[520px] space-y-2 overflow-auto">
-              {endpoints.map((endpoint) => {
-                const siteName = metadataString(endpoint.metadata, "display_name", "displayName", "site_name", "siteName", "name");
-                const rawWebUrl = metadataString(endpoint.metadata, "web_url", "webUrl");
-                const webUrl = safeExternalUrl(rawWebUrl);
-                const siteId = metadataString(endpoint.metadata, "site_id", "siteId");
-                const provider = normalizedProvider(endpoint.provider, metadataString(endpoint.metadata, "provider"), siteId ? "sharepoint" : "network");
-                return (
-                  <li className={`overflow-hidden rounded-2xl border ${selectedEndpoint === endpoint.id ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-900/20" : "border-slate-300 dark:border-slate-700"}`} key={endpoint.id}>
-                    <button className="w-full px-3 py-3 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => selectEndpoint(endpoint.id)} type="button">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">{siteName || endpoint.hostname || endpoint.endpoint_key}</span>
-                        <ProviderBadge provider={provider} />
-                      </div>
-                      <div className="mt-1 break-all font-mono text-[11px] text-slate-500">{endpoint.endpoint_key}</div>
-                      <div className="mt-1 text-slate-500">
-                        {(endpoint.hostname || endpoint.ip || "No network address") + (endpoint.smb_signing ? ` • signing:${endpoint.smb_signing}` : "")}
-                      </div>
-                      {siteId ? <div className="mt-1 truncate text-slate-500" title={siteId}>Site ID: {siteId}</div> : null}
-                    </button>
-                    {webUrl ? (
-                      <a className="block border-t border-slate-200 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-50 dark:border-slate-700 dark:text-sky-300 dark:hover:bg-sky-900/20" href={webUrl} rel="noreferrer" target="_blank">{provider === "sharepoint" ? "Open SharePoint site" : "Open source"} <span aria-hidden="true">↗</span></a>
-                    ) : rawWebUrl ? <p className="border-t border-slate-200 px-3 py-2 text-xs font-semibold text-amber-700 dark:border-slate-700 dark:text-amber-300">Unsafe external URL blocked.</p> : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          <div aria-busy={resourcesLoading} className="workspace-card">
-            <div className="mb-3">
-              <h2 className="text-lg font-semibold">Resources</h2>
-              <p className="mt-1 text-xs text-slate-500">Select a share, export, or document library to inspect its items.</p>
-            </div>
-            <CursorPager
-              busy={resourcesLoading}
-              canNext={!!resourceNext}
-              canPrevious={resourceHistory.length > 0}
-              label="Resource inventory"
-              onNext={() => moveCursor(resourceNext, resourceCursor, setResourceCursor, setResourceHistory)}
-              onPrevious={() => moveBack(setResourceCursor, setResourceHistory)}
-              page={resourceHistory.length + 1}
-            />
-            {resourcesError ? (
-              <StatusBanner tone="error" title="Resources unavailable">
-                <p>{resourcesError}</p>
-                <p className="mt-1">No resource result is being shown. Retrying is safe.</p>
-                <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={retryRunData} type="button">
-                  Retry resources
-                </button>
-              </StatusBanner>
-            ) : null}
-            {resourcesLoading ? <p className="text-sm text-slate-500" role="status">Loading resources for the selected site or endpoint…</p> : null}
-            {!selectedEndpoint && !endpointsBusy && !endpointsError ? <p className="text-sm text-slate-500">Select a site or endpoint to inspect its resources.</p> : null}
-            {selectedEndpoint && !resourcesLoading && !resourcesError && resources.length === 0 ? <p className="text-sm text-slate-500">No resources were returned for the selected source.</p> : null}
-            <ul className="max-h-[520px] space-y-2 overflow-auto">
-              {resources.map((resource) => {
-                const provider = normalizedProvider(resource.provider, resource.share_type, resource.resource_type);
-                const resourceType = resource.resource_type || (provider === "sharepoint" ? "sharepoint_library" : `${provider}_share`);
-                const exposure = resource.exposure || (provider === "sharepoint" ? "UNKNOWN" : null);
-                const webUrl = safeExternalUrl(resource.web_url);
-                return (
-                <li
-                  className={`overflow-hidden rounded-2xl border text-xs ${
-                    selectedResource === resource.id
-                      ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-900/20"
-                      : "border-slate-300 dark:border-slate-700"
-                  }`}
-                  key={resource.id}
-                >
-                  <button
-                    className="w-full px-3 py-3 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
-                    onClick={() => setSelectedResource(resource.id)}
-                    type="button"
-                  >
-                    <span className="flex flex-wrap items-center justify-between gap-2"><strong>{resource.name}</strong><ProviderBadge provider={provider} /></span>
-                    <span className="mt-1 block text-slate-500">{resourceTypeLabel(resourceType)}</span>
-                    {resource.provider_resource_id ? <span className="mt-1 block truncate font-mono text-[11px] text-slate-500" title={resource.provider_resource_id}>ID: {resource.provider_resource_id}</span> : null}
-                    {resource.remark ? <span className="mt-1 block text-slate-500">{resource.remark}</span> : null}
-                  </button>
-                  <div className="space-y-2 border-t border-slate-200 bg-white/70 px-3 py-2 dark:border-slate-700 dark:bg-slate-950/30">
-                    {exposure ? <div className="flex flex-wrap items-center gap-2"><ExposureBadge evidence={resource.exposure_evidence} exposure={exposure} /><span className="text-[11px] text-slate-500">{exposureLabel(exposure)}</span></div> : null}
-                    <AccessEvidenceSummaryCell
-                      compatibilityAccess={resource.access_level}
-                      onOpen={() => setSelectedEvidenceResource(resource.id)}
-                      resourceName={resource.name}
-                      summary={resource.access_evidence_summary}
-                    />
-                    {webUrl ? <a className="inline-flex text-xs font-semibold text-sky-700 underline underline-offset-2 dark:text-sky-300" href={webUrl} rel="noreferrer" target="_blank">Open resource <span aria-hidden="true" className="ml-1">↗</span></a> : resource.web_url ? <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Unsafe external URL blocked.</p> : null}
-                  </div>
-                </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          <div aria-busy={itemsBusy} className="workspace-card">
-            <div className="mb-3 grid gap-2">
-              <div>
-                <h2 className="text-lg font-semibold">Items</h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Filter {selectedResourceRecord?.name ? `${selectedResourceRecord.name} ` : "the selected resource "}by name or canonical path prefix.
-                </p>
-              </div>
-              <input
-                aria-label="Search item names in the selected resource"
-                className="rounded-2xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                placeholder="Search name"
-                value={itemSearch}
-                onChange={(event) => setItemSearch(event.target.value)}
-              />
-              <input
-                aria-label="Filter selected resource by path prefix"
-                className="rounded-2xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                placeholder="Path prefix (e.g. /HR/ or \\HR\\)"
-                value={pathPrefix}
-                onChange={(event) => setPathPrefix(event.target.value)}
-              />
-            </div>
-            <CursorPager
-              busy={itemsBusy}
-              canNext={!!itemNext}
-              canPrevious={itemHistory.length > 0}
-              label="Resource items"
-              onNext={() => moveCursor(itemNext, itemCursor, setItemCursor, setItemHistory)}
-              onPrevious={() => moveBack(setItemCursor, setItemHistory)}
-              page={itemHistory.length + 1}
-            />
-            {itemsError ? (
-              <StatusBanner tone="error" title="Items unavailable">
-                <p>{itemsError}</p>
-                <p className="mt-1">No item result is being shown. Retrying is safe.</p>
-                <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={retryRunData} type="button">
-                  Retry items
-                </button>
-              </StatusBanner>
-            ) : null}
-            {itemsBusy ? <p className="text-sm text-slate-500" role="status">Updating items in the selected resource…</p> : null}
-            {!selectedResource && !endpointsBusy && !endpointsError && !resourcesLoading && !resourcesError ? <p className="text-sm text-slate-500">Select a resource to inspect its files and folders.</p> : null}
-            {selectedResource && !itemsBusy && !itemsError && items.length === 0 ? <p className="text-sm text-slate-500">No items match the current resource filters.</p> : null}
-            <ul className="max-h-[420px] space-y-2 overflow-auto">
-              {items.map((item) => <ItemResultCard item={item} key={item.id} />)}
-            </ul>
-          </div>
-        </div>
-      ) : null}
-
-      {activeTab === "search" ? (
-        <div aria-labelledby="run-tab-search" className="workspace-section space-y-4" id="run-panel-search" role="tabpanel" tabIndex={0}>
-          <div aria-busy={globalItemsBusy} className="workspace-card">
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold">Run-Scoped Search</h2>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                  Search items across the full run and keep browser-local query, source, exposure, deletion, and extension filters for quick recall.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <div>
-                  <input
-                    aria-label="Search items across this run"
-                    className="rounded-2xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                    placeholder="Query"
-                    value={globalQuery}
-                    onChange={(event) => setGlobalQuery(event.target.value)}
-                  />
-                </div>
-                <label className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Source
-                  <select className="mt-1 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-xs normal-case tracking-normal text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" onChange={(event) => setGlobalProvider(event.target.value)} value={globalProvider}>
-                    <option value="">All</option>
-                    <option value="sharepoint">SharePoint</option>
-                    <option value="smb">SMB</option>
-                    <option value="nfs">NFS</option>
-                  </select>
-                </label>
-                <label className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Exposure
-                  <select className="mt-1 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-xs normal-case tracking-normal text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" onChange={(event) => setGlobalExposure(event.target.value)} value={globalExposure}>
-                    <option value="">Any</option>
-                    <option value="ANONYMOUS">Anonymous</option>
-                    <option value="EXTERNAL">External</option>
-                    <option value="BROAD_INTERNAL">Broad internal</option>
-                    <option value="USER_VISIBLE">User-visible (not public)</option>
-                    <option value="RESTRICTED">Restricted</option>
-                    <option value="UNKNOWN">Unknown</option>
-                  </select>
-                </label>
-                <label className="flex items-center gap-2 rounded-2xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">
-                  <input checked={globalIncludeDeleted} className="accent-emerald-600" onChange={(event) => setGlobalIncludeDeleted(event.target.checked)} type="checkbox" />
-                  Include deleted
-                </label>
-                <div>
-                  <input
-                    aria-label="Filter run search by file extension"
-                    className="w-24 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                    placeholder=".ext"
-                    value={globalExt}
-                    onChange={(event) => setGlobalExt(event.target.value)}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    aria-describedby={savedQueryError ? "saved-query-error" : undefined}
-                    aria-label="Name this browser-local search preset"
-                    className="w-36 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                    placeholder="Save local preset..."
-                    value={savedQueryLabel}
-                    onChange={(event) => {
-                      setSavedQueryLabel(event.target.value);
-                      setSavedQueryError(null);
-                    }}
-                  />
-                  <button
-                    className="rounded-2xl bg-slate-900 px-3 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
-                    onClick={saveCurrentQuery}
-                    type="button"
-                  >
-                    Save preset
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {savedQueryError ? (
-              <div className="mb-4">
-                <StatusBanner tone="error" title="Preset not available">
-                  <p id="saved-query-error">{savedQueryError}</p>
-                </StatusBanner>
-              </div>
-            ) : null}
-
-            {savedQueries.length > 0 ? (
-              <div className="mb-4">
-                <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
-                  Stored in this browser for this run only. Up to {MAX_SAVED_QUERIES} presets are retained.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {savedQueries.map((saved) => (
-                    <div key={saved.id} className="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs dark:bg-slate-800">
-                      <button
-                        className="font-semibold"
-                        onClick={() => {
-                          setGlobalQuery(saved.q);
-                          setGlobalExt(saved.ext);
-                          setGlobalProvider(saved.provider);
-                          setGlobalExposure(saved.exposure);
-                          setGlobalIncludeDeleted(saved.includeDeleted);
-                          setSavedQueryError(null);
-                        }}
-                        title={[saved.q, saved.ext, saved.provider, saved.exposure, saved.includeDeleted ? "include deleted" : ""].filter(Boolean).join(" · ") || "Saved run search"}
-                        type="button"
-                      >
-                        {saved.label}
-                      </button>
-                      <button
-                        aria-label={`Remove saved preset ${saved.label}`}
-                        className="text-slate-500"
-                        onClick={() => removeSavedQuery(saved.id)}
-                        type="button"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <CursorPager
-              busy={globalItemsBusy}
-              canNext={!!globalNext}
-              canPrevious={globalHistory.length > 0}
-              label="Run search"
-              onNext={() => moveCursor(globalNext, globalCursor, setGlobalCursor, setGlobalHistory)}
-              onPrevious={() => moveBack(setGlobalCursor, setGlobalHistory)}
-              page={globalHistory.length + 1}
-            />
-
-            {globalItemsError ? (
-              <StatusBanner tone="error" title="Run search unavailable">
-                <p>{globalItemsError}</p>
-                <p className="mt-1">No search result is being shown. Retrying is safe.</p>
-                <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={retryRunData} type="button">
-                  Retry search
-                </button>
-              </StatusBanner>
-            ) : null}
-            {globalItemsBusy ? <p className="text-sm text-slate-500" role="status">Updating run search…</p> : null}
-            {!globalItemsBusy && !globalItemsError && globalItems.length === 0 ? <p className="text-sm text-slate-500">No run-scoped search results match the current query.</p> : null}
-            <ul className="max-h-[360px] space-y-2 overflow-auto">
-              {globalItems.map((item) => <ItemResultCard item={item} key={item.id} />)}
-            </ul>
-          </div>
-        </div>
-      ) : null}
+      {activeTab === "explore" ? <RunExplorePanel browser={browser} onOpenEvidence={setSelectedEvidenceResource} onRetry={retryRunData} /> : null}
+      {activeTab === "search" ? <RunSearchPanel browser={browser} onRetry={retryRunData} /> : null}
 
       {projectId && runId && selectedEvidenceResource ? (
         <AccessEvidencePanel
           onClose={() => setSelectedEvidenceResource(null)}
           projectId={projectId}
           resourceId={selectedEvidenceResource}
-          resourceName={resources.find((resource) => resource.id === selectedEvidenceResource)?.name || `Resource ${selectedEvidenceResource}`}
+          resourceName={browser.resources.find((resource) => resource.id === selectedEvidenceResource)?.name || `Resource ${selectedEvidenceResource}`}
           runId={runId}
         />
       ) : null}

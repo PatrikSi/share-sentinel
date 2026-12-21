@@ -1,0 +1,425 @@
+{
+  "schema_version": 1,
+  "scope": "D1 inventory and run UI processing boundaries; source review, component tests and root integrated unit/build-byte scope",
+  "status": "verified-in-scope; final actual-browser/backend/performance gates pending; public static delivery verified",
+  "reviewed_paths": [
+    {
+      "path": "ui/src/components/inventory-table.test.tsx",
+      "sha256": "f9702f56064ea923a95937f9f6819878d7f1636d1a27f3fbaf91aad04d78fe78",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/components/inventory-table.tsx",
+      "sha256": "d8705bce0bf3900e45c4f75a6b6fa5af3afc4dd112d741fad7c3ff2b343d3766",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/lib/inventory-view-query.test.ts",
+      "sha256": "4dd1915d9a8c03a3cec4a24961951bd9a39d091a5232feb390998353ad2bd7d5",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/lib/inventory-view-query.ts",
+      "sha256": "6cc00aea46a7aad99a6c8bd431855f7f556c31738ea988f0fd54ee3e0f97c1b9",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/lib/inventory-view.ts",
+      "sha256": "228c3fe8666bb8223c36f3022f316d90a74dd92e629485d93ecd2fb73154e431",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/lib/use-inventory-facets.test.tsx",
+      "sha256": "935d4898688d3f25a3c9953858a54b138f50ee198a238e2c540e960859407ecb",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/lib/use-inventory-facets.ts",
+      "sha256": "3bfbeadae9e57656ff0a79dd0f620ebcf6c93dc2c50efa6c279a57e8735ccc0b",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/lib/use-inventory-listing.test.tsx",
+      "sha256": "6619b7bcfc9ea1376382b6d58bf3e61f451df63961a533497d6c2dc2071733f5",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/lib/use-inventory-listing.ts",
+      "sha256": "a626923035fcf70bee715edb5133dafa810754681cc4aef78bcb0684873dd7db",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/pages/project-inventory-page.test.tsx",
+      "sha256": "82267470149e65cac679c60a8fd6d890206020beb4b3647801d9e21e61379ca3",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/pages/project-inventory-page.tsx",
+      "sha256": "8fdf93b2fe6021b95a9a4c1d75f98aeced3819aec0504b4551c4081f6bdd9a87",
+      "component": "inventory"
+    },
+    {
+      "path": "ui/src/pages/run-detail-page.test.tsx",
+      "sha256": "3491a071e136c68bd559ba9466fa4f923e3721d66ac6cab2b45fd35b80c7b604",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail-page.tsx",
+      "sha256": "bb0371cbf10d44310341bc532a9b04f2e1e00e91d4cb514fe66b88f42c24e7e0",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/cursor-pager.tsx",
+      "sha256": "c922b51459071a86f39efc0bb5272b7d11fe492c63aeee55489dcb38e45934de",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/diagnostics-panel.tsx",
+      "sha256": "4b20340104c64c15ac3991728e11b81437539fabe736181c143d28c1deb8dee3",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/explore-panel.tsx",
+      "sha256": "b419b9dbc089c81b1406171d318721e38ad35f26f4c83e8ce88839f10f616df1",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/item-result-card.tsx",
+      "sha256": "5e51b10ab089c1a79f28080580281e812c60a24b8d9c36f1868ef1bd608fe291",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/presentation.ts",
+      "sha256": "a875286e85bc34451e507e805435ada4c010645f13152c0ffb46ae8a6ff50775",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/run-detail-boundaries.test.tsx",
+      "sha256": "00141b1e1b71931ecd82b56d21e7f723ebedc513553ca2d315957e5bed881bee",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/search-panel.tsx",
+      "sha256": "adbf8d54b1d55eef57a51ff1e349bf8fb00f75c67c5a384d2a58d3b8d85e44ce",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/search-presets.ts",
+      "sha256": "a83287a7843c589cb0a79d7f5e53a19b2650a32f3ba873c7607880575ca1a23d",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/types.ts",
+      "sha256": "e4b66866fc7c24918b94ad9b6234e6c5b398638bafcf72ffad2a6042fb1b4a9a",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/use-run-browser.test.tsx",
+      "sha256": "332f2accd45072b7511e4081dc88f2459a9de5abbfd654f5834b47fca734a18c",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/use-run-browser.ts",
+      "sha256": "c6cfb289699e8475a43552e00bab1cdbe5ce16df8dc2397e69714fe6b36e5633",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/use-run-collection.ts",
+      "sha256": "cbbc9d6c6b6b44a3a30f512e3e00b78eb973bf4ab920ba25976639e3cc4e9cce",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/use-run-diagnostics.test.tsx",
+      "sha256": "aff57e0cb94f67e1be17f0a70e556a6514a07ccbe345736315ada250761626c8",
+      "component": "run"
+    },
+    {
+      "path": "ui/src/pages/run-detail/use-run-diagnostics.ts",
+      "sha256": "424492236eb22788d90fac0f855a1135deff0a4a3f15e1c9d5d0f58b853cf974",
+      "component": "run"
+    }
+  ],
+  "combined_27_file_set_sha256": "7aaae90cebbb4926e210020e2b90fd63f61a6dc974afab12a721337acef73b88",
+  "working_tree_check": {
+    "head_at_packet_preparation": "0028237ca10c2e8d4ca02c45dcc44badeef65cf0",
+    "all_27_integrated_paths_match_frozen_hashes": true,
+    "meaning": "Fingerprints identify source bytes, including the controlled working-tree integration; this is not a claim that the current Git commit already contains all 27 changes."
+  },
+  "boundaries": {
+    "inventory": {
+      "paths": 11,
+      "owner": "ingest_collectors_map",
+      "independent_reviewer": "ui_map",
+      "baseline": "gitarchive61df3a9; pre-E5 UI baseline292tests",
+      "dto_query": "inventory-view and inventory-view-query own typed DTOs, column definitions, guided/DSL reflection and request-scope serialization.",
+      "controllers": "use-inventory-listing and use-inventory-facets own current pages, loading/error/last-confirmed state, cancellation, cursor actions and facet lower-bound disclosure.",
+      "presentation": "inventory-table owns typed per-tab rendering; the page retains URL/filter editor, saved-view mutations, role reads, CSV admission and DOM scroll ownership.",
+      "limits": {
+        "listing_rows": 200,
+        "facet_rows": 100,
+        "cursor_characters": 8192,
+        "retained_pages": 100
+      },
+      "scope_rules": "Project/session-generation/tab/filter/run/deletion changes reset cursor before a new fetch. Ignored-abort successes/errors and retained stale callbacks cannot publish into a later scope. Current401/403 withdraw sibling context/rows/actions until explicit fresh retry; no authority cache.",
+      "not_found_rules": "Only canonical current GET/projects/{id}404 proves the project missing and withdraws its scope. A saved-view mutation404 means an individual missing investigation and retains current inventory. Obsolete404 is ignored.",
+      "owner_freeze": {
+        "artifact": "d1-inventory-ui-source-freeze-v3.json",
+        "sha256": "3ed0b11e731a1dd36b777d4065dae919e0d1307085dd54af3c1305818e9a4937"
+      },
+      "owner_file_set_sha256": "43dde637187c57c9fe0d9328f6c51839408e7ef3a05a59663a33aa8144b5b37e",
+      "owner_patch_sha256": "c25864867c8902d53cfc7e9b5e2c7948b577e4971ebcb9e397e59557872481ee",
+      "owner_evidence": {
+        "artifact": "d1-inventory-ui-evidence-v3.json",
+        "sha256": "07a01d980f53bd6df30ebb9f3ee1f415b2693b9ba0e90424cb9986cd0f84f86e"
+      },
+      "independent_review": {
+        "artifact": "d1-inventory-independent-final-review-v3.json",
+        "sha256": "f66bde55cda0a191e3017f16e7a4560faa57df4f1b4f2188f989c954d20372a9"
+      },
+      "owner_validation": {
+        "full_tests": 346,
+        "test_files": 52,
+        "skips": 0,
+        "seconds": 47.87,
+        "baseline_tests": 292,
+        "added_tests": 54,
+        "focused_tests": 58,
+        "focused_seconds": 8.68,
+        "typecheck_exit": 0,
+        "production_build_exit": 0
+      },
+      "independent_validation": {
+        "focused_tests": 58,
+        "skips": 0,
+        "seconds": 8.63,
+        "typecheck_exit": 0,
+        "corrected_metadata_and_canonical404_external_probes": "pass",
+        "repeated_cursor_external_probe": "pass"
+      }
+    },
+    "run": {
+      "paths": 16,
+      "owner": "ui_map",
+      "independent_reviewer": "ingest_collectors_map",
+      "baseline": "gitarchive61df3a9 plus accepted E5 overlay17; differs from inventory owner baseline",
+      "controllers": "use-run-browser owns hierarchical endpoint/resource/item and independent search selection/filter/cursor state; use-run-diagnostics owns category/severity/search/selection; use-run-collection owns bounded current-page admission and cursor helpers.",
+      "presentation": "Typed explore/search/diagnostics panels, item cards, DTOs and presentation helpers; page retains lifecycle metadata/polling, comparison creation and stable run/resource evidence-panel IDs.",
+      "limits": {
+        "endpoint_rows": 100,
+        "resource_item_search_rows": 200,
+        "diagnostic_rows": 50,
+        "cursor_characters": 8192,
+        "retained_pages": 100,
+        "browser_local_authored_presets": 25
+      },
+      "scope_rules": "Actor/session-generation/project/run/request scopes reject late ignored-abort results, reset dependent children/cursors and withdraw known private401/403/404. A synchronous read-admission epoch fences sibling reads and pending comparison completion; explicit retry is required. Transient polling failures preserve a labelled last-confirmed state.",
+      "not_found_rules": "API diff looks up current and optional explicit-baseline runs with the same404 detail. Only an explicit-baseline diff404 gets one same-epoch/signal canonical current-run proof. Matching fresh current data retains manual baseline recovery; canonical401/403/404 withdraws; obsolete proof is ignored. Transient failed proof declares uncertainty and disables creation. Without explicit baseline, diff404 withdraws.",
+      "owner_freeze": {
+        "artifact": "d1-run-source-freeze-v2.json",
+        "sha256": "5d261fd0d201493265104fa770ada6358232d4d803a4a23985f11d22c6738900"
+      },
+      "owner_file_set_sha256": "ae46b4755b3d10f92c694c3eeba84ea040dbf4b361071dc8d2dca53a02cc8dca",
+      "owner_delta_sha256": "9356bf3c8786e0f91c5958daa8dc40b4eeb1cca52687af5b24834d90ae7ebf15",
+      "owner_supplement": {
+        "artifact": "d1-run-completion-evidence-v2.json",
+        "sha256": "c080e22bcf5ede8ca820df0f2140958974d648dc7e343d3e7aab9140ddc3a406"
+      },
+      "independent_review": {
+        "artifact": "d1-run-independent-final-review-v2.json",
+        "sha256": "d28c06a309750b1d346019ea5de74d70177e3a70c3cc411ee287ba39e4e5a816"
+      },
+      "owner_validation": {
+        "focused_tests": 52,
+        "test_files": 4,
+        "skips": 0,
+        "seconds": 7.4,
+        "typecheck_exit": 0,
+        "production_build_exit": 0,
+        "image_source_hashes_verified": 16,
+        "component_build_image": "sha256:1ac7b130b529c034eb464a6fde91dfcaea185b0c9a14e1a47546d758578cb042"
+      },
+      "independent_validation": {
+        "focused_tests": 52,
+        "test_files": 4,
+        "skips": 0,
+        "seconds": 7.41,
+        "typecheck_exit": 0,
+        "unchanged_external403_probes": 3,
+        "external_filtered_tests": 23,
+        "external_seconds": 1.1
+      },
+      "prior_v1_only": {
+        "manifest_sha256": "2ca6c0fa90182e50addd59b30be30c3c1e890c0f50f04a5842fa55742b2a17c4",
+        "full_tests": 381,
+        "test_files": 55,
+        "skips": 0,
+        "seconds": 49.72,
+        "synthetic_three_engine_workflow_checks": 27,
+        "evidence": {
+          "artifact": "d1-run-completion-evidence.json",
+          "sha256": "b8fc7345f8dfe5137fa4e4e47367e90346316763f0cf1b6a9ad23246f6eb8739"
+        },
+        "limit": "These full/browser observations are v1, not final v2 or the combined application gate."
+      }
+    }
+  },
+  "environment": {
+    "node": "26.15.1",
+    "component_test_conditions": "Isolated immutable Node tool/build images;2 CPU / 2 GiB, network none, exact source/config verified before/after; mocked API/component/jsdom tests. No dependency or framework additions in this extraction.",
+    "preserved_test_strength": "Original inventory four saved-view describe bodies byte-identical; original four RUN assertions unchanged, authenticated fixture completes active/approved fields. Owner suite totals use different source overlays and must not be added as one suite."
+  },
+  "review_findings_and_negative_evidence": [
+    {
+      "finding": "Current inventory project-context401/403 could retain sibling rows/actions.",
+      "initial_invalid_probe": "The first independent metadata probe called reject on a resolve-only helper and failed with TypeError. Retained but excluded as product proof.",
+      "corrected_proof": "Same corrected real-reject probe against preserved v1 fails the retained must-withdraw.txt assertion; exact v2 passes.",
+      "before": {
+        "artifact": "d1-inventory-independent-metadata-corrected-v1.log",
+        "sha256": "2a5428963f35e798f2a667072dc2b1d41ce8dd8c54c96aacbe83313a64ac8456"
+      },
+      "after": {
+        "artifact": "d1-inventory-independent-metadata-corrected-v2.log",
+        "sha256": "6dc98668c7b50e2f51b674f7099821c793d31832016ccd00507f6f248c1f3ab6"
+      }
+    },
+    {
+      "finding": "Repeated inventory server cursor could invent a page without a new request.",
+      "closure": "Reject current/visited cursors and disclose bounded history/recovery; independent old assertion failure and final positive retained."
+    },
+    {
+      "finding": "Canonical project404 retained old scope.",
+      "closure": "Root source finding; controlled corrected status404 fails against preserved v2 on retained-row assertion, final v3 passes; individual-view404 remains local.",
+      "before": {
+        "artifact": "d1-inventory-inventory404-review-project404-negative.log",
+        "sha256": "0ffbe0b29d4f4a2f9295312d3b187a53c2468d8558714f92b4f8ea243fb5f337"
+      }
+    },
+    {
+      "finding": "RUN unbounded page arrays and private lifecycle403 publication.",
+      "closure": "Mandatory per-collection bounds plus immediate admission epoch; unchanged external role/catalog/diff403 probes fail retained heading before and pass after.",
+      "before": {
+        "artifact": "d1-run-independent-context-negative.json",
+        "sha256": "b4faf8b2913bc4bd4095d44fd887f98532dd875215c67bd328343b9131e0a8cb"
+      }
+    },
+    {
+      "finding": "Coarse diff404 withdrawal hid a valid current run when an explicit baseline was missing.",
+      "closure": "Fresh bounded canonical proof and manual baseline recovery with seven meaningful branch/recovery/stale-proof cases; corrected immutablev1 negative reaches retained-heading assertion.",
+      "before": {
+        "artifact": "d1-run-missing-baseline-corrected-before-negative.log",
+        "sha256": "2df837150cec826a3d6e96dd6caa8bfdca66ea6921c4228fe5e4df61c0b584ee"
+      }
+    }
+  ],
+  "root_integrated_gate": {
+    "status": "verified-in-scope",
+    "owner": "root; separate combined gate after owner/peer component reviews",
+    "tests": 448,
+    "test_files": 60,
+    "skips": 0,
+    "vitest_seconds": 58.44,
+    "outer_seconds": 60.424,
+    "typecheck_exit": 0,
+    "test_command": [
+      "docker",
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "--cpus",
+      "2",
+      "--memory",
+      "2g",
+      "--pids-limit",
+      "128",
+      "--tmpfs",
+      "/tmp:size=256m",
+      "sha256:20fe1b4081e431593ab785f6319270762c2d37988c8355921a770c5cde9cb369",
+      "sh",
+      "-c",
+      "node --version && npm test && npm run typecheck"
+    ],
+    "test_metadata": {
+      "artifact": "final-integrated-ui-test-typecheck-v2.json",
+      "sha256": "a7a66f9cb94125410bdd3bf5040b8a31d292f449a64065462ebc6cdec34de74c"
+    },
+    "test_log": {
+      "artifact": "final-integrated-ui-test-typecheck-v2.log",
+      "sha256": "bc24a206c9bd7737cb7279f869fadd0b61a68b1cda75ec81bfc05f16cd7e5544"
+    },
+    "context_sha256": "997ef2917f7835911ff26b18b5466289d58739e2ce1a53f9827dd00e5b9207c0",
+    "source_runtime_evidence": {
+      "artifact": "final-integrated-ui-source-runtime-v2.json",
+      "sha256": "2a114229ed35d78ae08891fdb0d234d42df2b1d54f544bc8420fc72a78f6a4aa"
+    },
+    "build_image": "sha256:20fe1b4081e431593ab785f6319270762c2d37988c8355921a770c5cde9cb369",
+    "runtime_image": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+    "clean_build_inputs_verified": 191,
+    "application_dist_files_verified": 46,
+    "expected_vendor_extra": "Unmodified base Nginx50x.html preserved; initial no-extras harness assertion corrected, not a product change.",
+    "limit": "Unit/typecheck, source/runtime-byte, startup runtime-configuration and actual public static-delivery proof; final application browser/backend/performance acceptance remains pending.",
+    "runtime_configuration": {
+      "exit_code": 0,
+      "seconds": 4.676,
+      "metadata": {
+        "artifact": "final-integrated-ui-runtime-config-v2.json",
+        "sha256": "16921cc4eaa4d816b599c268901385bbb7b8b6877f0bf28d5c58366858d280ee"
+      },
+      "log": {
+        "artifact": "final-integrated-ui-runtime-config-v2.log",
+        "sha256": "a7161e53b5eb70b86fe07b46f1b520ead5ce795e3f2b0e393ba95b54fa088b13"
+      },
+      "scope": "Root isolated exact merged runtime image; public files only. No final application-browser/backend feature acceptance.",
+      "cases": 14
+    },
+    "static_delivery": {
+      "exit_code": 0,
+      "seconds": 0.597,
+      "metadata": {
+        "artifact": "final-integrated-ui-static-v2.json",
+        "sha256": "2d5c402934395b3aede29eede8197b6dc48822608a840b1a9fdba89ededfe06a"
+      },
+      "log": {
+        "artifact": "final-integrated-ui-static-v2.log",
+        "sha256": "3752cc240950f137867f121b3128f7fb7c428e2017e91fb0ff6645b981a5e727"
+      },
+      "scope": "Root isolated exact merged runtime image; public files only. No final application-browser/backend feature acceptance.",
+      "cleanup_exit": 0,
+      "network": "none"
+    }
+  },
+  "run_chunk_tradeoff": {
+    "source": {
+      "artifact": "d1-run-completion-evidence-v2.json",
+      "sha256": "c080e22bcf5ede8ca820df0f2140958974d648dc7e343d3e7aab9140ddc3a406"
+    },
+    "e5_baseline": {
+      "raw_bytes": 82829,
+      "gzip_bytes": 18076
+    },
+    "historical_v1": {
+      "raw_bytes": 92209,
+      "gzip_bytes": 21368,
+      "raw_delta_bytes": 9380,
+      "gzip_delta_bytes": 3292
+    },
+    "final_owner_v2": {
+      "raw_bytes": 93090,
+      "gzip_bytes": 21577,
+      "raw_delta_bytes": 10261,
+      "gzip_delta_bytes": 3501
+    },
+    "interpretation": "Controller maintainability/admission/validation/error-recovery cost. Historicalv1 numbers are not final v2. Component build chunk bytes are not final merged transport bytes, latency improvement, budget pass or production/SLO evidence."
+  },
+  "remaining_gates": [
+    "Root final actual application-browser/backend feature workflows and production smoke against exact merged images; public static delivery is already separately verified.",
+    "Root final matched C1 browser/performance cohort under a reserved quiet window; no uniform five-percent success or capacity claim.",
+    "Exact final image advisory evidence and intended-deployment acceptance remain separate."
+  ],
+  "limits": [
+    "Component API mocks/jsdom are not live backend/IdP/provider authorization proof. Earlier v1 synthetic browser evidence is not final v2/combined acceptance.",
+    "No native Windows/WAM/Graph/SMB/NFS or production claim is added by this UI unit.",
+    "No blanket accessibility conformance or browser sandbox/security certification.",
+    "No new server cache/authorization grant, dependency, API shape, schema or framework. No user environment/deployment changes."
+  ]
+}

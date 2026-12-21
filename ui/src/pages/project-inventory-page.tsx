@@ -1,30 +1,43 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useSession, useSessionGeneration } from "@/lib/auth";
+import { useInventoryListing, inventoryRequestDenied } from "@/lib/use-inventory-listing";
+import { useInventoryFacets } from "@/lib/use-inventory-facets";
+import { inventoryListingDsl } from "@/lib/inventory-view-query";
+import { InventoryTable } from "@/components/inventory-table";
+import type {
+  RunOption,
+  InventoryStats,
+  InventoryResource,
+  Tab,
+  SelectedSharePointAssessment,
+  SelectedAccessEvidence,
+} from "@/lib/inventory-view";
+import {
+  DEFAULT_ITEM_COLUMNS,
+  DEFAULT_RESOURCE_COLUMNS,
+  DEFAULT_ENDPOINT_COLUMNS,
+  ITEM_COLUMN_OPTIONS,
+  RESOURCE_COLUMN_OPTIONS,
+  ENDPOINT_COLUMN_OPTIONS,
+} from "@/lib/inventory-view";
+import { QUERYABLE_FIELDS, buildQueryFilterReflection, blankQueryFilterReflections, serializeInventoryGroups } from "@/lib/inventory-view-query";
+
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import { AccessCapabilityCell, type AccessCapabilities } from "@/components/access-capability-cell";
 import { AccessEvidencePanel } from "@/components/access-evidence-panel";
-import { AccessEvidenceSummaryCell } from "@/components/access-evidence-summary";
 import { ColumnPicker } from "@/components/column-picker";
 import { Dialog } from "@/components/dialog";
-import { ExposureBadge, ProviderBadge } from "@/components/provider-context";
-import { SharePointAssessmentCell } from "@/components/sharepoint-assessment-cell";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
-import type { AccessEvidenceSummary } from "@/lib/access-evidence";
 import { useColumnPreference, useInventoryDensity } from "@/lib/use-inventory-preferences";
 import { copyText } from "@/lib/clipboard";
-import {
-  deriveSharePointAssessment,
-  formatAssessmentBytes,
-  type SharePointAssessment,
-} from "@/lib/inventory-assessment";
-import {
-  endpointConnectionTarget,
-  itemConnectionTarget,
-  resourceConnectionTarget,
-  type InventoryConnectionTarget,
-} from "@/lib/inventory-connection";
 import { parseInventoryQuery, type InventoryQueryClause, type InventoryQueryField, type InventoryQueryGroup } from "@/lib/inventory-query";
 import {
   assessedIdentity,
@@ -32,96 +45,14 @@ import {
   collectionIsPartial,
   collectionLimitationLabel,
   collectionModeLabel,
-  exposureLabel,
-  metadataString,
   normalizedProvider,
   providerLabel,
-  resourceTypeLabel,
-  safeExternalUrl,
-  type CollectionContext,
-  type ProviderMetadata,
 } from "@/lib/provider-context";
 import { API_BASE } from "@/lib/runtime-config";
 
 type Project = { id: string; name: string };
-type RunOption = { id: string; name: string; status: string; created_at: string; collection_context?: CollectionContext | null };
-type ExtensionFacet = { ext: string; count: number };
-type InventoryStats = { runs_ingesting?: number };
 type ProjectRoleStatus = "loading" | "ready" | "error";
 
-type InventoryItem = {
-  id: number;
-  run_id: string;
-  run_name: string;
-  endpoint_key: string;
-  hostname: string | null;
-  ip: string | null;
-  endpoint_metadata?: ProviderMetadata | null;
-  resource_name: string;
-  access_level: string;
-  access_capabilities: AccessCapabilities | null;
-  share_type: string;
-  resource_type?: string | null;
-  provider?: string | null;
-  path: string;
-  name: string;
-  is_dir: boolean;
-  size_bytes?: number | null;
-  allocation_size_bytes?: number | null;
-  mtime?: string | null;
-  created_at?: string | null;
-  accessed_at?: string | null;
-  changed_at?: string | null;
-  file_attributes?: string[] | null;
-  provider_item_id?: string | null;
-  provider_parent_id?: string | null;
-  web_url?: string | null;
-  mime_type?: string | null;
-  deleted?: boolean;
-  metadata?: ProviderMetadata | null;
-  exposure?: string | null;
-  exposure_evidence?: ProviderMetadata | null;
-};
-
-type InventoryResource = {
-  id: number;
-  run_id: string;
-  run_name: string;
-  endpoint_key: string;
-  hostname: string | null;
-  endpoint_metadata?: ProviderMetadata | null;
-  name: string;
-  remark: string | null;
-  access_level: string;
-  access_capabilities: AccessCapabilities | null;
-  access_evidence_summary?: AccessEvidenceSummary | null;
-  share_type: string;
-  resource_type?: string | null;
-  provider?: string | null;
-  provider_resource_id?: string | null;
-  web_url?: string | null;
-  metadata?: ProviderMetadata | null;
-  exposure?: string | null;
-  exposure_evidence?: ProviderMetadata | null;
-  item_count: number;
-};
-
-type InventoryEndpoint = {
-  id: number;
-  run_id: string;
-  run_name: string;
-  endpoint_key: string;
-  ip: string | null;
-  hostname: string | null;
-  domain: string | null;
-  smb_signing: string | null;
-  provider?: string | null;
-  metadata?: ProviderMetadata | null;
-  resource_count: number;
-  item_count: number;
-};
-
-type Tab = "items" | "resources" | "endpoints";
 type SavedInvestigationDefinition = {
   active_tab?: Tab;
   selected_run_ids?: string[];
@@ -155,295 +86,7 @@ type SavedInvestigation = {
   created_at: string;
   updated_at: string;
 };
-type ItemColumnKey =
-  | "connection"
-  | "path"
-  | "name"
-  | "resource_name"
-  | "provider"
-  | "assessment_scope"
-  | "resource_type"
-  | "exposure"
-  | "share_type"
-  | "access_level"
-  | "endpoint_key"
-  | "hostname"
-  | "ip"
-  | "run_name"
-  | "run_id"
-  | "is_dir"
-  | "size_bytes"
-  | "allocation_size_bytes"
-  | "mtime"
-  | "created_at"
-  | "accessed_at"
-  | "changed_at"
-  | "file_attributes"
-  | "web_url"
-  | "mime_type"
-  | "provider_item_id"
-  | "provider_parent_id"
-  | "site_id"
-  | "drive_id"
-  | "file_archive_status"
-  | "deleted";
-type ResourceColumnKey =
-  | "connection"
-  | "name"
-  | "assessment"
-  | "existence_status"
-  | "lifecycle_status"
-  | "content_status"
-  | "file_count"
-  | "folder_count"
-  | "archived_file_count"
-  | "reactivating_file_count"
-  | "active_file_count"
-  | "unknown_file_archive_count"
-  | "total_size_bytes"
-  | "provider"
-  | "assessment_scope"
-  | "resource_type"
-  | "exposure"
-  | "access_level"
-  | "endpoint_key"
-  | "hostname"
-  | "item_count"
-  | "run_name"
-  | "run_id"
-  | "remark"
-  | "web_url"
-  | "provider_resource_id"
-  | "site_id";
-type EndpointColumnKey =
-  | "connection"
-  | "endpoint_key"
-  | "assessment"
-  | "existence_status"
-  | "lifecycle_status"
-  | "provider"
-  | "assessment_scope"
-  | "site_name"
-  | "web_url"
-  | "site_id"
-  | "tenant_id"
-  | "hostname"
-  | "ip"
-  | "domain"
-  | "smb_signing"
-  | "resource_count"
-  | "item_count"
-  | "run_name"
-  | "run_id";
-type QueryFilterReflection = {
-  value: string;
-  modeLabel: string | null;
-  summary: string | null;
-  selectValue: string;
-};
-type CellFilterField = InventoryQueryField | null;
-type SelectedSharePointAssessment = {
-  kind: "endpoint" | "resource";
-  title: string;
-  runName: string;
-  assessment: SharePointAssessment;
-  canonicalUrl: string | null;
-  resource: InventoryResource | null;
-};
-type SelectedAccessEvidence = {
-  runId: string;
-  resourceId: number;
-  resourceName: string;
-};
-
-const DEFAULT_ITEM_COLUMNS: ItemColumnKey[] = ["path", "name", "is_dir", "connection", "provider", "resource_name", "access_level", "exposure", "size_bytes", "mtime", "run_name"];
-const DEFAULT_RESOURCE_COLUMNS: ResourceColumnKey[] = ["name", "connection", "assessment", "provider", "resource_type", "exposure", "access_level", "hostname", "item_count", "run_name"];
-const DEFAULT_ENDPOINT_COLUMNS: EndpointColumnKey[] = ["endpoint_key", "connection", "assessment", "provider", "site_name", "hostname", "resource_count", "item_count", "run_name"];
-
-const ITEM_COLUMN_OPTIONS: Array<{ key: ItemColumnKey; label: string }> = [
-  { key: "connection", label: "Connection" },
-  { key: "path", label: "Path" },
-  { key: "name", label: "Name" },
-  { key: "resource_name", label: "Share / Library" },
-  { key: "provider", label: "Source" },
-  { key: "assessment_scope", label: "Assessment Scope" },
-  { key: "resource_type", label: "Resource Type" },
-  { key: "exposure", label: "Exposure" },
-  { key: "share_type", label: "Legacy Share Type" },
-  { key: "access_level", label: "Observed Access" },
-  { key: "endpoint_key", label: "Endpoint Key" },
-  { key: "hostname", label: "Site / Host" },
-  { key: "ip", label: "IP" },
-  { key: "run_name", label: "Run Name" },
-  { key: "run_id", label: "Run ID" },
-  { key: "is_dir", label: "Type" },
-  { key: "size_bytes", label: "Size" },
-  { key: "allocation_size_bytes", label: "Allocated Size" },
-  { key: "mtime", label: "Modified" },
-  { key: "created_at", label: "Created" },
-  { key: "accessed_at", label: "Last Accessed" },
-  { key: "changed_at", label: "Metadata Changed" },
-  { key: "file_attributes", label: "Attributes" },
-  { key: "web_url", label: "Canonical URL" },
-  { key: "mime_type", label: "MIME Type" },
-  { key: "provider_item_id", label: "Provider Item ID" },
-  { key: "provider_parent_id", label: "Provider Parent ID" },
-  { key: "site_id", label: "SharePoint Site ID" },
-  { key: "drive_id", label: "SharePoint Drive ID" },
-  { key: "file_archive_status", label: "File Archive State" },
-  { key: "deleted", label: "Deleted" },
-];
-const RESOURCE_COLUMN_OPTIONS: Array<{ key: ResourceColumnKey; label: string }> = [
-  { key: "connection", label: "Connection" },
-  { key: "name", label: "Share / Library" },
-  { key: "assessment", label: "Assessment" },
-  { key: "existence_status", label: "Existence" },
-  { key: "lifecycle_status", label: "Lifecycle" },
-  { key: "content_status", label: "Content State" },
-  { key: "file_count", label: "Files" },
-  { key: "folder_count", label: "Folders" },
-  { key: "archived_file_count", label: "Archived Files" },
-  { key: "reactivating_file_count", label: "Reactivating Files" },
-  { key: "active_file_count", label: "Files Not Archived" },
-  { key: "unknown_file_archive_count", label: "Unknown File Archive State" },
-  { key: "total_size_bytes", label: "Total Size" },
-  { key: "provider", label: "Source" },
-  { key: "assessment_scope", label: "Assessment Scope" },
-  { key: "resource_type", label: "Resource Type" },
-  { key: "exposure", label: "Exposure" },
-  { key: "access_level", label: "Access Evidence" },
-  { key: "endpoint_key", label: "Endpoint Key" },
-  { key: "hostname", label: "Site / Host" },
-  { key: "item_count", label: "Items" },
-  { key: "run_name", label: "Run Name" },
-  { key: "run_id", label: "Run ID" },
-  { key: "remark", label: "Remark" },
-  { key: "web_url", label: "Canonical URL" },
-  { key: "provider_resource_id", label: "Provider Resource ID" },
-  { key: "site_id", label: "SharePoint Site ID" },
-];
-const ENDPOINT_COLUMN_OPTIONS: Array<{ key: EndpointColumnKey; label: string }> = [
-  { key: "connection", label: "Connection" },
-  { key: "endpoint_key", label: "Source Key" },
-  { key: "assessment", label: "Assessment" },
-  { key: "existence_status", label: "Existence" },
-  { key: "lifecycle_status", label: "Lifecycle" },
-  { key: "provider", label: "Source" },
-  { key: "assessment_scope", label: "Assessment Scope" },
-  { key: "site_name", label: "Site / Host" },
-  { key: "web_url", label: "Canonical URL" },
-  { key: "site_id", label: "SharePoint Site ID" },
-  { key: "tenant_id", label: "Tenant ID" },
-  { key: "hostname", label: "Hostname / Domain" },
-  { key: "ip", label: "IP" },
-  { key: "domain", label: "Domain" },
-  { key: "smb_signing", label: "Signing" },
-  { key: "resource_count", label: "Resources" },
-  { key: "item_count", label: "Items" },
-  { key: "run_name", label: "Run Name" },
-  { key: "run_id", label: "Run ID" },
-];
-const QUERYABLE_FIELDS: InventoryQueryField[] = ["search", "endpoint", "share", "path", "ext", "access", "provider", "source", "resource_type", "item_type", "file_archive_status", "exposure"];
 const MAX_EXPLICIT_RUN_SELECTIONS = 100;
-const ACCESS_QUERY_ALIASES: Record<string, string> = {
-  no_access: "no_access",
-  none: "no_access",
-  denied: "no_access",
-  access_denied: "no_access",
-  list_only: "list_only",
-  list: "list_only",
-  browse: "list_only",
-  list_observed: "list_only",
-  readable: "readable",
-  read: "readable",
-  read_only: "readable",
-  read_observed: "readable",
-  read_write: "readable",
-  "read-write": "readable",
-  unknown: "unknown",
-  inconclusive: "unknown",
-  not_tested: "unknown",
-};
-const EXPOSURE_QUERY_ALIASES: Record<string, string> = {
-  user_visible: "USER_VISIBLE",
-  uservisible: "USER_VISIBLE",
-  broad_internal: "BROAD_INTERNAL",
-  broadinternal: "BROAD_INTERNAL",
-  external: "EXTERNAL",
-  anonymous: "ANONYMOUS",
-  anyone: "ANONYMOUS",
-  restricted: "RESTRICTED",
-  unknown: "UNKNOWN",
-};
-
-function normalizeReflectionValue(field: InventoryQueryField, value: string): string {
-  const trimmed = value.trim();
-  if (field === "ext") {
-    if (!trimmed) return "";
-    return trimmed.startsWith(".") ? trimmed.toLowerCase() : `.${trimmed.toLowerCase()}`;
-  }
-  if (field === "access") {
-    return ACCESS_QUERY_ALIASES[trimmed.toLowerCase().replaceAll(" ", "_")] || trimmed.toLowerCase();
-  }
-  if (field === "provider" || field === "source" || field === "resource_type" || field === "item_type" || field === "file_archive_status") return trimmed.toLowerCase().replaceAll("-", "_").replaceAll(" ", "_");
-  if (field === "exposure") {
-    const normalized = trimmed.toLowerCase().replaceAll(" ", "_");
-    return EXPOSURE_QUERY_ALIASES[normalized] || trimmed.toUpperCase();
-  }
-  return trimmed;
-}
-
-function formatClauseMode(clause: InventoryQueryClause): string {
-  const operatorLabel = clause.operator === "equals" ? "equals" : clause.operator;
-  return `${clause.negated ? "NOT " : ""}${operatorLabel}`;
-}
-
-function formatClauseSummary(clause: InventoryQueryClause): string {
-  return `${formatClauseMode(clause)} ${normalizeReflectionValue(clause.field, clause.value)}`;
-}
-
-function buildQueryFilterReflection(groups: InventoryQueryGroup[], field: InventoryQueryField): QueryFilterReflection {
-  const clauses = [
-    ...new Map(
-      groups
-        .flatMap((group) => group.filter((clause) => clause.field === field))
-        .map((clause) => [`${clause.field}:${clause.operator}:${clause.negated}:${normalizeReflectionValue(field, clause.value)}`, clause]),
-    ).values(),
-  ];
-  if (clauses.length === 0) {
-    return { value: "", modeLabel: null, summary: null, selectValue: "" };
-  }
-
-  const normalizedValues = clauses.map((clause) => normalizeReflectionValue(field, clause.value));
-  const modeLabel = clauses.length === 1 ? formatClauseMode(clauses[0]) : `${clauses.length} clauses`;
-  const summary = clauses.map((clause) => formatClauseSummary(clause)).join(" OR ");
-  const selectValue =
-    clauses.length === 1 && !clauses[0].negated && clauses[0].operator === "equals" ? normalizedValues[0] : "";
-
-  return {
-    value: clauses.length === 1 ? normalizedValues[0] : normalizedValues.join(" | "),
-    modeLabel,
-    summary,
-    selectValue,
-  };
-}
-
-function blankQueryFilterReflections(): Record<InventoryQueryField, QueryFilterReflection> {
-  return {
-    search: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    endpoint: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    share: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    path: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    ext: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    access: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    provider: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    source: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    resource_type: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    item_type: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    file_archive_status: { value: "", modeLabel: null, summary: null, selectValue: "" },
-    exposure: { value: "", modeLabel: null, summary: null, selectValue: "" },
-  };
-}
 
 function isTab(value: string): value is Tab {
   return value === "items" || value === "resources" || value === "endpoints";
@@ -528,29 +171,6 @@ function readInitialAccessEvidence(): SelectedAccessEvidence | null {
   return { runId, resourceId, resourceName: `Resource ${resourceId}` };
 }
 
-function quoteInventoryQueryValue(value: string): string | null {
-  const normalized = value.replace(/[\r\n]+/g, " ").trim();
-  if (!normalized) return null;
-  return `"${normalized.replaceAll('"', '""')}"`;
-}
-
-function serializeInventoryClause(clause: InventoryQueryClause): string | null {
-  const value = quoteInventoryQueryValue(clause.value);
-  if (!value) return null;
-  const operator = clause.operator === "equals" ? "=" : clause.operator === "contains" ? "~" : "^";
-  return `${clause.negated ? "!" : ""}${clause.field}${operator}${value}`;
-}
-
-function serializeInventoryGroups(groups: InventoryQueryGroup[]): string | null {
-  const serializedGroups: string[] = [];
-  for (const group of groups) {
-    const serializedClauses = group.map(serializeInventoryClause);
-    if (serializedClauses.some((clause) => clause === null)) return null;
-    if (serializedClauses.length > 0) serializedGroups.push(serializedClauses.join(" AND "));
-  }
-  return serializedGroups.join(" OR ");
-}
-
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -562,27 +182,6 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
-}
-
-function formatBytes(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "—";
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(value < 10 * 1024 ? 1 : 0)} KB`;
-  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(value < 10 * 1024 * 1024 ? 1 : 0)} MB`;
-  return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
-
-function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
-
-function formatFileAttributes(value: string[] | null | undefined): string {
-  if (!value || value.length === 0) return "—";
-  return value
-    .map((attribute) => attribute.replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase()))
-    .join(", ");
 }
 
 type PaginationMarker = number | "ellipsis";
@@ -601,129 +200,16 @@ function paginationMarkers(currentPage: number, hasNextPage: boolean): Paginatio
   return markers;
 }
 
-type InventoryCellProps = {
-  text: string;
-  label: string;
-  content?: ReactNode;
-  filterField?: CellFilterField;
-  filterScopeLabel?: string;
-  filterValue?: string;
-  mono?: boolean;
-  badge?: "neutral" | "positive" | "warning" | "negative";
-  onFilter: (field: InventoryQueryField, value: string, negated: boolean) => void;
-  onCopy: (value: string, label: string) => void;
-};
-
-function InventoryCell({ text, label, content, filterField = null, filterScopeLabel, filterValue, mono = false, badge, onFilter, onCopy }: InventoryCellProps) {
-  const exactValue = filterValue ?? text;
-  const actionable = exactValue !== "" && exactValue !== "—";
-  const filterTarget = filterScopeLabel || label;
-  return (
-    <div className="inventory-cell">
-      {content || (
-        <span
-          className={`inventory-cell-text ${mono ? "is-mono" : ""} ${badge ? `inventory-value-badge is-${badge}` : ""}`}
-          title={text === "—" ? undefined : text}
-        >
-          {text}
-        </span>
-      )}
-      {actionable ? (
-        <>
-          <span className="inventory-cell-actions">
-            {filterField ? (
-              <>
-                <button
-                  aria-label={`Filter all results where ${filterTarget} exactly matches ${exactValue}`}
-                  onClick={() => onFilter(filterField, exactValue, false)}
-                  title={`Filter all results: ${filterTarget} exact match`}
-                  type="button"
-                >
-                  =
-                </button>
-                <button
-                  aria-label={`Exclude all results where ${filterTarget} exactly matches ${exactValue}`}
-                  onClick={() => onFilter(filterField, exactValue, true)}
-                  title={`Exclude all results: ${filterTarget} exact match`}
-                  type="button"
-                >
-                  ≠
-                </button>
-              </>
-            ) : null}
-            <button aria-label={`Copy ${label}`} onClick={() => onCopy(exactValue, label)} title="Copy exact value" type="button">
-              Copy
-            </button>
-          </span>
-          <select
-            aria-label={`Actions for ${label}`}
-            className="inventory-cell-menu"
-            defaultValue=""
-            onChange={(event) => {
-              const action = event.currentTarget.value;
-              event.currentTarget.value = "";
-              if (action === "filter" && filterField) onFilter(filterField, exactValue, false);
-              if (action === "exclude" && filterField) onFilter(filterField, exactValue, true);
-              if (action === "copy") onCopy(exactValue, label);
-            }}
-            title={`Actions for ${label}`}
-          >
-            <option disabled value="">•••</option>
-            {filterField ? <option value="filter">Filter this value</option> : null}
-            {filterField ? <option value="exclude">Exclude this value</option> : null}
-            <option value="copy">Copy exact value</option>
-          </select>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-function ConnectionCell({
-  label,
-  target,
-  onCopy,
-}: {
-  label: string;
-  target: InventoryConnectionTarget | null;
-  onCopy: (value: string, label: string) => void;
-}) {
-  const connection = target?.kind === "url" ? safeExternalUrl(target.value) : target?.value || null;
-  if (!connection) {
-    return <span className="inventory-connection-unavailable">Unavailable</span>;
-  }
-  const isUrl = target?.kind === "url";
-  return (
-    <div className="inventory-connection-cell">
-      {isUrl ? (
-        <a
-          aria-label={`Open SharePoint URL for ${label}`}
-          className="inventory-external-link"
-          href={connection}
-          rel="noreferrer"
-          target="_blank"
-          title={connection}
-        >
-          Open <span aria-hidden="true">↗</span>
-        </a>
-      ) : (
-        <code title={connection}>{connection}</code>
-      )}
-      <button
-        aria-label={`Copy ${isUrl ? "URL" : "connection path"} for ${label}`}
-        onClick={() => onCopy(connection, isUrl ? "SharePoint URL" : "Connection path")}
-        title={`Copy ${isUrl ? "URL" : "connection path"}`}
-        type="button"
-      >
-        Copy
-      </button>
-    </div>
-  );
-}
-
 export function ProjectInventoryPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [, setSearchParams] = useSearchParams();
+  const session = useSession();
+  const securityGeneration = useSessionGeneration();
+  const securityGenerationRef = useRef(securityGeneration);
+  securityGenerationRef.current = securityGeneration;
+  const sessionReady = session.status === "authenticated" && session.user?.is_active === true && session.user?.is_approved === true;
+  const [roleGeneration, setRoleGeneration] = useState<number | null>(null);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const copiedNoticeTimer = useRef<number | null>(null);
@@ -769,25 +255,15 @@ export function ProjectInventoryPage() {
     }
   });
 
-  const [extensions, setExtensions] = useState<ExtensionFacet[]>([]);
-  const [extensionCountsLowerBound, setExtensionCountsLowerBound] = useState(false);
   const [inventoryStats, setInventoryStats] = useState<InventoryStats | null>(null);
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [resources, setResources] = useState<InventoryResource[]>([]);
-  const [endpoints, setEndpoints] = useState<InventoryEndpoint[]>([]);
 
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [cursorHistory, setCursorHistory] = useState<Array<string | null>>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
-  const [inventoryError, setInventoryError] = useState<string | null>(null);
-  const [inventoryLoading, setInventoryLoading] = useState(false);
   const [exportingTab, setExportingTab] = useState<Tab | null>(null);
-  const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [projectContextNonce, setProjectContextNonce] = useState(0);
   const [queryError, setQueryError] = useState<string | null>(null);
+  const savedInvestigationRead = useRef(0);
   const [savedInvestigations, setSavedInvestigations] = useState<SavedInvestigation[]>([]);
   const [savedInvestigationsTruncated, setSavedInvestigationsTruncated] = useState(false);
   const [savedInvestigationsMax, setSavedInvestigationsMax] = useState<number | null>(null);
@@ -843,7 +319,26 @@ export function ProjectInventoryPage() {
   const debouncedItemTypeFilter = useDebouncedValue(itemTypeFilter, 150);
   const debouncedExposureFilter = useDebouncedValue(exposureFilter, 150);
   const queryModeActive = appliedInventoryQuery.trim().length > 0;
-  const canImport = projectRole === "operator" || projectRole === "admin";
+  const listingDsl = inventoryListingDsl(appliedInventoryQuery, {
+    query: debouncedQuery, endpoint: debouncedEndpointFilter, share: debouncedShareFilter,
+    path: debouncedPathPrefix, ext: debouncedExtFilter, access: debouncedResourceAccess,
+    provider: debouncedProviderFilter, resourceType: debouncedResourceTypeFilter,
+    itemType: debouncedItemTypeFilter, exposure: debouncedExposureFilter,
+  });
+  const listing = useInventoryListing({
+    scope: { projectId: projectId || "", generation: securityGeneration, tab: activeTab,
+      dsl: listingDsl, runIds: runIdsParam, includeDeleted },
+    enabled: sessionReady, refreshNonce,
+    onPageChange: () => tableScrollRef.current?.scrollTo({ top: 0 }),
+  });
+  const { items, resources, endpoints, cursorHistory, nextCursor, paginationNotice, loading: inventoryLoading,
+    error: inventoryError, lastLoadedAt, moveNext, movePrev, moveToPage } = listing;
+  const facets = useInventoryFacets({ projectId: projectId || "", generation: securityGeneration,
+    runIds: runIdsParam, enabled: sessionReady && !listing.denied, onAccessDenied: listing.withdraw });
+  const { extensions, countsLowerBound: extensionCountsLowerBound } = facets;
+  const pageError = error || facets.error;
+  const canImport = roleGeneration === securityGeneration && (projectRole === "operator" || projectRole === "admin");
+
   const hasSavedInvestigationWriteRole = projectRoleStatus === "ready" && canImport;
   const canManageSavedInvestigations = hasSavedInvestigationWriteRole && savedInvestigationsStatus === "ready";
   const queryFilterReflections = useMemo(() => {
@@ -1065,15 +560,16 @@ export function ProjectInventoryPage() {
   }
 
   async function exportInventoryCsv() {
-    if (!projectId || exportingTab) return;
+    if (!projectId || exportingTab || listing.denied || !sessionReady) return;
     const targetTab = activeTab;
     const targetProjectId = projectId;
+    const targetGeneration = securityGeneration;
     setExportingTab(targetTab);
     try {
       // Refresh an expired access cookie before handing the large response to the
       // browser's native downloader, which cannot use apiFetch's retry flow itself.
       await apiFetch("/auth/me");
-      if (projectIdRef.current !== targetProjectId) return;
+      if (!currentProject(targetProjectId, targetGeneration)) return;
 
       const queryParams = new URLSearchParams({ tab: targetTab });
       if (runIdsParam) queryParams.set("run_ids", runIdsParam);
@@ -1096,10 +592,13 @@ export function ProjectInventoryPage() {
 
       if (exportResetTimer.current) window.clearTimeout(exportResetTimer.current);
       exportResetTimer.current = window.setTimeout(() => {
+        if (!currentProject(targetProjectId, targetGeneration)) return;
         setExportingTab((current) => (current === targetTab ? null : current));
         exportResetTimer.current = null;
       }, 750);
     } catch (err) {
+      if (!currentProject(targetProjectId, targetGeneration)) return;
+      withdrawProjectAccess(err, targetProjectId, targetGeneration);
       setExportingTab((current) => (current === targetTab ? null : current));
       if (!isAbortError(err)) {
         showActionNotice("CSV export could not start. Check your connection and try again.");
@@ -1152,13 +651,15 @@ export function ProjectInventoryPage() {
     nextSelectedId?: string | null,
     signal?: AbortSignal,
     expectedProjectId: string | undefined = projectId,
+    expectedGeneration = securityGeneration,
   ) {
-    if (!expectedProjectId) return;
+    if (!expectedProjectId || !currentProject(expectedProjectId, expectedGeneration)) return;
+    const requestId = ++savedInvestigationRead.current;
     setSavedInvestigationsStatus("loading");
     setSavedInvestigationsError(null);
     try {
       const data = await apiFetch(`/projects/${expectedProjectId}/inventory/investigations`, { signal });
-      if (signal?.aborted || projectIdRef.current !== expectedProjectId) return;
+      if (signal?.aborted || savedInvestigationRead.current !== requestId || !currentProject(expectedProjectId, expectedGeneration)) return;
       const items = ((data?.items || []) as SavedInvestigation[]).map((item) => {
         const definitionAvailable = item.definition_available !== false && typeof item.definition === "object" && item.definition !== null;
         return {
@@ -1182,7 +683,8 @@ export function ProjectInventoryPage() {
       }
       setSelectedInvestigationId((current) => (current && items.some((item) => item.id === current) ? current : null));
     } catch (err) {
-      if (!signal?.aborted && projectIdRef.current === expectedProjectId) {
+      if (!signal?.aborted && savedInvestigationRead.current === requestId && currentProject(expectedProjectId, expectedGeneration)) {
+        withdrawProjectAccess(err, expectedProjectId, expectedGeneration);
         setSavedInvestigationsStatus("error");
         setSavedInvestigationsError(
           err instanceof Error ? err.message : "The shared-view list could not be loaded.",
@@ -1263,6 +765,7 @@ export function ProjectInventoryPage() {
       return;
     }
     const targetProjectId = projectId;
+    const targetGeneration = securityGeneration;
     const name = investigationName.trim();
     if (!name) {
       setError("Name the shared investigation before saving it.");
@@ -1282,13 +785,13 @@ export function ProjectInventoryPage() {
           definition: currentInvestigationDefinition(),
         }),
       })) as SavedInvestigation;
-      if (projectIdRef.current !== targetProjectId) return;
+      if (!currentProject(targetProjectId, targetGeneration)) return;
       setSavedInvestigations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setSelectedInvestigationId(created.id);
       try {
         await refreshSavedInvestigations(created.id, undefined, targetProjectId);
       } catch (refreshError) {
-        if (projectIdRef.current === targetProjectId) {
+        if (currentProject(targetProjectId, targetGeneration)) {
           setError(
             `View saved, but the shared list could not be refreshed. Retry the page before making another change. ${
               refreshError instanceof Error ? refreshError.message : "The refresh request failed."
@@ -1297,11 +800,12 @@ export function ProjectInventoryPage() {
         }
       }
     } catch (err) {
-      if (projectIdRef.current === targetProjectId) {
+      if (currentProject(targetProjectId, targetGeneration)) {
+        withdrawProjectAccess(err, targetProjectId, targetGeneration);
         setError(err instanceof Error ? err.message : "Failed to save investigation.");
       }
     } finally {
-      if (projectIdRef.current === targetProjectId) setSavingInvestigation(false);
+      if (currentProject(targetProjectId, targetGeneration)) setSavingInvestigation(false);
     }
   }
 
@@ -1316,6 +820,7 @@ export function ProjectInventoryPage() {
       return;
     }
     const targetProjectId = projectId;
+    const targetGeneration = securityGeneration;
     const targetInvestigationId = selectedInvestigationId;
     const selectedInvestigation = savedInvestigations.find(
       (item) => item.id === targetInvestigationId,
@@ -1346,14 +851,14 @@ export function ProjectInventoryPage() {
           definition: currentInvestigationDefinition(),
         }),
       })) as SavedInvestigation;
-      if (projectIdRef.current !== targetProjectId) return;
+      if (!currentProject(targetProjectId, targetGeneration)) return;
       setSavedInvestigations((current) =>
         current.map((item) => (item.id === targetInvestigationId ? updated : item)),
       );
       try {
         await refreshSavedInvestigations(targetInvestigationId, undefined, targetProjectId);
       } catch (refreshError) {
-        if (projectIdRef.current === targetProjectId) {
+        if (currentProject(targetProjectId, targetGeneration)) {
           setError(
             `View updated, but the shared list could not be refreshed. Retry the page before making another change. ${
               refreshError instanceof Error ? refreshError.message : "The refresh request failed."
@@ -1362,7 +867,8 @@ export function ProjectInventoryPage() {
         }
       }
     } catch (err) {
-      if (projectIdRef.current === targetProjectId) {
+      if (currentProject(targetProjectId, targetGeneration)) {
+        withdrawProjectAccess(err, targetProjectId, targetGeneration);
         const message = err instanceof Error ? err.message : "Failed to update investigation.";
         setSavedInvestigationsStatus("error");
         setSavedInvestigationsError(
@@ -1371,7 +877,7 @@ export function ProjectInventoryPage() {
         setError(`${message} Your draft is preserved. Reload shared views before retrying.`);
       }
     } finally {
-      if (projectIdRef.current === targetProjectId) setSavingInvestigation(false);
+      if (currentProject(targetProjectId, targetGeneration)) setSavingInvestigation(false);
     }
   }
 
@@ -1386,6 +892,7 @@ export function ProjectInventoryPage() {
       return;
     }
     const targetProjectId = projectId;
+    const targetGeneration = securityGeneration;
     if (!window.confirm(`Delete shared investigation "${investigation.name}"?`)) {
       return;
     }
@@ -1398,7 +905,7 @@ export function ProjectInventoryPage() {
       await apiFetch(`/projects/${targetProjectId}/inventory/investigations/${investigation.id}?expected_updated_at=${expectedUpdatedAt}`, {
         method: "DELETE",
       });
-      if (projectIdRef.current !== targetProjectId) return;
+      if (!currentProject(targetProjectId, targetGeneration)) return;
       setSavedInvestigations((current) => current.filter((item) => item.id !== investigation.id));
       if (investigation.id === selectedInvestigationId) {
         setSelectedInvestigationId(null);
@@ -1412,7 +919,7 @@ export function ProjectInventoryPage() {
           targetProjectId,
         );
       } catch (refreshError) {
-        if (projectIdRef.current === targetProjectId) {
+        if (currentProject(targetProjectId, targetGeneration)) {
           setError(
             `View deleted, but the shared list could not be refreshed. Retry the page before making another change. ${
               refreshError instanceof Error ? refreshError.message : "The refresh request failed."
@@ -1421,15 +928,18 @@ export function ProjectInventoryPage() {
         }
       }
     } catch (err) {
-      if (projectIdRef.current === targetProjectId) {
+      if (currentProject(targetProjectId, targetGeneration)) {
+        withdrawProjectAccess(err, targetProjectId, targetGeneration);
         const message = err instanceof Error ? err.message : "Failed to delete investigation.";
         setSavedInvestigationsStatus("error");
         setSavedInvestigationsError(`${message} Reload the shared-view list before retrying.`);
         setError(`${message} The view was not removed. Reload shared views before retrying.`);
       }
     } finally {
-      if (deletingInvestigationRef.current === investigation.id) deletingInvestigationRef.current = null;
-      if (projectIdRef.current === targetProjectId) setDeletingInvestigationId(null);
+      if (currentProject(targetProjectId, targetGeneration)) {
+        if (deletingInvestigationRef.current === investigation.id) deletingInvestigationRef.current = null;
+        setDeletingInvestigationId(null);
+      }
     }
   }
 
@@ -1498,7 +1008,7 @@ export function ProjectInventoryPage() {
   }, [queryError, queryModeActive]);
 
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId || !sessionReady || listing.denied) return;
     let cancelled = false;
     const controller = new AbortController();
     if (exportResetTimer.current) window.clearTimeout(exportResetTimer.current);
@@ -1515,7 +1025,6 @@ export function ProjectInventoryPage() {
         ? `The URL selected more than ${MAX_EXPLICIT_RUN_SELECTIONS} runs. Only the first ${MAX_EXPLICIT_RUN_SELECTIONS} were applied.`
         : null,
     );
-    setExtensions([]);
     setInventoryStats(null);
     setSavedInvestigations([]);
     setSavedInvestigationsTruncated(false);
@@ -1530,26 +1039,20 @@ export function ProjectInventoryPage() {
     deletingInvestigationRef.current = null;
     setShowViewsDialog(false);
     setSelectedAccessEvidence(readInitialAccessEvidence());
-    setItems([]);
-    setResources([]);
-    setEndpoints([]);
-    setCursor(null);
-    setCursorHistory([]);
-    setNextCursor(null);
-    setLastLoadedAt(null);
     setError(null);
-    setInventoryError(null);
     setProjectRoleStatus("loading");
     apiFetch(`/projects/${projectId}/my-role`, { signal: controller.signal })
       .then((data) => {
-        if (cancelled) return;
+        if (cancelled || !currentProject(projectId, securityGeneration)) return;
         setProjectRole((data?.role as string) || null);
+        setRoleGeneration(securityGeneration);
         setProjectRoleStatus("ready");
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || !currentProject(projectId, securityGeneration)) return;
         setProjectRole(null);
         setProjectRoleStatus("error");
+        if (inventoryRequestDenied(err)) listing.withdraw(err instanceof Error ? err.message : "Project access was denied.");
         if (!isAbortError(err)) {
         setError(
             `Project access could not be confirmed; import and saved-view changes remain disabled. ${err instanceof Error ? err.message : "Retry when the API is available."}`,
@@ -1559,30 +1062,39 @@ export function ProjectInventoryPage() {
 
     apiFetch(`/projects/${projectId}`, { signal: controller.signal })
       .then((data) => {
-        if (!cancelled) setProject(data as Project);
+        if (!cancelled && currentProject(projectId, securityGeneration)) setProject(data as Project);
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message);
+        if (!cancelled && currentProject(projectId, securityGeneration)) {
+          withdrawProjectAccess(err, projectId, securityGeneration, true);
+          setError(err instanceof Error ? err.message : "Project context could not be loaded.");
+        }
       });
 
     apiFetch(`/projects/${projectId}/runs?limit=200`, { signal: controller.signal })
       .then((data) => {
-        if (!cancelled) {
+        if (!cancelled && currentProject(projectId, securityGeneration)) {
           setRuns((data?.items || []) as RunOption[]);
           setRunCatalogLimited(!!data?.next_cursor);
           setRunsLoaded(true);
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message);
+        if (!cancelled && currentProject(projectId, securityGeneration)) {
+          withdrawProjectAccess(err, projectId, securityGeneration);
+          setError(err instanceof Error ? err.message : "Project context could not be loaded.");
+        }
       });
 
     apiFetch(`/projects/${projectId}/inventory/stats`, { signal: controller.signal })
       .then((data) => {
-        if (!cancelled) setInventoryStats((data || null) as InventoryStats | null);
+        if (!cancelled && currentProject(projectId, securityGeneration)) setInventoryStats((data || null) as InventoryStats | null);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load inventory coverage status.");
+        if (!cancelled && currentProject(projectId, securityGeneration)) {
+          withdrawProjectAccess(err, projectId, securityGeneration);
+          setError(err instanceof Error ? err.message : "Failed to load inventory coverage status.");
+        }
       });
 
     refreshSavedInvestigations(undefined, controller.signal).catch(() => {
@@ -1592,7 +1104,7 @@ export function ProjectInventoryPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [projectContextNonce, projectId]);
+  }, [projectContextNonce, projectId, securityGeneration, sessionReady, listing.denied]);
 
   useEffect(() => {
     if (!runsLoaded) return;
@@ -1607,460 +1119,59 @@ export function ProjectInventoryPage() {
     );
   }, [runs, runsLoaded, selectedRunIds]);
 
-  useEffect(() => {
-    if (!projectId) return;
-    const controller = new AbortController();
-    const queryParams = new URLSearchParams({ limit: "100" });
-    if (runIdsParam) queryParams.set("run_ids", runIdsParam);
-    setExtensionCountsLowerBound(false);
+  const contextBoundary = JSON.stringify([projectId, securityGeneration, sessionReady]);
+  const contextBoundaryRef = useRef(contextBoundary);
+  const contextDeniedRef = useRef(false);
+  useLayoutEffect(() => {
+    const changed = contextBoundaryRef.current !== contextBoundary || (listing.denied && !contextDeniedRef.current);
+    contextBoundaryRef.current = contextBoundary;
+    contextDeniedRef.current = listing.denied;
+    if (!changed) return;
+    if (exportResetTimer.current) window.clearTimeout(exportResetTimer.current);
+    exportResetTimer.current = null;
+    setExportingTab(null);
+    setRoleGeneration(null);
+    setProjectRole(null);
+    setProjectRoleStatus(sessionReady && !listing.denied ? "loading" : "error");
+    setProject(null);
+    setRuns([]);
+    setRunsLoaded(false);
+    setRunCatalogLimited(false);
+    setRunScopeWarning(null);
+    setInventoryStats(null);
+    setSavedInvestigations([]);
+    setSavedInvestigationsTruncated(false);
+    setSavedInvestigationsMax(null);
+    setSavedInvestigationsError(null);
+    setSavedInvestigationsStatus("loading");
+    setSelectedInvestigationId(null);
+    setInvestigationName("");
+    setInvestigationDescription("");
+    setSavingInvestigation(false);
+    setDeletingInvestigationId(null);
+    deletingInvestigationRef.current = null;
+    setShowViewsDialog(false);
+    setSelectedSharePointAssessment(null);
+    setSelectedAccessEvidence(null);
+    setError(null);
+  }, [contextBoundary, listing.denied, sessionReady]);
 
-    apiFetch(`/projects/${projectId}/inventory/extensions?${queryParams.toString()}`, { signal: controller.signal })
-      .then((data) => {
-        if (!controller.signal.aborted) {
-          setExtensions((data?.items || []) as ExtensionFacet[]);
-          setExtensionCountsLowerBound(data?.counts_are_lower_bounds === true);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) setError(err.message);
-      });
-    return () => controller.abort();
-  }, [projectId, runIdsParam]);
-
-  useEffect(() => {
-    tableScrollRef.current?.scrollTo({ top: 0 });
-    setCursor(null);
-    setCursorHistory([]);
-  }, [activeTab, appliedInventoryQuery, projectId, runIdsParam, debouncedQuery, debouncedEndpointFilter, debouncedShareFilter, debouncedPathPrefix, debouncedExtFilter, debouncedResourceAccess, debouncedProviderFilter, debouncedResourceTypeFilter, debouncedItemTypeFilter, debouncedExposureFilter, includeDeleted]);
-
-  useEffect(() => {
-    if (!projectId) return;
-    const controller = new AbortController();
-    const queryParams = new URLSearchParams({ limit: "200" });
-    if (cursor) queryParams.set("cursor", cursor);
-    if (runIdsParam) queryParams.set("run_ids", runIdsParam);
-    if (activeTab === "items" && includeDeleted) queryParams.set("include_deleted", "true");
-    if (queryModeActive) queryParams.set("query_dsl", appliedInventoryQuery.trim());
-    if (!queryModeActive) {
-      const guidedGroup: InventoryQueryGroup = [];
-      if (debouncedQuery.trim()) guidedGroup.push({ field: "search", operator: "contains", value: debouncedQuery.trim(), negated: false });
-      if (debouncedEndpointFilter.trim()) guidedGroup.push({ field: "endpoint", operator: "contains", value: debouncedEndpointFilter.trim(), negated: false });
-      if (debouncedShareFilter.trim()) guidedGroup.push({ field: "share", operator: "contains", value: debouncedShareFilter.trim(), negated: false });
-      if (debouncedPathPrefix.trim()) guidedGroup.push({ field: "path", operator: "startswith", value: debouncedPathPrefix.trim(), negated: false });
-      if (debouncedExtFilter.trim()) guidedGroup.push({ field: "ext", operator: "equals", value: debouncedExtFilter.trim(), negated: false });
-      if (debouncedResourceAccess.trim()) guidedGroup.push({ field: "access", operator: "equals", value: debouncedResourceAccess.trim(), negated: false });
-      if (debouncedProviderFilter.trim()) guidedGroup.push({ field: "provider", operator: "equals", value: debouncedProviderFilter.trim(), negated: false });
-      if (debouncedResourceTypeFilter.trim()) guidedGroup.push({ field: "resource_type", operator: "equals", value: debouncedResourceTypeFilter.trim(), negated: false });
-      if (debouncedItemTypeFilter.trim()) guidedGroup.push({ field: "item_type", operator: "equals", value: debouncedItemTypeFilter.trim(), negated: false });
-      if (debouncedExposureFilter.trim()) guidedGroup.push({ field: "exposure", operator: "equals", value: debouncedExposureFilter.trim(), negated: false });
-      const serialized = serializeInventoryGroups(guidedGroup.length > 0 ? [guidedGroup] : []);
-      if (serialized) queryParams.set("query_dsl", serialized);
-    }
-
-    let path: string;
-    if (activeTab === "items") {
-      path = `/projects/${projectId}/inventory/items?${queryParams.toString()}`;
-    } else if (activeTab === "resources") {
-      path = `/projects/${projectId}/inventory/resources?${queryParams.toString()}`;
-    } else {
-      path = `/projects/${projectId}/inventory/endpoints?${queryParams.toString()}`;
-    }
-
-    setInventoryLoading(true);
-    setInventoryError(null);
-    setNextCursor(null);
-    if (activeTab === "items") setItems([]);
-    if (activeTab === "resources") setResources([]);
-    if (activeTab === "endpoints") setEndpoints([]);
-    apiFetch(path, { signal: controller.signal })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        if (activeTab === "items") setItems((data?.items || []) as InventoryItem[]);
-        if (activeTab === "resources") setResources((data?.items || []) as InventoryResource[]);
-        if (activeTab === "endpoints") setEndpoints((data?.items || []) as InventoryEndpoint[]);
-        setNextCursor((data?.next_cursor as string | null) || null);
-        setLastLoadedAt(new Date());
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted && !isAbortError(err)) {
-          setInventoryError(err instanceof Error ? err.message : "Inventory request failed.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setInventoryLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [
-    activeTab,
-    appliedInventoryQuery,
-    cursor,
-    debouncedEndpointFilter,
-    debouncedExtFilter,
-    debouncedPathPrefix,
-    debouncedProviderFilter,
-    debouncedQuery,
-    debouncedResourceAccess,
-    debouncedResourceTypeFilter,
-    debouncedItemTypeFilter,
-    debouncedShareFilter,
-    debouncedExposureFilter,
-    includeDeleted,
-    projectId,
-    queryModeActive,
-    refreshNonce,
-    runIdsParam,
-  ]);
-
-  function moveNext() {
-    if (!nextCursor) return;
-    tableScrollRef.current?.scrollTo({ top: 0 });
-    setCursorHistory((prev) => [...prev, cursor]);
-    setCursor(nextCursor);
+  function currentProject(id: string | undefined, generation: number): boolean {
+    return projectIdRef.current === id && securityGenerationRef.current === generation && listing.isAdmitted();
   }
 
-  function movePrev() {
-    tableScrollRef.current?.scrollTo({ top: 0 });
-    setCursorHistory((prev) => {
-      if (prev.length === 0) return prev;
-      const copy = [...prev];
-      const previous = copy.pop() ?? null;
-      setCursor(previous);
-      return copy;
-    });
+  function withdrawProjectAccess(error: unknown, id: string | undefined, generation: number, projectLookup = false) {
+    // Only the canonical project lookup's404 proves this project is missing.
+    // A saved-view mutation404 instead refers to an individual deleted view.
+    const missingProject = projectLookup && error && typeof error === "object" && "status" in error && error.status === 404;
+    if (currentProject(id, generation) && (inventoryRequestDenied(error) || missingProject)) {
+      listing.withdraw(error instanceof Error ? error.message : "Project access was denied.");
+    }
   }
 
-  function moveToPage(page: number) {
-    const currentPage = cursorHistory.length + 1;
-    if (page === currentPage || page < 1) return;
-    if (page === currentPage + 1) {
-      moveNext();
-      return;
-    }
-    if (page > currentPage) return;
-    const targetCursor = cursorHistory[page - 1] ?? null;
-    tableScrollRef.current?.scrollTo({ top: 0 });
-    setCursorHistory((previous) => previous.slice(0, page - 1));
-    setCursor(targetCursor);
-  }
-
-  function assessmentScopeCell(runId: string, label: string): ReactNode {
-    const context = runs.find((run) => run.id === runId)?.collection_context;
-    if (!context || Object.keys(context).length === 0) {
-      return <InventoryCell text="Context not recorded" label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    }
-    const mode = collectionModeLabel(context.collection_mode);
-    const identity = assessedIdentity(context);
-    const limitation = collectionLimitationLabel(context);
-    const text = `${mode}${identity ? ` · ${identity}` : ""}${limitation ? ` · ${limitation}` : ""}`;
-    return (
-      <InventoryCell
-        content={(
-          <span className="inventory-assessment-scope" title={text}>
-            <strong>{mode}</strong>
-            {identity ? <small>{identity}</small> : null}
-            {limitation ? <small className="is-partial">{limitation}</small> : null}
-          </span>
-        )}
-        label={label}
-        onCopy={copyExactValue}
-        onFilter={applyCellFilter}
-        text={text}
-      />
-    );
-  }
-
-  function itemCell(row: InventoryItem, column: ItemColumnKey): ReactNode {
-    const label = ITEM_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
-    const provider = normalizedProvider(row.provider, row.share_type, row.resource_type);
-    const resourceType = row.resource_type || (provider === "sharepoint" ? "sharepoint_library" : `${provider}_share`);
-    const exposure = row.exposure || (provider === "sharepoint" ? "UNKNOWN" : null);
-    const siteId = metadataString(row.metadata, "site_id", "siteId");
-    const siteName = metadataString(row.endpoint_metadata, "display_name", "displayName", "site_name", "siteName", "name");
-    const driveId = metadataString(row.metadata, "drive_id", "driveId");
-    const fileArchiveStatus = metadataString(row.metadata, "file_archive_status", "fileArchiveStatus");
-    const webUrl = safeExternalUrl(row.web_url);
-    if (column === "connection") {
-      return (
-        <ConnectionCell
-          label={row.name}
-          onCopy={copyExactValue}
-          target={itemConnectionTarget({
-            endpointKey: row.endpoint_key,
-            hostname: row.hostname,
-            ip: row.ip,
-            provider,
-            resourceType,
-            shareType: row.share_type,
-            resourceName: row.resource_name,
-            path: row.path,
-            isDirectory: row.is_dir,
-            webUrl: row.web_url,
-          })}
-        />
-      );
-    }
-    if (column === "path") return <InventoryCell text={row.path} label={label} filterField="path" mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "name") {
-      return (
-        <InventoryCell
-          content={(
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="inventory-cell-text" title={row.name}>{row.name}</span>
-              {row.deleted ? <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Deleted</span> : null}
-            </span>
-          )}
-          filterField="search"
-          filterScopeLabel="any searchable item field"
-          label={label}
-          onCopy={copyExactValue}
-          onFilter={applyCellFilter}
-          text={row.name}
-        />
-      );
-    }
-    if (column === "resource_name") {
-      return (
-        <InventoryCell
-          content={provider === "sharepoint" && siteName ? (
-            <span className="inventory-assessment-scope" title={`${row.resource_name} · ${siteName}`}>
-              <strong>{row.resource_name}</strong>
-              <small>Site: {siteName}</small>
-            </span>
-          ) : undefined}
-          filterField="share"
-          label={label}
-          onCopy={copyExactValue}
-          onFilter={applyCellFilter}
-          text={row.resource_name}
-        />
-      );
-    }
-    if (column === "provider") return <InventoryCell content={<ProviderBadge provider={provider} />} text={providerLabel(provider)} filterField="provider" filterValue={provider} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "assessment_scope") return assessmentScopeCell(row.run_id, label);
-    if (column === "resource_type") return <InventoryCell text={resourceTypeLabel(resourceType)} filterField="resource_type" filterValue={resourceType} label={label} badge="neutral" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "exposure") return exposure ? <InventoryCell content={<ExposureBadge evidence={row.exposure_evidence} exposure={exposure} />} text={exposureLabel(exposure)} filterField="exposure" filterValue={exposure} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} /> : <InventoryCell text="—" label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "share_type") return <InventoryCell text={row.share_type.toUpperCase()} label={label} badge="neutral" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "access_level") {
-      return (
-        <AccessCapabilityCell
-          accessLevel={row.access_level}
-          capabilities={row.access_capabilities}
-          evidenceScope={provider === "sharepoint" ? "Library scope" : provider === "smb" ? "Bounded share sample" : undefined}
-          label={label}
-          onCopy={copyExactValue}
-          onFilter={(value, negated) => applyCellFilter("access", value, negated)}
-        />
-      );
-    }
-    if (column === "endpoint_key") return <InventoryCell text={row.endpoint_key} label={label} filterField="endpoint" filterScopeLabel="endpoint key, hostname, or IP" mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "hostname") return <InventoryCell text={siteName || row.hostname || "—"} label={label} filterField="endpoint" filterScopeLabel="site or host" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "ip") return <InventoryCell text={row.ip || "—"} label={label} filterField="endpoint" filterScopeLabel="endpoint key, hostname, or IP" mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "run_name") return <InventoryCell text={row.run_name} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "run_id") return <InventoryCell text={row.run_id} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "size_bytes") return <InventoryCell text={formatBytes(row.size_bytes)} filterValue={row.size_bytes == null ? "" : String(row.size_bytes)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "allocation_size_bytes") return <InventoryCell text={formatBytes(row.allocation_size_bytes)} filterValue={row.allocation_size_bytes == null ? "" : String(row.allocation_size_bytes)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "mtime") return <InventoryCell text={formatTimestamp(row.mtime)} filterValue={row.mtime || ""} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "created_at") return <InventoryCell text={formatTimestamp(row.created_at)} filterValue={row.created_at || ""} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "accessed_at") return <InventoryCell text={formatTimestamp(row.accessed_at)} filterValue={row.accessed_at || ""} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "changed_at") return <InventoryCell text={formatTimestamp(row.changed_at)} filterValue={row.changed_at || ""} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "file_attributes") return <InventoryCell text={formatFileAttributes(row.file_attributes)} filterValue={row.file_attributes?.join(",") || ""} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "web_url") return webUrl ? <InventoryCell content={<a className="inventory-external-link" href={webUrl} rel="noreferrer" target="_blank">Open item <span aria-hidden="true">↗</span></a>} text={webUrl} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} /> : <InventoryCell text={row.web_url ? "Unsafe URL blocked" : "—"} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "mime_type") return <InventoryCell text={row.mime_type || "—"} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "provider_item_id") return <InventoryCell text={row.provider_item_id || "—"} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "provider_parent_id") return <InventoryCell text={row.provider_parent_id || "—"} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "site_id") return <InventoryCell text={siteId || "—"} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "drive_id") return <InventoryCell text={driveId || "—"} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "file_archive_status") {
-      if (provider !== "sharepoint" || row.is_dir) {
-        return <InventoryCell text="Not applicable" filterValue="" label={label} badge="neutral" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-      }
-      const normalized = fileArchiveStatus?.toLowerCase().replaceAll("-", "_") || "unknown";
-      const presentation = normalized === "fully_archived"
-        ? { text: "Fully archived", badge: "warning" as const }
-        : normalized === "reactivating"
-          ? { text: "Reactivating", badge: "warning" as const }
-          : normalized === "not_archived"
-            ? { text: "Not archived", badge: "positive" as const }
-            : { text: "Unknown", badge: "neutral" as const };
-      return <InventoryCell text={presentation.text} filterField="file_archive_status" filterValue={fileArchiveStatus || ""} label={label} badge={presentation.badge} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    }
-    if (column === "deleted") return <InventoryCell text={row.deleted ? "Deleted" : "Current"} label={label} badge={row.deleted ? "warning" : "positive"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    return <InventoryCell text={row.is_dir ? "Directory" : "File"} label={label} badge="neutral" filterField="item_type" filterValue={row.is_dir ? "directory" : "file"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-  }
-
-  function resourceCell(row: InventoryResource, column: ResourceColumnKey): ReactNode {
-    const label = RESOURCE_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
-    const provider = normalizedProvider(row.provider, row.share_type, row.resource_type);
-    const resourceType = row.resource_type || (provider === "sharepoint" ? "sharepoint_library" : `${provider}_share`);
-    const exposure = row.exposure || (provider === "sharepoint" ? "UNKNOWN" : null);
-    const siteId = metadataString(row.metadata, "site_id", "siteId");
-    const siteName = metadataString(row.endpoint_metadata, "display_name", "displayName", "site_name", "siteName", "name");
-    const webUrl = safeExternalUrl(row.web_url);
-    const collectionContext = runs.find((run) => run.id === row.run_id)?.collection_context;
-    const sharePointAssessment = provider === "sharepoint"
-      ? deriveSharePointAssessment({
-          scope: "resource",
-          metadata: row.metadata,
-          endpointMetadata: row.endpoint_metadata,
-          itemCount: row.item_count,
-          collectionContext,
-        })
-      : null;
-    if (column === "connection") {
-      return (
-        <ConnectionCell
-          label={row.name}
-          onCopy={copyExactValue}
-          target={resourceConnectionTarget({
-            endpointKey: row.endpoint_key,
-            hostname: row.hostname,
-            provider,
-            resourceType,
-            shareType: row.share_type,
-            resourceName: row.name,
-            webUrl: row.web_url,
-          })}
-        />
-      );
-    }
-    if (column === "assessment") {
-      if (!sharePointAssessment) return <span className="inventory-assessment-unavailable">See observed access</span>;
-      return (
-        <SharePointAssessmentCell
-          assessment={sharePointAssessment}
-          label={row.name}
-          onDetails={() => setSelectedSharePointAssessment({
-            kind: "resource",
-            title: row.name,
-            runName: row.run_name,
-            assessment: sharePointAssessment,
-            canonicalUrl: webUrl,
-            resource: row,
-          })}
-          onViewItems={() => viewCollectedResourceItems(row)}
-        />
-      );
-    }
-    if (column === "existence_status") {
-      return <InventoryCell text={sharePointAssessment?.availability.label || "—"} label={label} badge={sharePointAssessment?.availability.tone || "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    }
-    if (column === "lifecycle_status") {
-      return <InventoryCell text={sharePointAssessment?.lifecycle.label || "—"} label={label} badge={sharePointAssessment?.lifecycle.tone || "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    }
-    if (column === "content_status") {
-      const status = sharePointAssessment?.content;
-      return <InventoryCell text={status?.label || "—"} label={label} badge={status?.tone || "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    }
-    if (column === "file_count") return <InventoryCell text={sharePointAssessment?.fileCount?.toLocaleString() || "—"} filterValue={sharePointAssessment?.fileCount == null ? "" : String(sharePointAssessment.fileCount)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "folder_count") return <InventoryCell text={sharePointAssessment?.folderCount?.toLocaleString() || "—"} filterValue={sharePointAssessment?.folderCount == null ? "" : String(sharePointAssessment.folderCount)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "archived_file_count") return <InventoryCell text={sharePointAssessment?.archivedFileCount?.toLocaleString() || "—"} filterValue={sharePointAssessment?.archivedFileCount == null ? "" : String(sharePointAssessment.archivedFileCount)} label={label} badge={sharePointAssessment?.archivedFileCount ? "warning" : "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "reactivating_file_count") return <InventoryCell text={sharePointAssessment?.reactivatingFileCount?.toLocaleString() || "—"} filterValue={sharePointAssessment?.reactivatingFileCount == null ? "" : String(sharePointAssessment.reactivatingFileCount)} label={label} badge={sharePointAssessment?.reactivatingFileCount ? "warning" : "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "active_file_count") return <InventoryCell text={sharePointAssessment?.activeFileCount?.toLocaleString() || "—"} filterValue={sharePointAssessment?.activeFileCount == null ? "" : String(sharePointAssessment.activeFileCount)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "unknown_file_archive_count") return <InventoryCell text={sharePointAssessment?.unknownFileArchiveCount?.toLocaleString() || "—"} filterValue={sharePointAssessment?.unknownFileArchiveCount == null ? "" : String(sharePointAssessment.unknownFileArchiveCount)} label={label} badge={sharePointAssessment?.unknownFileArchiveCount ? "warning" : "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "total_size_bytes") return <InventoryCell text={sharePointAssessment?.totalSizeBytes == null ? "—" : formatAssessmentBytes(sharePointAssessment.totalSizeBytes)} filterValue={sharePointAssessment?.totalSizeBytes == null ? "" : String(sharePointAssessment.totalSizeBytes)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "name") return <InventoryCell text={row.name} label={label} filterField="share" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "provider") return <InventoryCell content={<ProviderBadge provider={provider} />} text={providerLabel(provider)} filterField="provider" filterValue={provider} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "assessment_scope") return assessmentScopeCell(row.run_id, label);
-    if (column === "resource_type") return <InventoryCell text={resourceTypeLabel(resourceType)} filterField="resource_type" filterValue={resourceType} label={label} badge="neutral" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "exposure") return exposure ? <InventoryCell content={<ExposureBadge evidence={row.exposure_evidence} exposure={exposure} />} text={exposureLabel(exposure)} filterField="exposure" filterValue={exposure} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} /> : <InventoryCell text="—" label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "access_level") {
-      return (
-        <AccessEvidenceSummaryCell
-          compatibilityAccess={row.access_level}
-          onFilterCompatibility={(value, negated) => applyCellFilter("access", value, negated)}
-          onOpen={() => setSelectedAccessEvidence({
-            runId: row.run_id,
-            resourceId: row.id,
-            resourceName: row.name,
-          })}
-          resourceName={row.name}
-          summary={row.access_evidence_summary}
-        />
-      );
-    }
-    if (column === "endpoint_key") return <InventoryCell text={row.endpoint_key} label={label} filterField="endpoint" filterScopeLabel="endpoint key, hostname, or IP" mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "hostname") return <InventoryCell text={siteName || row.hostname || "—"} label={label} filterField="endpoint" filterScopeLabel="site or host" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "item_count") return <InventoryCell text={row.item_count.toLocaleString()} filterValue={String(row.item_count)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "run_name") return <InventoryCell text={row.run_name} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "run_id") return <InventoryCell text={row.run_id} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "web_url") return webUrl ? <InventoryCell content={<a className="inventory-external-link" href={webUrl} rel="noreferrer" target="_blank">Open resource <span aria-hidden="true">↗</span></a>} text={webUrl} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} /> : <InventoryCell text={row.web_url ? "Unsafe URL blocked" : "—"} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "provider_resource_id") return <InventoryCell text={row.provider_resource_id || "—"} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "site_id") return <InventoryCell text={siteId || "—"} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    return <InventoryCell text={row.remark || "—"} label={label} filterField="search" filterScopeLabel="any searchable resource field" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-  }
-
-  function endpointCell(row: InventoryEndpoint, column: EndpointColumnKey): ReactNode {
-    const label = ENDPOINT_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
-    const requestedTarget = metadataString(row.metadata, "requested_target", "requestedTarget");
-    const siteName = metadataString(row.metadata, "display_name", "displayName", "site_name", "siteName", "name") || requestedTarget;
-    const rawWebUrl = metadataString(row.metadata, "web_url", "webUrl");
-    const webUrl = safeExternalUrl(rawWebUrl);
-    const siteId = metadataString(row.metadata, "site_id", "siteId");
-    const provider = normalizedProvider(row.provider, metadataString(row.metadata, "provider"), siteId ? "sharepoint" : "network");
-    const tenantId = metadataString(row.metadata, "tenant_id", "tenantId");
-    const collectionContext = runs.find((run) => run.id === row.run_id)?.collection_context;
-    const sharePointAssessment = provider === "sharepoint"
-      ? deriveSharePointAssessment({
-          scope: "endpoint",
-          metadata: row.metadata,
-          itemCount: row.item_count,
-          collectionContext,
-        })
-      : null;
-    if (column === "connection") {
-      return (
-        <ConnectionCell
-          label={siteName || row.hostname || row.endpoint_key}
-          onCopy={copyExactValue}
-          target={endpointConnectionTarget({
-            endpointKey: row.endpoint_key,
-            hostname: row.hostname,
-            ip: row.ip,
-            provider,
-            webUrl: rawWebUrl,
-          })}
-        />
-      );
-    }
-    if (column === "assessment") {
-      if (!sharePointAssessment) return <span className="inventory-assessment-unavailable">Not applicable</span>;
-      return (
-        <SharePointAssessmentCell
-          assessment={sharePointAssessment}
-          label={siteName || row.endpoint_key}
-          onDetails={() => setSelectedSharePointAssessment({
-            kind: "endpoint",
-            title: siteName || row.endpoint_key,
-            runName: row.run_name,
-            assessment: sharePointAssessment,
-            canonicalUrl: webUrl,
-            resource: null,
-          })}
-        />
-      );
-    }
-    if (column === "existence_status") {
-      return <InventoryCell text={sharePointAssessment?.availability.label || "—"} label={label} badge={sharePointAssessment?.availability.tone || "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    }
-    if (column === "lifecycle_status") {
-      return <InventoryCell text={sharePointAssessment?.lifecycle.label || "—"} label={label} badge={sharePointAssessment?.lifecycle.tone || "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    }
-    if (column === "endpoint_key") return <InventoryCell text={row.endpoint_key} label={label} filterField="endpoint" filterScopeLabel="endpoint key, hostname, or IP" mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "provider") return <InventoryCell content={<ProviderBadge provider={provider} />} text={providerLabel(provider)} filterField={provider === "network" ? undefined : "provider"} filterValue={provider} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "assessment_scope") return assessmentScopeCell(row.run_id, label);
-    if (column === "site_name") return <InventoryCell text={siteName || row.hostname || "—"} label={label} filterField="endpoint" filterScopeLabel="site or endpoint" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "web_url") return webUrl ? <InventoryCell content={<a className="inventory-external-link" href={webUrl} rel="noreferrer" target="_blank">Open site <span aria-hidden="true">↗</span></a>} text={webUrl} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} /> : <InventoryCell text={rawWebUrl ? "Unsafe URL blocked" : "—"} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "site_id") return <InventoryCell text={siteId || "—"} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "tenant_id") return <InventoryCell text={tenantId || "—"} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "hostname") return <InventoryCell text={row.hostname || "—"} label={label} filterField="endpoint" filterScopeLabel="endpoint key, hostname, or IP" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "ip") return <InventoryCell text={row.ip || "—"} label={label} filterField="endpoint" filterScopeLabel="endpoint key, hostname, or IP" mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "domain") return <InventoryCell text={row.domain || "—"} label={label} filterField="search" filterScopeLabel="any searchable source field" onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "smb_signing") return <InventoryCell text={row.smb_signing || "—"} label={label} badge={row.smb_signing?.toLowerCase() === "required" ? "positive" : "neutral"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "resource_count") return <InventoryCell text={row.resource_count.toLocaleString()} filterValue={String(row.resource_count)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "item_count") return <InventoryCell text={row.item_count.toLocaleString()} filterValue={String(row.item_count)} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    if (column === "run_name") return <InventoryCell text={row.run_name} label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
-    return <InventoryCell text={row.run_id} label={label} mono onFilter={applyCellFilter} onCopy={copyExactValue} />;
+  function retryInventory() {
+    if (listing.denied) setProjectContextNonce((current) => current + 1);
+    setRefreshNonce((current) => current + 1);
   }
 
   const activeTabCopy = INVENTORY_TAB_COPY[activeTab];
@@ -2094,9 +1205,9 @@ export function ProjectInventoryPage() {
         </div>
       </header>
 
-      {error ? (
+      {pageError ? (
         <StatusBanner tone="error" title="Some project context could not be loaded">
-          <p>{error}</p>
+          <p>{pageError}</p>
           <p className="mt-1">The result table may still be usable, but project scope, run choices, saved views, or permissions may be incomplete.</p>
           <button
             className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold"
@@ -2158,7 +1269,7 @@ export function ProjectInventoryPage() {
 
       <div className="inventory-console">
         <div className="inventory-console-topline">
-          <div aria-label="Inventory object type" className="inventory-tabs">
+          <div aria-label="Inventory object type" className="inventory-tabs" role="group">
             {(["items", "resources", "endpoints"] as Tab[]).map((tab) => (
               <button
                 aria-pressed={activeTab === tab}
@@ -2295,7 +1406,7 @@ export function ProjectInventoryPage() {
 
           <button
             className="inventory-toolbar-button"
-            disabled={inventoryLoading || exportingTab !== null}
+            disabled={inventoryLoading || exportingTab !== null || listing.denied || !sessionReady}
             onClick={exportInventoryCsv}
             title={`Stream all filtered ${activeTabCopy.label.toLowerCase()} as CSV`}
             type="button"
@@ -2326,7 +1437,7 @@ export function ProjectInventoryPage() {
             aria-label="Refresh inventory"
             className="inventory-toolbar-button is-icon"
             disabled={inventoryLoading}
-            onClick={() => setRefreshNonce((current) => current + 1)}
+            onClick={retryInventory}
             title="Refresh inventory"
             type="button"
           >
@@ -2335,7 +1446,7 @@ export function ProjectInventoryPage() {
         </div>
 
         {hasActiveFilters ? (
-          <div className="inventory-active-filters" aria-label="Active filters">
+          <div className="inventory-active-filters" aria-label="Active filters" role="group">
             <span className="inventory-active-label">Active</span>
             {queryModeActive
               ? QUERYABLE_FIELDS.map((field) =>
@@ -2494,7 +1605,7 @@ export function ProjectInventoryPage() {
             </div>
 
             {activeTab === "items" && extensions.length > 0 ? (
-              <div className="inventory-facet-row" aria-label="Common extensions">
+              <div className="inventory-facet-row" aria-label="Common extensions" role="group">
                 <span title={extensionCountsLowerBound ? "Counts are confirmed lower bounds while ingestion or aggregate repair is incomplete." : undefined}>
                   Common{extensionCountsLowerBound ? " (at least)" : ""}
                 </span>
@@ -2551,7 +1662,7 @@ export function ProjectInventoryPage() {
               <strong>Inventory could not be loaded</strong>
               <p>{inventoryError}</p>
             </div>
-            <button onClick={() => setRefreshNonce((current) => current + 1)} type="button">Retry</button>
+            <button onClick={retryInventory} type="button">Retry</button>
           </div>
         ) : null}
 
@@ -2572,30 +1683,18 @@ export function ProjectInventoryPage() {
         {activeResultCount > 0 ? (
           <div className={`inventory-table-scroll is-${density}`} ref={tableScrollRef}>
             {inventoryLoading ? <div className="inventory-loading-strip" role="status">Refreshing results…</div> : null}
-            {activeTab === "items" ? (
-              <table className="inventory-table">
-                <caption className="sr-only">Files and folders in the selected inventory scope</caption>
-                <thead><tr>{itemColumns.map((column) => <th key={column} scope="col"><span>{ITEM_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{itemColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleItemColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
-                <tbody>{items.map((row) => <tr className={row.deleted ? "is-deleted" : undefined} key={`${row.run_id}-${row.id}`}>{itemColumns.map((column) => <td key={`${row.id}-${column}`}>{itemCell(row, column)}</td>)}</tr>)}</tbody>
-              </table>
-            ) : null}
-            {activeTab === "resources" ? (
-              <table className="inventory-table">
-                <caption className="sr-only">Shares, exports, and document libraries in the selected inventory scope</caption>
-                <thead><tr>{resourceColumns.map((column) => <th key={column} scope="col"><span>{RESOURCE_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{resourceColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleResourceColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
-                <tbody>{resources.map((row) => <tr className={selectedAccessEvidence?.runId === row.run_id && selectedAccessEvidence.resourceId === row.id ? "is-selected" : undefined} key={`${row.run_id}-${row.id}`}>{resourceColumns.map((column) => <td key={`${row.id}-${column}`}>{resourceCell(row, column)}</td>)}</tr>)}</tbody>
-              </table>
-            ) : null}
-            {activeTab === "endpoints" ? (
-              <table className="inventory-table">
-                <caption className="sr-only">SharePoint sites and network endpoints in the selected inventory scope</caption>
-                <thead><tr>{endpointColumns.map((column) => <th key={column} scope="col"><span>{ENDPOINT_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{endpointColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleEndpointColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
-                <tbody>{endpoints.map((row) => <tr key={`${row.run_id}-${row.id}`}>{endpointColumns.map((column) => <td key={`${row.id}-${column}`}>{endpointCell(row, column)}</td>)}</tr>)}</tbody>
-              </table>
-            ) : null}
+            {activeTab === "items" ? <InventoryTable tab="items" rows={items} columns={itemColumns} onToggleColumn={toggleItemColumn} runs={runs} selectedAccessEvidence={selectedAccessEvidence} onFilter={applyCellFilter} onCopy={copyExactValue} onAssessment={setSelectedSharePointAssessment} onResourceItems={viewCollectedResourceItems} onAccessEvidence={setSelectedAccessEvidence} /> : null}
+            {activeTab === "resources" ? <InventoryTable tab="resources" rows={resources} columns={resourceColumns} onToggleColumn={toggleResourceColumn} runs={runs} selectedAccessEvidence={selectedAccessEvidence} onFilter={applyCellFilter} onCopy={copyExactValue} onAssessment={setSelectedSharePointAssessment} onResourceItems={viewCollectedResourceItems} onAccessEvidence={setSelectedAccessEvidence} /> : null}
+            {activeTab === "endpoints" ? <InventoryTable tab="endpoints" rows={endpoints} columns={endpointColumns} onToggleColumn={toggleEndpointColumn} runs={runs} selectedAccessEvidence={selectedAccessEvidence} onFilter={applyCellFilter} onCopy={copyExactValue} onAssessment={setSelectedSharePointAssessment} onResourceItems={viewCollectedResourceItems} onAccessEvidence={setSelectedAccessEvidence} /> : null}
           </div>
         ) : null}
 
+        {paginationNotice ? (
+          <div className="inventory-inline-error" role="status">
+            <p>{paginationNotice}</p>
+            <button onClick={() => moveToPage(1)} type="button">Return to first page</button>
+          </div>
+        ) : null}
         <footer className="inventory-pagination">
           <span>Page {currentPage} · up to 200 rows per page · numbers show known pages</span>
           <nav aria-label="Inventory pages" className="inventory-page-controls">
