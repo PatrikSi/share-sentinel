@@ -1,37 +1,22 @@
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
-
-const THEMES = ["system", "light", "dark"] as const;
-type Theme = (typeof THEMES)[number];
-
-function applyTheme(theme: Theme) {
-  const root = document.documentElement;
-  if (theme === "system") {
-    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    root.classList.toggle("dark", dark);
-    return;
-  }
-  root.classList.toggle("dark", theme === "dark");
-}
+import { COLOR_THEMES, applyColorTheme, savedColorTheme, trackColorTheme, type ColorTheme } from "@/lib/color-theme";
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("system");
+  const [theme, setTheme] = useState<ColorTheme>("system");
 
   useEffect(() => {
-    let saved: Theme = "system";
-    try {
-      const value = localStorage.getItem("share_sentinel_theme");
-      if (THEMES.includes(value as Theme)) saved = value as Theme;
-    } catch { /* Browser storage is optional. */ }
+    const saved = savedColorTheme();
     setTheme(saved);
-    applyTheme(saved);
+    applyColorTheme(saved);
+    return trackColorTheme();
   }, []);
 
-  async function updateTheme(next: Theme) {
+  async function updateTheme(next: ColorTheme) {
     setTheme(next);
     try { localStorage.setItem("share_sentinel_theme", next); } catch { /* Keep the in-memory preference. */ }
-    applyTheme(next);
+    applyColorTheme(next);
     try {
       await apiFetch("/auth/me/theme", {
         method: "PATCH",
@@ -46,8 +31,8 @@ export function ThemeToggle() {
     <label className="app-theme-select">
       <span className="sr-only">Color theme</span>
       <span aria-hidden="true">◐</span>
-      <select onChange={(event) => updateTheme(event.target.value as Theme)} value={theme}>
-        {THEMES.map((entry) => <option key={entry} value={entry}>{entry[0].toUpperCase() + entry.slice(1)}</option>)}
+      <select aria-label="Color theme" onChange={(event) => updateTheme(event.target.value as ColorTheme)} value={theme}>
+        {COLOR_THEMES.map((entry) => <option key={entry} value={entry}>{entry[0].toUpperCase() + entry.slice(1)}</option>)}
       </select>
     </label>
   );

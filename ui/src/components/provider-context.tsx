@@ -62,6 +62,7 @@ export function ExposureBadge({ exposure, evidence, compact = false }: { exposur
   return (
     <span
       aria-label={`Exposure: ${exposureLabel(normalized)}. ${exposureDescription(normalized)}${evidenceSummary ? ` Evidence: ${evidenceSummary}` : ""}`}
+      role="group"
       className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-semibold ${compact ? "text-[10px]" : "text-[11px]"} ${EXPOSURE_TONES[normalized]}`}
       title={`${exposureDescription(normalized)}${evidenceSummary ? ` Evidence: ${evidenceSummary}` : ""}`}
     >

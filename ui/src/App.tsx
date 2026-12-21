@@ -6,6 +6,7 @@ import { ProjectNav } from "@/components/project-nav";
 import { StatePanel } from "@/components/state-panel";
 import { TopNav } from "@/components/top-nav";
 import { bootstrapSession, resetSession, useSession } from "@/lib/auth";
+import { applyColorTheme, savedColorTheme, trackColorTheme } from "@/lib/color-theme";
 import { DashboardWorkspaceProvider } from "@/lib/dashboard-workspace";
 import { NotificationDisclosureProvider } from "@/lib/notification-disclosure";
 import { PolicyPublicationProvider } from "@/lib/policy-publication";
@@ -155,15 +156,8 @@ export function App() {
   }, [session.status]);
 
   useEffect(() => {
-    let saved = "system";
-    try { saved = localStorage.getItem("share_sentinel_theme") || "system"; } catch { /* Browser storage is optional. */ }
-    const root = document.documentElement;
-    if (saved === "system") {
-      const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      root.classList.toggle("dark", dark);
-    } else {
-      root.classList.toggle("dark", saved === "dark");
-    }
+    applyColorTheme(savedColorTheme());
+    return trackColorTheme();
   }, []);
 
   useEffect(() => {

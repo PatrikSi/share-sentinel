@@ -230,3 +230,7 @@ The published Nginx image generates `/runtime-config.js` at container startup. T
 - `VITE_CSRF_HEADER_NAME` — must match `AUTH_CSRF_HEADER_NAME`
 
 The startup hook accepts only a relative API path and conservative cookie/header characters. Invalid values stop the UI container before Nginx starts.
+
+## Color preference and system changes
+
+The Color theme control keeps an explicit accessible name at every visible breakpoint. System follows operating-system changes while the application is open, including the anonymous login page after navigation unmounts. Explicit Light/Dark choices remain authoritative over later OS changes. A shared application/control tracker owns one system subscription and releases it after all consumers unmount; OS changes do not write user settings. Optional blocked storage keeps the current preference in memory, and readable missing/invalid stored values default to System. This state contains no evidence or authorization data. [Reviewed source and native/browser scope](../engineering/evidence/2026-12-21-theme-accessibility.json).

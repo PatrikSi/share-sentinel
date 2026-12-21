@@ -1,0 +1,221 @@
+{
+  "unit": "Shared color preference lifecycle and accessible labels",
+  "status": "independently reviewed six source paths; native22tests/typecheck/build and actualbrowser6checks pass",
+  "files": {
+    "ui/src/App.tsx": "fff765944a14a7e5e528d436fa40858b8dbdb0cd8a59ed4c0035263a0c2e52d4",
+    "ui/src/components/theme-toggle.test.tsx": "e2f3c9a0161b214ac8746f18e2443879dcfe5680b4879bec26fb88782bd584a7",
+    "ui/src/components/theme-toggle.tsx": "df0db6c9c6fcd70729eefc512e7bc6d6e7fcdcb2ec68ac40bfae1659f13e50e9",
+    "ui/src/components/provider-context.tsx": "0f18d9f8c239ada7f8761e5e914025e6b550b7e0dfb8f7da15b28bc63054e2f5",
+    "ui/src/lib/color-theme.ts": "a442cde1383472b2dd97b9a2373c01177506745c947447b83630a0f85b6eb8be",
+    "ui/src/lib/color-theme.test.ts": "c5422bdab85ad3e8075e8c5560f45f4a0431d13a8a5f076157932c6782757ebf"
+  },
+  "root_native": {
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "--cpus",
+      "2",
+      "--memory",
+      "2g",
+      "--pids-limit",
+      "128",
+      "--tmpfs",
+      "/tmp:size=256m",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/App.tsx,dst=/app/src/App.tsx,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/components/theme-toggle.test.tsx,dst=/app/src/components/theme-toggle.test.tsx,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/components/theme-toggle.tsx,dst=/app/src/components/theme-toggle.tsx,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/components/provider-context.tsx,dst=/app/src/components/provider-context.tsx,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/lib/color-theme.ts,dst=/app/src/lib/color-theme.ts,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/lib/color-theme.test.ts,dst=/app/src/lib/color-theme.test.ts,readonly",
+      "sha256:2a1309bafa2e2374a42a41b6c6cb8289fffe039e7297d95b552e0fef6f2148c7",
+      "sh",
+      "-c",
+      "npm test -- src/App.test.tsx src/lib/color-theme.test.ts src/components/theme-toggle.test.tsx src/components/identity-evidence-section.test.tsx src/components/access-evidence-panel.test.tsx && npm run typecheck"
+    ],
+    "exit_code": 0,
+    "seconds": 6.41,
+    "log_sha256": "ce8a61bdc0c6ba2bea3e0a78b0c28d099653ebf431d5dc87dacdda2745adb9c7",
+    "files": {
+      "ui/src/App.tsx": "fff765944a14a7e5e528d436fa40858b8dbdb0cd8a59ed4c0035263a0c2e52d4",
+      "ui/src/components/theme-toggle.test.tsx": "e2f3c9a0161b214ac8746f18e2443879dcfe5680b4879bec26fb88782bd584a7",
+      "ui/src/components/theme-toggle.tsx": "df0db6c9c6fcd70729eefc512e7bc6d6e7fcdcb2ec68ac40bfae1659f13e50e9",
+      "ui/src/components/provider-context.tsx": "0f18d9f8c239ada7f8761e5e914025e6b550b7e0dfb8f7da15b28bc63054e2f5",
+      "ui/src/lib/color-theme.ts": "a442cde1383472b2dd97b9a2373c01177506745c947447b83630a0f85b6eb8be",
+      "ui/src/lib/color-theme.test.ts": "c5422bdab85ad3e8075e8c5560f45f4a0431d13a8a5f076157932c6782757ebf"
+    },
+    "scope": "Shared app tracker covers anonymous/login after navbar unmount; reference-counted single system subscription. Six explicit overlays only.",
+    "source_unchanged": true
+  },
+  "independent_native": {
+    "command": [
+      "docker",
+      "run",
+      "--name",
+      "ss-peer-theme-v3-dfaf38b4",
+      "--label",
+      "io.share-sentinel.peer-review=shared-theme-v3",
+      "--rm",
+      "--network",
+      "none",
+      "--cpus",
+      "2",
+      "--memory",
+      "2g",
+      "--pids-limit",
+      "128",
+      "--tmpfs",
+      "/tmp:size=256m",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/App.tsx,dst=/app/src/App.tsx,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/components/theme-toggle.test.tsx,dst=/app/src/components/theme-toggle.test.tsx,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/components/theme-toggle.tsx,dst=/app/src/components/theme-toggle.tsx,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/components/provider-context.tsx,dst=/app/src/components/provider-context.tsx,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/lib/color-theme.ts,dst=/app/src/lib/color-theme.ts,readonly",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel/ui/src/lib/color-theme.test.ts,dst=/app/src/lib/color-theme.test.ts,readonly",
+      "sha256:2a1309bafa2e2374a42a41b6c6cb8289fffe039e7297d95b552e0fef6f2148c7",
+      "sh",
+      "-c",
+      "npm test -- src/App.test.tsx src/lib/color-theme.test.ts src/components/theme-toggle.test.tsx src/components/identity-evidence-section.test.tsx src/components/access-evidence-panel.test.tsx && npm run typecheck"
+    ],
+    "exit": 0,
+    "seconds": 6.229,
+    "log_sha256": "1a1a377d58c132330b00009ad1a7c639662ebfa0eeba15f2321bfe174f1ad29c",
+    "source_manifest_sha256": "883f90e8e6f475349da8b98d7f08473e976c7b51460925efe12bfab7fa414642",
+    "all6_source_hashes_unchanged": true,
+    "scope": "Actual Node26.15.1 E5build image with6explicit readonly overlays; no browser/backend claim"
+  },
+  "immutable_source_verification": {
+    "image": "sha256:ecb6160702435260e5dc49c71bb67dfdfc851da1add9acf94dbecebb5e66f22c",
+    "matched_files": 6,
+    "files": {
+      "ui/src/App.tsx": "fff765944a14a7e5e528d436fa40858b8dbdb0cd8a59ed4c0035263a0c2e52d4",
+      "ui/src/components/theme-toggle.test.tsx": "e2f3c9a0161b214ac8746f18e2443879dcfe5680b4879bec26fb88782bd584a7",
+      "ui/src/components/theme-toggle.tsx": "df0db6c9c6fcd70729eefc512e7bc6d6e7fcdcb2ec68ac40bfae1659f13e50e9",
+      "ui/src/components/provider-context.tsx": "0f18d9f8c239ada7f8761e5e914025e6b550b7e0dfb8f7da15b28bc63054e2f5",
+      "ui/src/lib/color-theme.ts": "a442cde1383472b2dd97b9a2373c01177506745c947447b83630a0f85b6eb8be",
+      "ui/src/lib/color-theme.test.ts": "c5422bdab85ad3e8075e8c5560f45f4a0431d13a8a5f076157932c6782757ebf"
+    }
+  },
+  "runtime_image": "sha256:aa7699ad811bba5c7a04b9f5fb8f133372cb3d38a2f6e71860503034a30fadd1",
+  "browser": {
+    "image": "sha256:aa7699ad811bba5c7a04b9f5fb8f133372cb3d38a2f6e71860503034a30fadd1",
+    "container_id": "241d9a6a7b78e4b8383f67b1aa35c2d2b6ece767bc1fe8276121a8bd96523477",
+    "owner_token": "aecebebee52f4bf2a7262114020612a3",
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "--name",
+      "ss-root-shared-v3-aecebebee52f-browser",
+      "--label",
+      "io.share-sentinel.root-shared-ui=aecebebee52f4bf2a7262114020612a3",
+      "--security-opt",
+      "no-new-privileges:true",
+      "--cpus",
+      "2",
+      "--memory",
+      "2g",
+      "--pids-limit",
+      "512",
+      "--shm-size",
+      "512m",
+      "--network",
+      "share-sentinel-ui-identity-20261220",
+      "--tmpfs",
+      "/tmp:size=512m",
+      "--mount",
+      "type=bind,src=/tmp/share-sentinel-implementation-20261220/root-shared-ui-browser-v3,dst=/proof",
+      "--mount",
+      "type=bind,src=/tmp/share-sentinel-implementation-20261220/ui/browser/node_modules,dst=/proof/node_modules,readonly",
+      "--entrypoint",
+      "node",
+      "sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579",
+      "/proof/review.mjs"
+    ],
+    "exit_code": 0,
+    "seconds": 2.366,
+    "harness_sha256": "a3b652ada2f8a4e623c8e8109898191eb67b68ed07b04e2b10cb13bdc3466d64",
+    "log_sha256": "90d494db01775f204c888a08cdd75fa349f3c4c65b37723a256c0d13c90cc308",
+    "owned_ui_cleanup": true
+  },
+  "browser_report": {
+    "checks": [
+      "OS dark applies in System mode without mutation",
+      "explicit Light survives later OS changes",
+      "800px visible theme keeps explicit accessible name",
+      "exposure badge has a nameable group role",
+      "shared panel axe has zero violations and no badge naming incomplete",
+      "anonymous login follows OS theme without mounted navbar"
+    ],
+    "errors": [],
+    "axe": {
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "nodes": [
+            [
+              ".inventory-tabs"
+            ]
+          ]
+        },
+        {
+          "id": "color-contrast",
+          "nodes": [
+            [
+              ".inventory-search-icon"
+            ],
+            [
+              ".is-icon"
+            ],
+            [
+              "button[title=\"Exclude compatibility access\"]"
+            ]
+          ]
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "nodes": [
+            [
+              ".app-account-link"
+            ],
+            [
+              ".is-icon"
+            ],
+            [
+              "button[title=\"Filter by compatibility access\"]"
+            ],
+            [
+              "button[title=\"Exclude compatibility access\"]"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "before": {
+    "theme_regressions_failed": 2,
+    "unchanged_positive_control_passed": 1,
+    "log_sha256": "d9df1b802ac7c07076608808506fcc1c350fcd5c666d56280de62ae688cefd54"
+  },
+  "review_closure": "Initial navbar-only subscription reviewed and extended through a shared reference-counted App/controller to cover anonymous login after navbar unmount. Only one system listener remains, explicit modes detach it, cleanup is idempotent and OS changes perform no API mutation. Optional blocked storage retains only the local preference.",
+  "limitations": [
+    "Browser uses owned synthetic API fixtures, not a real-backend/provider or sandbox security proof.",
+    "Remaining inventory-tabs naming incomplete is owned by the separate D1 inventory fix; decorative glyph/name checks remain manual review items.",
+    "No authenticated evidence, permissions or roles are cached by the color preference helper."
+  ]
+}
