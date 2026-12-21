@@ -1,0 +1,781 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-12-21T01:51:27.311327+00:00",
+  "finished_at": "2026-12-21T01:51:58.007029+00:00",
+  "scope": "Final local immutable candidate image vulnerability audit only. No registry application pull, publication, deployment, exploitability test, or all-stack security clearance. Browser workflow execution is separately pending.",
+  "scanner": {
+    "ref": "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36",
+    "local_object_id": "sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36",
+    "version": "0.77.0",
+    "upstream_revision": "4443afacf0ed5869ea54462418ba06d9aaecdc0d",
+    "version_log_sha256": "64b2398a1191f37ec4021ba799444e1b7a31e0451f6ec7a2f4adb130b5934b00"
+  },
+  "database": {
+    "metadata": {
+      "Version": 2,
+      "NextUpdate": "2026-12-22T01:14:49.407887954Z",
+      "UpdatedAt": "2026-12-21T01:14:49.407888215Z",
+      "DownloadedAt": "2026-12-21T01:51:35.462825221Z"
+    },
+    "metadata_sha256": "89e721862df92adb81d399025c1088593410ca758346e6c0eef91ddc40daace2",
+    "database_sha256": "efc039f82d14cd460d9c771c36f2b502794ff0be744d2827dc66c0e0d2859fd7",
+    "database_bytes": 2018213888
+  },
+  "database_unchanged_after_offline_scans": true,
+  "method": {
+    "input": "Host docker image save selects the exact already-local object ID. Only its owned archive is bind-mounted read-only into the scanner. No Docker socket or existing deployment mounts.",
+    "identity": "The daemon-reported local manifest/index object ID differs from the exported image config digest. SHA256 is computed from actual saved config bytes; each report Metadata.ImageID matches that config digest, rather than incorrectly comparing it with the index/object ID.",
+    "database_repository": "mirror.gcr.io/aquasec/trivy-db:2",
+    "fresh_cache": "New separate private cache; older caches and failed attempts preserved. Only database-download container had bridge networking.",
+    "analysis_network": "none",
+    "scanners": [
+      "vuln"
+    ],
+    "full_flags": [
+      "--skip-db-update",
+      "--skip-java-db-update",
+      "--offline-scan",
+      "--skip-vex-repo-update",
+      "--scanners",
+      "vuln",
+      "--exit-code",
+      "1",
+      "--format",
+      "json"
+    ],
+    "gate_additional_flags": [
+      "--ignore-unfixed",
+      "--severity",
+      "HIGH,CRITICAL"
+    ],
+    "suppression": "No configuration/ignore file, VEX, or broad package suppression. --config and --ignorefile explicitly empty.",
+    "limits": {
+      "scanner_cpus": 2,
+      "scanner_memory_bytes": 2147483648,
+      "scanner_pids": 128,
+      "scanner_seconds_each": 270,
+      "export_seconds_each": 120,
+      "log_bytes": 2097152,
+      "report_bytes": 67108864,
+      "archive_bytes": 2147483648,
+      "output_limits": "host-monitored bounds; not filesystem hard quotas",
+      "database_file_monitored_bytes": 3221225472,
+      "tmpfs_bytes": 1073741824,
+      "database_download_seconds": 300
+    },
+    "helper_sha256": "7a475d232df3432f5e3650e6d70aa8cebd42bf4aff9b88b25f5a8ad788c64cf6",
+    "full_private_summary_sha256": "0f3ce53488356f2c977ce603868c3afca82f3331bafe397cc591c0374c5c4403"
+  },
+  "images": [
+    {
+      "component": "api",
+      "requested_ref": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+      "local_object_id": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+      "image_config_id": "sha256:d511440070fdb96943c519bdb0c8ca2df3d88129461560c972bfa65289c96285",
+      "platform": "linux/amd64",
+      "image_size_bytes": 78984144,
+      "archive_sha256": "e668619be615934d0e02988f179da503c906b76170c6e720c03b03d4cea2a807",
+      "archive_bytes": 79004160,
+      "archive_removed": true,
+      "scans": {
+        "full": {
+          "exit": 1,
+          "report_sha256": "cb5b1a58b2b9971e36d0594a35e73cf06b303e339edfe9bb4f4de283fb26f318",
+          "report_bytes": 1116828,
+          "metadata_image_id": "sha256:d511440070fdb96943c519bdb0c8ca2df3d88129461560c972bfa65289c96285",
+          "by_severity": {
+            "UNKNOWN": 20,
+            "LOW": 68,
+            "MEDIUM": 72,
+            "HIGH": 51,
+            "CRITICAL": 0
+          },
+          "occurrences": 211,
+          "unique_ids": 112,
+          "private_report_name": "api-full.json"
+        },
+        "gate": {
+          "exit": 0,
+          "report_sha256": "428657479df5d3a3a17cb78f00e7a9be961f337a6436ee39608c78f4c09c3355",
+          "report_bytes": 397276,
+          "metadata_image_id": "sha256:d511440070fdb96943c519bdb0c8ca2df3d88129461560c972bfa65289c96285",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "occurrences": 0,
+          "unique_ids": 0,
+          "private_report_name": "api-gate.json"
+        }
+      },
+      "source": {
+        "revision": "d25b4c612f089db665c22d7aeca24452e9ab36ec",
+        "scope": "Clean committed merged backend archive; all109 API Python runtime files independently matched before recovery",
+        "runtime_python_manifest_sha256": "4847b0771bdd0dcf3876f211d80a8cf217c48bfd26333152c3d8fc92a2f0bbaf"
+      }
+    },
+    {
+      "component": "worker",
+      "requested_ref": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+      "local_object_id": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+      "image_config_id": "sha256:1e51270cedcd11c37f52f1750aef533e62bfb2fabc7fb0e7b635c01aa99cf0f4",
+      "platform": "linux/amd64",
+      "image_size_bytes": 50821763,
+      "archive_sha256": "5c0623a071eb71d5d60cc4fa474f849f5d029f204cc1e252092a57a6ac42d160",
+      "archive_bytes": 50842112,
+      "archive_removed": true,
+      "scans": {
+        "full": {
+          "exit": 1,
+          "report_sha256": "99fa6fc4a042d4618bb333289ead6c9d00ba661fad316a4f265b2a3a2f088778",
+          "report_bytes": 1095102,
+          "metadata_image_id": "sha256:1e51270cedcd11c37f52f1750aef533e62bfb2fabc7fb0e7b635c01aa99cf0f4",
+          "by_severity": {
+            "UNKNOWN": 20,
+            "LOW": 68,
+            "MEDIUM": 72,
+            "HIGH": 51,
+            "CRITICAL": 0
+          },
+          "occurrences": 211,
+          "unique_ids": 112,
+          "private_report_name": "worker-full.json"
+        },
+        "gate": {
+          "exit": 0,
+          "report_sha256": "808b3f87ef7f009e55dc296f998050d1e14c59e3b970eb3399a084edfd588135",
+          "report_bytes": 375550,
+          "metadata_image_id": "sha256:1e51270cedcd11c37f52f1750aef533e62bfb2fabc7fb0e7b635c01aa99cf0f4",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "occurrences": 0,
+          "unique_ids": 0,
+          "private_report_name": "worker-gate.json"
+        }
+      },
+      "source": {
+        "revision": "d25b4c612f089db665c22d7aeca24452e9ab36ec",
+        "scope": "Clean committed merged backend archive including secure heartbeat; all11 worker Python runtime files independently matched before recovery",
+        "runtime_python_manifest_sha256": "23dcc0d901292a9f2450f0282f6898a4b77bea49e1df7a399d053031461ec98d"
+      }
+    },
+    {
+      "component": "collector",
+      "requested_ref": "sha256:d43f7fd5324e466b58f865796becdb0bce5ea0b6e5b73e4ec9bbe42dceb54b6e",
+      "local_object_id": "sha256:d43f7fd5324e466b58f865796becdb0bce5ea0b6e5b73e4ec9bbe42dceb54b6e",
+      "image_config_id": "sha256:4f2bf1a0b4aaf4baf70fe4f3b01d79a32ed079344804c294449d0822da22bd0e",
+      "platform": "linux/amd64",
+      "image_size_bytes": 67490860,
+      "archive_sha256": "a86ab367307b2b23cc4f75afe5b660b7c2c832245352e022ecfe4437e1433c64",
+      "archive_bytes": 67513856,
+      "archive_removed": true,
+      "scans": {
+        "full": {
+          "exit": 1,
+          "report_sha256": "60163c098e73150c232fa17cae8a458e7c462b4f6b0a2c7b2b890e5628228a82",
+          "report_bytes": 1395034,
+          "metadata_image_id": "sha256:4f2bf1a0b4aaf4baf70fe4f3b01d79a32ed079344804c294449d0822da22bd0e",
+          "by_severity": {
+            "UNKNOWN": 20,
+            "LOW": 89,
+            "MEDIUM": 122,
+            "HIGH": 56,
+            "CRITICAL": 0
+          },
+          "occurrences": 287,
+          "unique_ids": 142,
+          "private_report_name": "collector-full.json"
+        },
+        "gate": {
+          "exit": 0,
+          "report_sha256": "5ee2fbebeb4eae4213c8be7c42ca5340bee086a974744c81121573dfd19a6ced",
+          "report_bytes": 443864,
+          "metadata_image_id": "sha256:4f2bf1a0b4aaf4baf70fe4f3b01d79a32ed079344804c294449d0822da22bd0e",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "occurrences": 0,
+          "unique_ids": 0,
+          "private_report_name": "collector-gate.json"
+        }
+      },
+      "source": {
+        "scope": "Previously independently verified final E5 collector build, not rebuilt or repulled for this audit",
+        "prior_evidence": "2026-12-20-identity-foundation.json",
+        "build_sources_manifest_sha256": "aad68d555c1a5cdd9306e17aa997a3b13afb1173a935fd65908c82e5f5800e5e"
+      }
+    },
+    {
+      "component": "ui",
+      "requested_ref": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+      "local_object_id": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+      "image_config_id": "sha256:1883d55ee9a4283556dadff8e0e0de6122ce81981cd5502dba197158a17b51cc",
+      "platform": "linux/amd64",
+      "image_size_bytes": 29940765,
+      "archive_sha256": "db265433810d930eac0cc152fc4cd8dd4f2582cc89c18451213e235739cc5ce1",
+      "archive_bytes": 29963776,
+      "archive_removed": true,
+      "scans": {
+        "full": {
+          "exit": 0,
+          "report_sha256": "a56868792da245693c92d9aad719a7b61b09589b4dc9535324a3a2ba5b10e12c",
+          "report_bytes": 178673,
+          "metadata_image_id": "sha256:1883d55ee9a4283556dadff8e0e0de6122ce81981cd5502dba197158a17b51cc",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "occurrences": 0,
+          "unique_ids": 0,
+          "private_report_name": "ui-full.json"
+        },
+        "gate": {
+          "exit": 0,
+          "report_sha256": "36a42042d7f4372a9dc38db0df5fd8fad85b39387a98dbf4180be8b06394ed77",
+          "report_bytes": 178673,
+          "metadata_image_id": "sha256:1883d55ee9a4283556dadff8e0e0de6122ce81981cd5502dba197158a17b51cc",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "occurrences": 0,
+          "unique_ids": 0,
+          "private_report_name": "ui-gate.json"
+        }
+      },
+      "source": {
+        "base_revision": "0028237ca10c2e8d4ca02c45dcc44badeef65cf0",
+        "scope": "Final exact independently accepted inventoryv3 + RUNv2 + committed E5 and global theme",
+        "inventory_manifest_sha256": "3ed0b11e731a1dd36b777d4065dae919e0d1307085dd54af3c1305818e9a4937",
+        "run_manifest_sha256": "5d261fd0d201493265104fa770ada6358232d4d803a4a23985f11d22c6738900",
+        "context_sha256": "997ef2917f7835911ff26b18b5466289d58739e2ce1a53f9827dd00e5b9207c0",
+        "root_source_runtime_verification_sha256": "2a114229ed35d78ae08891fdb0d234d42df2b1d54f544bc8420fc72a78f6a4aa",
+        "root_verification": "191 clean build inputs matched accepted context; all46 application dist files matched runtime. Expected upstream Nginx50x vendor file retained."
+      }
+    },
+    {
+      "component": "traefik",
+      "requested_ref": "traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+      "local_object_id": "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+      "image_config_id": "sha256:2a571719e34b95bef2c4a449f503f73547829fbacdc9eb96f4035f18eb3f0634",
+      "platform": "linux/amd64",
+      "image_size_bytes": 64671289,
+      "archive_sha256": "e46c19bdfae033a047637025d7b4fc18257d3105877194abcafca5e35cac64ec",
+      "archive_bytes": 65943552,
+      "archive_removed": true,
+      "scans": {
+        "full": {
+          "exit": 1,
+          "report_sha256": "9d03938ff43f4fd8fd5218ea9387d5757248f1ac9ca807be42463659745ac228",
+          "report_bytes": 412180,
+          "metadata_image_id": "sha256:2a571719e34b95bef2c4a449f503f73547829fbacdc9eb96f4035f18eb3f0634",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 3,
+            "MEDIUM": 6,
+            "HIGH": 3,
+            "CRITICAL": 0
+          },
+          "occurrences": 12,
+          "unique_ids": 4,
+          "private_report_name": "traefik-full.json"
+        },
+        "gate": {
+          "exit": 1,
+          "report_sha256": "d9819797cd6b405ec406f41aedfb318f0407397feb2fba4cb0acec68256ff190",
+          "report_bytes": 391054,
+          "metadata_image_id": "sha256:2a571719e34b95bef2c4a449f503f73547829fbacdc9eb96f4035f18eb3f0634",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 3,
+            "CRITICAL": 0
+          },
+          "occurrences": 3,
+          "unique_ids": 1,
+          "private_report_name": "traefik-gate.json",
+          "findings": [
+            {
+              "id": "CVE-2026-124747",
+              "package": "busybox",
+              "installed": "1.38.0-r9",
+              "fixed": "1.38.0-r12",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-124747",
+              "package": "busybox-binsh",
+              "installed": "1.38.0-r9",
+              "fixed": "1.38.0-r12",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-124747",
+              "package": "ssl_client",
+              "installed": "1.38.0-r9",
+              "fixed": "1.38.0-r12",
+              "severity": "HIGH"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "component": "postgres",
+      "requested_ref": "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+      "local_object_id": "sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+      "image_config_id": "sha256:aaedd39cfb96d19ad2b279709e36360b25a6e1fd6251e65979eb71d3e96dd021",
+      "platform": "linux/amd64",
+      "image_size_bytes": 169995769,
+      "archive_sha256": "4a03562efb89489fb7ba5f27cc4501a59ed422aa3a07702c55b984f1bf504044",
+      "archive_bytes": 176465920,
+      "archive_removed": true,
+      "scans": {
+        "full": {
+          "exit": 1,
+          "report_sha256": "dd5ebaa5937b5e0d750e65af45c2f32222f826442e04fd2b6a75c536e75e9a0a",
+          "report_bytes": 2510284,
+          "metadata_image_id": "sha256:aaedd39cfb96d19ad2b279709e36360b25a6e1fd6251e65979eb71d3e96dd021",
+          "by_severity": {
+            "UNKNOWN": 23,
+            "LOW": 154,
+            "MEDIUM": 198,
+            "HIGH": 103,
+            "CRITICAL": 2
+          },
+          "occurrences": 480,
+          "unique_ids": 240,
+          "private_report_name": "postgres-full.json"
+        },
+        "gate": {
+          "exit": 1,
+          "report_sha256": "bee20722dd9609c2cbc65c78be1a4e827fa75f7c623e51bea73cd2edeef93383",
+          "report_bytes": 1052115,
+          "metadata_image_id": "sha256:aaedd39cfb96d19ad2b279709e36360b25a6e1fd6251e65979eb71d3e96dd021",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 30,
+            "CRITICAL": 1
+          },
+          "occurrences": 31,
+          "unique_ids": 31,
+          "private_report_name": "postgres-gate.json",
+          "findings": [
+            {
+              "id": "CVE-2025-61726",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.24.12, 1.25.6",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2025-61729",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.24.11, 1.25.5",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2025-68121",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.24.13, 1.25.7, 1.26.0-rc.3",
+              "severity": "CRITICAL"
+            },
+            {
+              "id": "CVE-2026-111943",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.10, 1.27.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-25679",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.8, 1.26.1",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-27145",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.11, 1.26.4",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-32280",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.9, 1.26.2",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-32281",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.9, 1.26.2",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-32283",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.9, 1.26.2",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-33811",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.10, 1.26.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-33814",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.10, 1.26.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-33818",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-39820",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.10, 1.26.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-39821",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-39822",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.12, 1.26.5, 1.27.0-rc.2",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-39836",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.10, 1.26.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-42499",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.10, 1.26.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-42504",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.11, 1.26.4",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-56853",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-56858",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-56859",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-56860",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-56862",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-78667",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.9, 1.27.2",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-78669",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.9, 1.27.2",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-97031",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.9, 1.27.2",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-97044",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.12, 1.27.5",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-97047",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.12, 1.27.5",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-97048",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.12, 1.27.5",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-97049",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.12, 1.27.5",
+              "severity": "HIGH"
+            },
+            {
+              "id": "CVE-2026-97053",
+              "package": "stdlib",
+              "installed": "v1.24.6",
+              "fixed": "1.26.12, 1.27.5",
+              "severity": "HIGH"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "component": "redis",
+      "requested_ref": "redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+      "local_object_id": "sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+      "image_config_id": "sha256:ecbf5f004271802de91b6274f9e05aebcab31a7a82cd448a420c506f1733a1f7",
+      "platform": "linux/amd64",
+      "image_size_bytes": 58984704,
+      "archive_sha256": "9f8890dc21142bfc9a3cfa807579c733174b1b80ce00183ea66c801cc940fb79",
+      "archive_bytes": 61029888,
+      "archive_removed": true,
+      "scans": {
+        "full": {
+          "exit": 1,
+          "report_sha256": "04bd5323bf18f4d8a6ac3299926ac1da5f956fe89c11e6f44922c4b9b4272a02",
+          "report_bytes": 1027036,
+          "metadata_image_id": "sha256:ecbf5f004271802de91b6274f9e05aebcab31a7a82cd448a420c506f1733a1f7",
+          "by_severity": {
+            "UNKNOWN": 20,
+            "LOW": 66,
+            "MEDIUM": 71,
+            "HIGH": 50,
+            "CRITICAL": 0
+          },
+          "occurrences": 207,
+          "unique_ids": 112,
+          "private_report_name": "redis-full.json"
+        },
+        "gate": {
+          "exit": 0,
+          "report_sha256": "bf001f6c3a22a401dcd463968d6c5807f56196eb3d4b21e4d18bd9c9f2c38746",
+          "report_bytes": 325712,
+          "metadata_image_id": "sha256:ecbf5f004271802de91b6274f9e05aebcab31a7a82cd448a420c506f1733a1f7",
+          "by_severity": {
+            "UNKNOWN": 0,
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "occurrences": 0,
+          "unique_ids": 0,
+          "private_report_name": "redis-gate.json"
+        }
+      }
+    }
+  ],
+  "result": {
+    "infrastructure_errors": [],
+    "fixable_high_critical_gate_failed_images": [
+      "traefik",
+      "postgres"
+    ],
+    "all_application_image_gate_passed": true,
+    "all_stack_gate_passed": false,
+    "upstream_decisions_required": [
+      "Traefik3.8.3 retains3HIGH BusyBox matches for CVE-2026-124747; scanner fixed version1.38.0-r12 vs installed1.38.0-r9.",
+      "PostgreSQL19.0 retains30HIGH+1CRITICAL Go stdlib matches in startup helper gosu. Full PostgreSQL report also retains unfixed/other findings (103HIGH+2CRITICAL total).",
+      "Preserve visible service gate failures and package-specific upstream/mitigation decisions before intended rollout. Prior bounded source triage does not establish non-exploitability or replace a reachability campaign."
+    ],
+    "unfiltered_findings": "Full scans retain lower severities and unfixed findings. Application/API-worker-collector51/51/56HIGH findings remain despite zero fixable gate matches; UI has zero in this database."
+  },
+  "independent_review": {
+    "reviewer": "Separate root agent",
+    "scope": "Independently parsed all14 raw reports; recomputed severity counts; verified declared SHA256/report config identity; exit0 iff zero reported vulnerabilities for full/gate; all7archives removed; database unchanged and no infrastructure errors.",
+    "limitation": "This validates audit artifact integrity and reported results, not exploitability or legal/all-stack release clearance."
+  },
+  "preserved_preparation_failures": [
+    {
+      "attempt": "01",
+      "scope": "Audit harness preparation failure, not product failure or scan pass",
+      "reason": "Fresh public database download exceeded initial256MiB/tmp tmpfs. No image exports or scans executed.",
+      "summary_sha256": "bf6f3eeb7b4fc93e2c3f3259577100391e693b719a8ceb7fbe96d62b0440e3ee",
+      "download_exit": 1,
+      "download_error": null,
+      "download_log_sha256": "d52dafaff0cce77df63f181e9b4338482d8deae11923fc6d4050b4a8068c1f3a",
+      "images_scanned": 0,
+      "original_evidence_retained_privately": true
+    },
+    {
+      "attempt": "02",
+      "scope": "Audit harness preparation failure, not product failure or scan pass",
+      "reason": "Fresh download exceeded initial1.5GiB monitored DB-file cap. No image exports or scans executed.",
+      "summary_sha256": "2ea0be779996c38389652879019b627c1bc53d9823bc90e333a6e8cdf30e1d25",
+      "download_exit": -9,
+      "download_error": "artifact_limit_exceeded",
+      "download_log_sha256": "b3db707992b3e8ded9ae7b98ee117498e61d0ba5ddb766898aa1357d0a1c2434",
+      "images_scanned": 0,
+      "original_evidence_retained_privately": true
+    }
+  ],
+  "cleanup": {
+    "all_owned_resources_absent": true,
+    "exact_owner_label_queries": 3,
+    "scratch_archives_removed": true,
+    "raw_reports_and_databases_preserved_privately": true,
+    "cleanup_proof_sha256": "586477fcb881732185e1b324fb3bbb8d28d509cc9556d7db603c529e9f8cbafd",
+    "no_existing_resources_removed": true
+  },
+  "license_and_tool_inputs": {
+    "scope": "Version/notice input register; no license election, changed service terms, redistribution authorization, or complete native legal clearance. Existing dependency/license maintenance evidence remains applicable.",
+    "redis_options_previously_reviewed": [
+      "RSALv2",
+      "SSPLv1",
+      "AGPLv3"
+    ],
+    "redis_no_license_elected": true,
+    "existing_license_evidence": "2026-12-03-latest-images-licenses.json",
+    "browser_tool": {
+      "state": "Built locally for separately authorized bounded handoff; not published or executed as a browser acceptance pass",
+      "image_id": "sha256:d49ad4f4be816df86164d7c2ebbf2bac7cc03ac138d4f10d6269596b21bb106d",
+      "platform": "linux/amd64",
+      "base": "mcr.microsoft.com/playwright@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579",
+      "node": "v26.13.1",
+      "source_files": {
+        ".dockerignore": "b0964346914cfc8035a831053273daef6bf4c0bb30102aea29f3da8d2ae702b1",
+        "package-lock.json": "f39267979e803608c86a990731c62a9287782e7271d8d3a5b1dd2177592ce99f",
+        "Dockerfile": "275c5cede4f689834cda9b76a4ba5c5fdf31fa6a2c01f4a3d980e3118207424c",
+        "package.json": "f62481bf97bb3c2392710afc5b92001379a8ac92de8e89819b7a6d0dbfed6a1b"
+      },
+      "source_unchanged": true,
+      "runtime_package_lock_match": true,
+      "installed_packages": [
+        {
+          "name": "playwright",
+          "version": "1.65.1",
+          "license": "Apache-2.0",
+          "texts": [
+            {
+              "name": "LICENSE",
+              "bytes": 11601,
+              "sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb"
+            },
+            {
+              "name": "NOTICE",
+              "bytes": 254,
+              "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
+            }
+          ]
+        },
+        {
+          "name": "playwright-core",
+          "version": "1.65.1",
+          "license": "Apache-2.0",
+          "texts": [
+            {
+              "name": "LICENSE",
+              "bytes": 11601,
+              "sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb"
+            },
+            {
+              "name": "NOTICE",
+              "bytes": 254,
+              "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
+            }
+          ]
+        }
+      ],
+      "engine_executable_presence": {
+        "chromium": true,
+        "firefox": true,
+        "webkit": true
+      },
+      "build_log_sha256": "a9f66a30609a82710aa62e4f7103b4ee8e155ced3a2c8865cee201fe7a3f2ea8",
+      "build_result_sha256": "98962d54f0aaf3d4aa7590433befe1ed582a7cb22171725c52a51f7cd25c1035",
+      "runtime_license_proof_sha256": "41aa758e2fb4f75212e718cbbfdf7e68795ccfc2d6a3827e7affb5ffcb7e629f",
+      "runtime_source_proof_sha256": "e2de0b2789dae1e644fe6d08c0d3c663f12c0b73734954df286513556ee6f8ce",
+      "limits": "Installed package notices/engine-file presence only; no browser launch or claim that all browser/OS packages use Apache terms."
+    }
+  },
+  "limitations": [
+    "Linux/amd64 only; vulnerability-only Trivy coverage and database snapshot, not secret/misconfiguration/license scanning or proof of non-exploitability.",
+    "Local exact candidates only; no GHCR pull or published image equivalence proof; UI source is explicitly accepted private overlays atop its recorded committed base.",
+    "Fresh scan evidence does not remove unfixed operating-system findings or justify suppression of known official-service gates.",
+    "No product/source/config change, deployment, recipient contact, tag, or push performed by this audit."
+  ]
+}

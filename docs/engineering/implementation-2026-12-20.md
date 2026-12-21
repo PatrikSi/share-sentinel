@@ -7,7 +7,7 @@ This is the live completion ledger. `pending` and `in progress` are not completi
 | Unit | Scope | Status / evidence |
 |---|---|---|
 | A1 | Report freshness and bounded auth invariants; remove unused vulnerable dependency | Verified in scope: f8481f5 report/response policy and 3255f4d unused-dependency removal; focused independent reviews complete |
-| A2 | Service/runtime patches, digest updates and persistence compatibility | Verified in scope: 3255f4d native Linux locks/builds/audits; native Windows/live WAM and intended deployment remain limits |
+| A2 | Service/runtime patches, digest updates and persistence compatibility | Verified local scope: 3255f4d upgrades/persistence and final exact application-image fixable HIGH/CRITICAL gates pass. Official PostgreSQL30HIGH/1CRITICAL and Traefik3HIGH remain unsuppressed; native Windows/live WAM, registry publication and intended deployment remain limits. [Final image evidence](evidence/2026-12-21-final-images.json) |
 | A3 | Reproducible dependency locks, audit/tool/cache keys, scheduled advisory checks | Verified in scope: 3255f4d native Linux locks/builds/audits; native Windows/live WAM and intended deployment remain limits |
 | A4 | Compatible runtime/framework maintenance and explicit major-upgrade decisions | Python maintenance committed3255f4d; UI React19/Tailwind4/currenttooling migrated with234tests and independentfinalreview; retained client/framework decisions documented |
 | A5 | Password-library compatibility and Windows collector support validation | Hash compatibility verified in 3255f4d; Windows3.15 candidate CI added, no local Windows/WAM pass |
