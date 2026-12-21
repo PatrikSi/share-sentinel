@@ -1,0 +1,606 @@
+{
+  "schema_version": 1,
+  "scope": "Final local immutable-image Compose/bootstrap/doctor/routing/ordinary ingest/SharePoint item-history/HTTP production-posture/collectorCLI smoke",
+  "status": "verified-in-scope",
+  "source_revision": "d1597a3a5e80f6364f0cee19c9bf09699a4c5fe7",
+  "source_archive_sha256": "d482ae13cef032a3015aeb6dc4381aa3642acf5d5620c3d58963beac4eb3864d",
+  "source_inputs": {
+    "bootstrap.sh": "385036acee5d117b97bfcba0f6ed57e18a3e818cf296783874451d1cdc5e7eb4",
+    "docker-compose.yml": "37d2437698fb5b279eb7c673b3ca2d2e9e3518b6c7c2f75ef7ae1608f8bef307",
+    "docker-compose.dev.yml": "1bebd35d44a30141b4aeb7120d5d01cc8b62c1dd5c9dc39ce810e8674e841a38",
+    "deploy/traefik/routes.yml": "880fd3cea04a282c3812c4aec4acbc1188be21a0106983f0c1afaf6382dcd3f4",
+    "scripts/doctor.sh": "0f0022f18bd8404c25c1cde6bbe820abf9701ff6ca2e1883e7b7f786c99e0806",
+    "scripts/smoke-routes.sh": "44a0a5bb24ca031524c4e999df69f36d6d3058591dfc80c6b5585905a500c694",
+    "scripts/smoke-ingest.sh": "6479055d0d5fb04149bdf8d83f7a79c3760680591157e4e45df7d026422fc319",
+    "scripts/smoke-sharepoint-ingest.sh": "b952ae34bfb359597511f10b3c7743693fe4dc4665b59968aded05208e01b96b",
+    "scripts/smoke-production.sh": "b11fb0cf5e2a8d1d38b994bff5598a1b134c1f2678038ad85743dc3782886b2b",
+    "scripts/validate-ndjson.py": "28b1fe82b9af42ef0bcf8cedc8142b355c52b1ad73f6495cba66c693cf5b4513",
+    "scripts/check-compose-hardening.sh": "9dfe50a8c326f09460ec7e380f79bdcc76b7f15bbd26d13a1eb87b280d2a1067",
+    "scripts/check-ui-shell.sh": "f7ef8e7565f302b011bea564792464270320b32b6824112cf3e331bf09ce58fa",
+    "examples/sample-artifact.json": "fe329e480baa49b40f3e47bdf51be93e0ba92104a18b35e7531f83f2e171619e",
+    "examples/sample-sharepoint-baseline.ndjson": "2c7cc9c750bea3d045882db941add74b339bac5286eee41720e33e09c2353bf8",
+    "examples/sample-sharepoint-current.ndjson": "40d8eaaff6c1b4e3bd7ce2ee783f159a1b2b83d8dbd3170e698def3c3b74a9c8"
+  },
+  "images": {
+    "api": {
+      "local_object_id": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+      "architecture": "amd64",
+      "os": "linux",
+      "user": "app"
+    },
+    "worker": {
+      "local_object_id": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+      "architecture": "amd64",
+      "os": "linux",
+      "user": "app"
+    },
+    "collector": {
+      "local_object_id": "sha256:d43f7fd5324e466b58f865796becdb0bce5ea0b6e5b73e4ec9bbe42dceb54b6e",
+      "architecture": "amd64",
+      "os": "linux",
+      "user": "collector"
+    },
+    "ui": {
+      "local_object_id": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+      "architecture": "amd64",
+      "os": "linux",
+      "user": "10001:10001"
+    }
+  },
+  "service_images": {
+    "gateway": {
+      "reference": "traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+      "local_object_id": "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09"
+    },
+    "db": {
+      "reference": "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+      "local_object_id": "sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6"
+    },
+    "redis": {
+      "reference": "redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+      "local_object_id": "sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a"
+    }
+  },
+  "image_identity_limit": "Docker inspect local object IDs identify selected local manifest/index objects. They are not relabelled as exported OCIconfig IDs or published/deployed artifacts.",
+  "prepared_sha256": "777e337518b73a5b2f71487544970dddab82cb932060bbab4fa4457ffca470cd",
+  "command_plan_sha256": "731a978f3b6fa1dbd1766f2fed32b41b6aebf3509675ce9a4497670b0a1e3407",
+  "coordinator": {
+    "introduced": "New private default-inert coordinator; the existing CI/Compose/smoke operational commands remain unchanged. The earlier preparation-only no-new-harness wording is superseded.",
+    "sha256": "18a7915d83a6e9a34b5866619f6f0179605d100ced88faf496ea3e0c040ad497",
+    "independent_review": "Root read initial full coordinator and exact later deltas, approved finalv4 before execution.",
+    "default_inert_exit": 0,
+    "default_inert_log_sha256": "d2e0de23b7796b39590db90cc571dfc7ba04769114dfe431c2a63a8432403b13",
+    "guard": "Explicit --execute and actual root/API-owner quiet release before startup; hash-bound source/env/plan; no parent application credentials."
+  },
+  "execution": {
+    "result_sha256": "efdf8c5c9df155ac9fd05fceec69fdb566247456a5ad114184c82ad19ac7fba1",
+    "seconds": 134.674,
+    "all_operational_exit_codes": 0,
+    "deadline_output_violations": 0,
+    "steps": [
+      {
+        "name": "gateway-public-bind-read",
+        "argv": [
+          "docker",
+          "run",
+          "--rm",
+          "--pull=never",
+          "--name",
+          "ss-final-smoke-9d0fd48a7c0c-gateway-bind-read",
+          "--label",
+          "io.share-sentinel.final-compose-smoke=9d0fd48a-7c0c-49e1-ab14-699a07e91e36",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--cpus",
+          "0.5",
+          "--memory",
+          "64m",
+          "--memory-swap",
+          "64m",
+          "--pids-limit",
+          "64",
+          "--mount",
+          "type=bind,source=/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/deploy/traefik,target=/etc/traefik/dynamic,readonly",
+          "--entrypoint",
+          "/bin/sh",
+          "traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+          "-ec",
+          "test -x /etc/traefik/dynamic && test -r /etc/traefik/dynamic/routes.yml && test -s /etc/traefik/dynamic/routes.yml && head -c 1 /etc/traefik/dynamic/routes.yml >/dev/null"
+        ],
+        "exit_code": 0,
+        "seconds": 0.351,
+        "log": "004-gateway-public-bind-read.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "log_bytes": 0
+      },
+      {
+        "name": "compose-up-development",
+        "argv": [
+          "docker",
+          "compose",
+          "--project-name",
+          "ss-final-smoke-9d0fd48a7c0c-dev",
+          "--env-file",
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/development.env",
+          "-f",
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/docker-compose.yml",
+          "-f",
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/images-and-isolation.override.json",
+          "up",
+          "--detach",
+          "--no-build",
+          "--pull",
+          "never",
+          "--wait",
+          "--wait-timeout",
+          "180"
+        ],
+        "exit_code": 0,
+        "seconds": 51.496,
+        "log": "008-compose-up-development.log",
+        "log_sha256": "176942787551c6d780ef1312725fa9aab5c8a83acf38803ff21e17cbce092071",
+        "log_bytes": 4525
+      },
+      {
+        "name": "doctor-development",
+        "argv": [
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/scripts/doctor.sh",
+          "--url",
+          "http://localhost:32897"
+        ],
+        "exit_code": 0,
+        "seconds": 1.053,
+        "log": "028-doctor-development.log",
+        "log_sha256": "42ed81867332dfd7d21e049e7fc55bcb6106a56a1dd8fda699fdd45dbe6a457c",
+        "log_bytes": 798
+      },
+      {
+        "name": "routes-development",
+        "argv": [
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/scripts/smoke-routes.sh",
+          "http://localhost:32897"
+        ],
+        "exit_code": 0,
+        "seconds": 0.151,
+        "log": "029-routes-development.log",
+        "log_sha256": "6e30b13716e8be903654ac3488cd9f657d9bf2f9c3895176109aeee740308d3c",
+        "log_bytes": 109
+      },
+      {
+        "name": "ingest-development",
+        "argv": [
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/scripts/smoke-ingest.sh",
+          "http://localhost:32897",
+          "admin@example.com"
+        ],
+        "exit_code": 0,
+        "seconds": 1.505,
+        "log": "030-ingest-development.log",
+        "log_sha256": "7a3b6fb4606aea3e3a4859a4975f41afbca98e7ee9acf9ec4a75458c2e884c51",
+        "log_bytes": 100
+      },
+      {
+        "name": "sharepoint-artifact-ingest-development",
+        "argv": [
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/scripts/smoke-sharepoint-ingest.sh",
+          "http://localhost:32897",
+          "admin@example.com"
+        ],
+        "exit_code": 0,
+        "seconds": 8.876,
+        "log": "031-sharepoint-artifact-ingest-development.log",
+        "log_sha256": "2a8d8e659a6b686eee0fa780dff2d40f627edef17e13056551126adcb881156e",
+        "log_bytes": 170
+      },
+      {
+        "name": "compose-up-production",
+        "argv": [
+          "docker",
+          "compose",
+          "--project-name",
+          "ss-final-smoke-9d0fd48a7c0c-prod",
+          "--env-file",
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/production.env",
+          "-f",
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/docker-compose.yml",
+          "-f",
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/images-and-isolation.override.json",
+          "up",
+          "--detach",
+          "--no-build",
+          "--pull",
+          "never",
+          "--wait",
+          "--wait-timeout",
+          "180"
+        ],
+        "exit_code": 0,
+        "seconds": 51.191,
+        "log": "078-compose-up-production.log",
+        "log_sha256": "5a651a685efda6a7702329b5b2b93fc646c5236c50cd4372727d2a0a758cb6ec",
+        "log_bytes": 4601
+      },
+      {
+        "name": "production-posture-production",
+        "argv": [
+          "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/scripts/smoke-production.sh",
+          "http://127.0.0.1:32898",
+          "sentinel.example.com",
+          "admin@example.com"
+        ],
+        "exit_code": 0,
+        "seconds": 8.272,
+        "log": "098-production-posture-production.log",
+        "log_sha256": "c3d8354b853aecc3f24df8acbf68e6de25c73a2c13cf061e93f604efe5ae29ce",
+        "log_bytes": 276
+      },
+      {
+        "name": "collector-help",
+        "argv": [
+          "docker",
+          "run",
+          "--rm",
+          "--pull=never",
+          "--name",
+          "ss-final-smoke-9d0fd48a7c0c-collector-help",
+          "--label",
+          "io.share-sentinel.final-compose-smoke=9d0fd48a-7c0c-49e1-ab14-699a07e91e36",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--cpus",
+          "1",
+          "--memory",
+          "512m",
+          "--memory-swap",
+          "512m",
+          "--pids-limit",
+          "128",
+          "--tmpfs",
+          "/data:size=64m,mode=0700,uid=10001,gid=10001",
+          "--tmpfs",
+          "/tmp:size=32m,mode=1777",
+          "sha256:d43f7fd5324e466b58f865796becdb0bce5ea0b6e5b73e4ec9bbe42dceb54b6e",
+          "--help"
+        ],
+        "exit_code": 0,
+        "seconds": 0.853,
+        "log": "142-collector-help.log",
+        "log_sha256": "6f5d2d359a250614af7e55eaad675fc39c70802d0b15ae429b3e651a540d23ba",
+        "log_bytes": 9536
+      },
+      {
+        "name": "collector-sharepoint-help",
+        "argv": [
+          "docker",
+          "run",
+          "--rm",
+          "--pull=never",
+          "--name",
+          "ss-final-smoke-9d0fd48a7c0c-collector-sharepoint-help",
+          "--label",
+          "io.share-sentinel.final-compose-smoke=9d0fd48a-7c0c-49e1-ab14-699a07e91e36",
+          "--network",
+          "none",
+          "--read-only",
+          "--cap-drop",
+          "ALL",
+          "--security-opt",
+          "no-new-privileges:true",
+          "--cpus",
+          "1",
+          "--memory",
+          "512m",
+          "--memory-swap",
+          "512m",
+          "--pids-limit",
+          "128",
+          "--tmpfs",
+          "/data:size=64m,mode=0700,uid=10001,gid=10001",
+          "--tmpfs",
+          "/tmp:size=32m,mode=1777",
+          "sha256:d43f7fd5324e466b58f865796becdb0bce5ea0b6e5b73e4ec9bbe42dceb54b6e",
+          "sharepoint",
+          "--help"
+        ],
+        "exit_code": 0,
+        "seconds": 0.953,
+        "log": "143-collector-sharepoint-help.log",
+        "log_sha256": "4fe304418718b2ab0610cf502cf8de33c8a403a5f009e5c0e766097af9ac3990",
+        "log_bytes": 11882
+      }
+    ],
+    "health": {
+      "development": {
+        "gateway": {
+          "image_reference": "traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+          "container_image_field": "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "ui": {
+          "image_reference": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+          "container_image_field": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "api": {
+          "image_reference": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+          "container_image_field": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "worker": {
+          "image_reference": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+          "container_image_field": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "bootstrap": {
+          "image_reference": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+          "container_image_field": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+          "state": "exited",
+          "health": null,
+          "exit_code": 0
+        },
+        "db": {
+          "image_reference": "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+          "container_image_field": "sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "redis": {
+          "image_reference": "redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+          "container_image_field": "sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        }
+      },
+      "production": {
+        "gateway": {
+          "image_reference": "traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+          "container_image_field": "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "ui": {
+          "image_reference": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+          "container_image_field": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "worker": {
+          "image_reference": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+          "container_image_field": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "api": {
+          "image_reference": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+          "container_image_field": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "bootstrap": {
+          "image_reference": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+          "container_image_field": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+          "state": "exited",
+          "health": null,
+          "exit_code": 0
+        },
+        "db": {
+          "image_reference": "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+          "container_image_field": "sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        },
+        "redis": {
+          "image_reference": "redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+          "container_image_field": "sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+          "state": "running",
+          "health": "healthy",
+          "exit_code": 0
+        }
+      }
+    },
+    "doctor": {
+      "failures": 0,
+      "warnings": 0
+    },
+    "ordinary_ingest": {
+      "state": "COMPLETE asserted by unchanged smoke",
+      "endpoints": 3,
+      "resources": 3,
+      "items": 6,
+      "collection_errors": 1,
+      "source": "examples/sample-artifact.json"
+    },
+    "sharepoint_artifact_ingest": {
+      "state": "both COMPLETE; materialized comparison complete asserted",
+      "diff_moves": 2,
+      "materialized_item_renames": 2,
+      "removed_items": 1,
+      "item_history_exact": true,
+      "resource_aggregate_summary_exact": false,
+      "scope": "Synthetic baseline/current artifact fields, paths and exact item-history API contract; no provider request or E1/E3/E5 GUI proof."
+    },
+    "production_http_posture": {
+      "health": 200,
+      "ready": 200,
+      "host_isolation": 404,
+      "artifact_intermediate": 401,
+      "artifact_inflight": 429,
+      "artifact_body_limit": 413,
+      "default_body_limit": 413,
+      "ui_body_limit": 413,
+      "docs": 404,
+      "ui": 200,
+      "secure_cookies": 3,
+      "cors": 200
+    },
+    "collector": "Two network-none Linux CLI import/help invocations only; no collection or nativeWindows/WAM claim."
+  },
+  "isolation": {
+    "source_bind_review": {
+      "all_rendered_source_binds": [
+        {
+          "service": "gateway",
+          "source": "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/deploy/traefik",
+          "target": "/etc/traefik/dynamic",
+          "read_only": true,
+          "cap_drop": [
+            "ALL"
+          ],
+          "cap_add": []
+        }
+      ],
+      "gateway_image_user": "",
+      "gateway_user_meaning": "empty imageUser means default rootUID0, with ALL capabilities dropped by Compose",
+      "other_source_binds": "none; API/worker/bootstrap use fresh named volumes, UI is baked, collectorCLI uses tmpfs only",
+      "outer_root_mode": "0o700",
+      "public_bind_root": "/tmp/share-sentinel-implementation-20261220/final-compose-smoke-preparation-v4/source/deploy/traefik",
+      "modes": [
+        {
+          "relative": ".",
+          "mode": 493,
+          "uid": 1000,
+          "gid": 1000,
+          "directory": true,
+          "readable_traversable_without_DAC_override": true
+        },
+        {
+          "relative": "routes.yml",
+          "mode": 420,
+          "uid": 1000,
+          "gid": 1000,
+          "directory": false,
+          "readable_traversable_without_DAC_override": true
+        }
+      ]
+    },
+    "networks": "Shipping edge bridge; control/data internal. Only gateway ephemeral127.0.0.1 ports published. No API/DB/Redis/worker ports exposed.",
+    "resource_caps": "Per service<=2CPU/2GiB/128PIDs; smaller declared caps for gateway/UI/Redis/CLI. Restricted application/gateway caps unchanged; stateful base capabilities inclSETPCAP preserved.",
+    "private_files": "Outer fixture0700, generated environments/captures0600. Only nonsecret tracked public Traefik subtree0755/0644.",
+    "profiles": "Notifications and Compose collector inactive; standalone collector help only.",
+    "execution_policy": "No builds/pulls, real.env, customer input, provider calls, sharedPG/Redis, timing campaign, native2449 rerun or existing deployments."
+  },
+  "cleanup": {
+    "complete": true,
+    "tracked_resource_counts": {
+      "container": 14,
+      "volume": 10,
+      "network": 6
+    },
+    "tracked_scope": "14servicecontainers/10volumes/6networks across two fresh sequential projects; three transient --rm bind/help invocations recorded separately as command results.",
+    "phase_postchecks": [
+      {
+        "project": "ss-final-smoke-9d0fd48a7c0c-dev",
+        "remaining": {
+          "container": [],
+          "volume": [],
+          "network": []
+        }
+      },
+      {
+        "project": "ss-final-smoke-9d0fd48a7c0c-prod",
+        "remaining": {
+          "container": [],
+          "volume": [],
+          "network": []
+        }
+      },
+      {
+        "project": null,
+        "remaining": {
+          "container": [],
+          "volume": [],
+          "network": []
+        }
+      }
+    ],
+    "final_prefix_counts": {
+      "container": 0,
+      "volume": 0,
+      "network": 0
+    },
+    "additional_readonly_owner_prefix_postcheck": {
+      "container": {
+        "owner": [],
+        "prefix": []
+      },
+      "volume": {
+        "owner": [],
+        "prefix": []
+      },
+      "network": {
+        "owner": [],
+        "prefix": []
+      }
+    },
+    "additional_postcheck_sha256": "f4ce994e40faf33a319caf54701287890e817934a694663a46436fbdde8e2d90",
+    "mechanism": "OwnerUUID+project+recorded exactID checked before removal; fixed standalone intents checked by owner/name/image then removed by exactID if still present; no prune/name-only removal."
+  },
+  "failed_attempts_preserved": [
+    {
+      "attempt": "v2",
+      "result_sha256": "e9db863cf36369d056917a29200f42aa436604a2649ee760e0c69cbed7665a71",
+      "coordinator_sha256": "22962c2e9236095bb18a449c23f04584ee27eb5618be45ff9d555b24ac1956ad",
+      "failure": "gateway is not the expected ephemeral loopback binding",
+      "cleanup_complete": true,
+      "remaining_prefix_counts": {
+        "container": 0,
+        "volume": 0,
+        "network": 0
+      },
+      "classification": "fixture assumption, not application defect",
+      "cause": "Internal-only edge had no host port publication (:0)",
+      "scope": "V2 stopped before doctor; V3 stopped at doctor before route/ingest/production/collector steps. No false pass."
+    },
+    {
+      "attempt": "v3",
+      "result_sha256": "9aa287a436b6493bbc0cde6005d1fa3b6f1a32cd019dd46b8129e8fd95277338",
+      "coordinator_sha256": "887f94ec2f61fa61a3067dfd3fa7fdd89100b2a91fcd795838bf97a996e3b356",
+      "failure": "owned step failed: doctor-development",
+      "cleanup_complete": true,
+      "remaining_prefix_counts": {
+        "container": 0,
+        "volume": 0,
+        "network": 0
+      },
+      "classification": "fixture assumption, not application defect",
+      "cause": "Private archive public bind directory0700UID1000 denied restricted gateway read; provider config unavailable caused404s",
+      "scope": "V2 stopped before doctor; V3 stopped at doctor before route/ingest/production/collector steps. No false pass."
+    }
+  ],
+  "preparation_notes": [
+    "Initial moving-HEAD guard refused before archive/env/resource creation after docs-only HEAD advanced. Final source explicitly pins committedd159 and checks current operational input bytes.",
+    "An omitted imageUser field caused a preparer-only KeyError before runner/resource creation; corrected to default-root representation.",
+    "Public bind preflight verifies same gatewayimage/defaultUID with ALLcaps dropped, networknone, readonly source; no capability restoration."
+  ],
+  "limitations": [
+    "Production checks use HTTP loopback with a production Host header, secure-cookie attributes and CORS; no TLS termination/intended production topology claim.",
+    "This gate validates shell/assets and real API/worker artifact workflows, not final actual application JavaScript/browser E1/E3/E5 flows or accessibility/performance acceptance.",
+    "No live MicrosoftGraph/SMB/NFS/nativeWindows/WAM, published-image pull, HA/capacity/RPO/RTO or uniform five-percent claim.",
+    "Root final native2449, UI448/typecheck/source-runtime/static/runtime-config, final image advisories and matched C1 cohort are separate evidence; no unnecessary rerun or cross-scope pass aggregation."
+  ]
+}

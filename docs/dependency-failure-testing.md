@@ -79,7 +79,7 @@ python -m pytest -q -p no:cacheprovider \
 
 These six opt-in native cases are also selected explicitly by the strict [native gate](reference/testing.md). Independent root replay of the exact worker source passes all457 worker tests, no skips, including the six native cases. [Reviewed extraction/recovery evidence](engineering/evidence/2026-12-20-worker-boundaries.json) and [ADR0015](adr/0015-worker-processing-boundaries.md) record transaction ownership, unchanged algorithms and exact runtime scope.
 
-Final merged-worker backup resume and full cross-feature image validation remain open in the programme ledger. ASGI upload lost-ack/worker-redelivery security tests and operator restore rehearsals retain their own narrower evidence; they are not relabelled as TCP/proxy or production fault campaigns.
+Final merged-worker backup resume is recorded below. ASGI upload lost-ack/worker-redelivery security tests and operator restore rehearsals retain their own narrower evidence; they are not relabelled as TCP/proxy or production fault campaigns. Actual application-browser workflows remain a separate gate.
 
 ## Merged backend backup, recovery and feature acceptance
 
@@ -94,3 +94,13 @@ Two real PostgreSQL-backed login sessions and an actual API Redis rate-limit key
 Observed backup duration is3.226s for38tables/199,247bytes/one artifact reference; fresh restore validation is10.354s for38tables/50rows/11sequences. These are synthetic observations, not production RPO/RTO, zero-loss, throughput or exactly-once recipient guarantees. Five setup attempts are retained as failures, including readiness, pinned Redis entrypoint capability, wrong health route and operator Docker host-bind context; none was relabelled as a product defect or restore pass. The final93.109s rehearsal and ownership-filtered zero-resource cleanup pass.
 
 The same owned stack verifies actual TLS/HMAC webhook retry/delivery, terminal failure and explicit redrive, cancellation, stale destination revisions, policy publication/conflict/preview/history/rollback and completed membership/token denials. UI workflows and live vendor/native Windows behavior remain separate gates; a backend HTTP response is not a browser pass.
+
+## Final Compose, ingest and HTTP posture smoke
+
+The December21 final local image set also passes the unchanged CI operational scripts on two new sequential Compose projects. Development startup/bootstrap, full doctor (zero failures/warnings), routes, ordinary JSON ingest and synthetic SharePoint artifact ingest/comparison pass. A fresh production-style project passes Host isolation, disabled docs, separate artifact/default/UI body limits, two-slot upload admission, secure-cookie attributes and CORS. Collector help and SharePoint help run with no network. [Exact inputs, commands, results and limits](engineering/evidence/2026-12-21-final-compose-smoke.json).
+
+All ten operational commands pass in the134.674s campaign. Ordinary ingest completes with three endpoints/three resources/six items and one expected collection issue. SharePoint proves two moves/two exact item renames/one removal while resource aggregate coverage remains explicitly inexact. Production HTTP checks include404 wrong Host/docs,413 body limits,429 upload admission and three Secure cookie attributes; these are HTTP-loopback posture checks, not TLS termination or intended-deployment acceptance.
+
+The new private default-inert coordinator is independently reviewed; the CI/Compose/smoke commands are unchanged. Two earlier fixture failures remain preserved: an internal-only edge did not publish a host port, and a private archive's0700 public route directory prevented the capabilities-dropped gateway reading configuration. The final fixture restores shipping edge semantics and normalizes only the public tracked Traefik subtree, with a same-image/no-network/caps-dropped read preflight. Existing deployments, secrets and source/image behavior are unchanged.
+
+Fourteen service containers, ten volumes and six networks are removed across both projects; three transient preflight/help invocations exit cleanly. Exact owner/project/ID checks plus independent final owner/prefix queries find zero remaining resources. This verifies local Compose wiring and API/worker artifact workflows; final application JavaScript/browser, live vendor/native Windows, remote publication and retained service advisories remain separate evidence.
