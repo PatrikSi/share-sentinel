@@ -151,7 +151,7 @@ After backing up and reviewing the exact candidate set, repeat with `--apply`. E
 
 Old terminal runs can be pruned with a separate bounded, dry-run-first operator command. It preserves current source run and comparison pointers, newest project/source evidence, queued/running comparisons, active derived-finding evaluation, and the current run/comparison evidence of every non-resolved finding. Apply mode requires the exact confirmation phrase, the fresh dry run's `plan_sha256`, and either `--project-id` or the explicit global acknowledgement `--all-projects`. It revalidates under worker-compatible locks, commits and audits one run at a time, and performs reference-aware artifact cleanup only after database deletion. Every cleanup attempt records its exact outcome; interruption records a distinct terminal batch event when Postgres remains available.
 
-Migration `0020_run_retention_indexes` adds restart-safe concurrent indexes for the artifact pointer and every cascade/set-null path reached by run deletion. Apply it before enabling retention on a populated deployment. This release intentionally does not schedule retention or choose a retention duration. Follow the complete [run-retention runbook](run-retention.md) for candidate review, backup prerequisites, failure recovery, artifact reconciliation, capacity limits, exit codes, and the precise historical evidence that may age out.
+Migration `0020_run_retention_indexes` adds restart-safe concurrent indexes for the artifact pointer and every cascade/set-null path reached by run deletion. Apply it before enabling retention on a populated deployment. The optional [operator lifecycle runner](operator-lifecycle.md) adds explicit schedules, concrete-plan approvals and durable run history; schedules remain disabled by default and the deployment chooses its retention duration. Follow the complete [run-retention runbook](run-retention.md) for candidate review, backup prerequisites, failure recovery, artifact reconciliation, capacity limits, exit codes, and the precise historical evidence that may age out.
 
 ## Recovery playbooks
 
@@ -221,10 +221,10 @@ Increase one dimension at a time: retained rows, concurrent readers, concurrent 
 The reference release still requires deployment-specific work for:
 
 - HA/failover of gateway, Postgres, Redis, and shared storage
-- automated backup scheduling and restore orchestration
+- deployment timers, policies, approvals, off-host backup storage and intended-deployment recovery acceptance for the optional [operator lifecycle runner](operator-lifecycle.md)
 - application-native MFA, SCIM, OIDC discovery/session federation, and centralized policy integration beyond one configured OIDC provider
-- automated run, finding, audit, and materialized-comparison retention scheduling
-- automatic notification delivery and custom finding-policy authoring
+- separate finding, audit and materialized-comparison retention scheduling; guarded run-retention schedules are available through the optional lifecycle runner
+- deployment egress/SMTP policy and operation of optional [notification delivery](notifications.md); custom executable finding policies remain unsupported
 - multi-region operation and disaster-recovery replication
 - a supported Kubernetes/operator distribution
 

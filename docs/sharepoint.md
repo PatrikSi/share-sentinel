@@ -98,7 +98,7 @@ python collector/share_sentinel_sharepoint.py \
 
 Interactive MSAL authentication opens the normal Microsoft sign-in experience and supports account selection, MFA, and Conditional Access subject to tenant policy. On supported Windows systems, `--auth wam` opts into the Web Account Manager broker; it still requires a correctly configured public-client ID and redirect URI. `--auth iwa` is a Windows-only compatibility path for supported hybrid/federated environments and is not recommended for MFA- or Conditional Access-dependent workflows.
 
-On Windows PowerShell, use Python 3.14, install the broker-enabled dependency set, and run WAM with an approved public-client registration. The current MSAL broker runtime has no Python 3.15 wheel; Linux containers and CI use Python 3.15, while the native Windows CI job retains 3.14:
+On Windows PowerShell, use supported Python 3.14, install the broker-enabled dependency set, and run WAM with an approved public-client registration. Python 3.15 broker wheels are available; native Windows 3.15 remains a CI candidate until installation, broker import and controlled WAM validation complete. Linux containers and CI use Python 3.15. See the [support decision](dependency-maintenance.md):
 
 ```powershell
 py -3.14 -m venv collector\.venv

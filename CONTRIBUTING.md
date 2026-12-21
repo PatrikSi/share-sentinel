@@ -8,7 +8,8 @@ This project is split across an API, a worker, a UI, and a collector. The quicke
 
 - Docker and Docker Compose
 - Python 3.15 for Linux services, collectors, and tests outside containers
-- Python 3.14 for the native Windows collector (the MSAL broker has no Python 3.15 wheel yet)
+- Python 3.14 for the supported native Windows collector; 3.15 remains a candidate pending native CI and controlled WAM validation, despite available broker wheels
+- Git for source-tool regression tests
 - Node.js 26 LTS if you want to build the UI outside containers
 - A generated `.env` from `./bootstrap.sh`
 
@@ -48,24 +49,34 @@ The generated `.env` selects `docker-compose.yml` plus `docker-compose.dev.yml`,
 
 Run the narrowest test set that proves your change, then widen out before merging.
 
-Examples:
+Create separate hash-locked development environments using the [testing guide](docs/reference/testing.md), named `.venv-api`, `.venv-worker` and `.venv-collector`. Then run the affected component from the repository root:
 
 ```bash
-cd api && pip install -r requirements-dev.txt && pytest -q
-cd worker && pip install -r requirements-dev.txt && pytest -q
-cd collector && pip install -r requirements-dev.txt && pytest -q
-cd ui && npm ci && npm test && npm run typecheck && npm run build
-python scripts/validate-sample.py
-python scripts/check-release.py
+(cd api && ../.venv-api/bin/python -m pytest -q -p no:cacheprovider)
+(cd worker && ../.venv-worker/bin/python -m pytest -q -p no:cacheprovider)
+(cd collector && ../.venv-collector/bin/python -m pytest -q -p no:cacheprovider)
+(cd ui && npm ci && npm test && npm run typecheck && npm run build)
+.venv-api/bin/python scripts/validate-sample.py
+.venv-api/bin/python scripts/check-release.py
 ```
 
-Application runtime images omit package installers. Use a disposable development container with its own virtual environment, or run the suites locally using the prerequisites above. Avoid installing development dependencies into a deployed service. For example, from the repository root:
+Application runtime images omit package installers. Use a disposable development container with its own virtual environment, or run the suites locally using the prerequisites above. Avoid installing development dependencies into a deployed service. Use a clean source checkout without deployment secrets. For example, from the repository root, this development-only container installs Git for source-tool regressions:
 
 ```bash
 docker run --rm --mount "type=bind,source=$PWD,target=/workspace,readonly" \
-  --workdir /workspace/api python:3.15.2-slim \
-  sh -ec 'python -m venv /tmp/tests; /tmp/tests/bin/pip install -r requirements-dev.txt; /tmp/tests/bin/pytest -q -p no:cacheprovider'
+  --workdir /workspace/api \
+  python:3.15.3-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f \
+  sh -ec '
+    apt-get update
+    apt-get install -y --no-install-recommends git
+    python -m venv /tmp/tests
+    /tmp/tests/bin/python -m pip install --require-hashes -r requirements-build.lock
+    /tmp/tests/bin/python -m pip install --require-hashes --no-build-isolation -r requirements-dev-linux-py315.lock
+    /tmp/tests/bin/python -m pytest -q -p no:cacheprovider
+  '
 ```
+
+This example does not provision native PostgreSQL/Redis contracts. Follow the [testing guide](docs/reference/testing.md) for hash-locked development environments and the strict native gate; skipped optional integration tests are not native passes.
 
 For behavior that crosses services, rebuild the affected containers and rerun:
 

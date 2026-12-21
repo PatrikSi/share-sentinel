@@ -46,7 +46,7 @@ The first monitoring policy set is deliberately small and evidence-driven:
 | Permission evidence changed | comparable capability or direct-permission evidence changed | high | no effective-access claim |
 | Comparison indeterminate | suspected change lacks compatible scope or evidence | low | intentionally non-definitive |
 
-Policies are versioned in each finding occurrence. This release does not provide custom policy authoring, per-policy configuration, notifications, or remediation automation.
+Policies and their applied configuration are versioned in each finding occurrence. The current source adds bounded [project policy settings](project-policy-settings.md), history/rollback and optional [durable notifications](notifications.md). Custom executable policy authoring and remediation automation remain outside scope; team queues and SLAs are deferred.
 
 ## Finding lifecycle
 

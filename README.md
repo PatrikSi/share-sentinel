@@ -4,7 +4,7 @@
 
 Share Sentinel is a self-hostable workspace for ingesting SMB, NFS, and SharePoint Online collection artifacts, tracking project-scoped inventory, monitoring recurring sources, and turning evidence-backed changes into an analyst findings workflow.
 
-The 2.0.0 release candidate adds normalized SMB and SharePoint permission evidence, recurring-source monitoring, actionable findings, durable resource/item history, evidence-bounded effective-access explanations, optional OpenID Connect (OIDC) login, and expanded collector hardening. Application-native MFA, SCIM, HA operation, and turnkey internet-facing deployment remain intentionally outside the current support boundary.
+The current source includes normalized permission evidence, recurring-source monitoring, findings and durable resource/item history, optional OpenID Connect (OIDC), durable project notifications, revisioned policy settings, operator maintenance/recovery and bounded identity membership snapshots. The additions under **Unreleased** require a matching source build; previously published tags retain their documented behavior. Application-native MFA, SCIM, HA operation and turnkey internet-facing deployment remain outside the support boundary.
 
 It is built around one repeatable loop:
 
@@ -86,6 +86,12 @@ Complete recurring collections are registered as credential-free sources from no
 
 Enabled sources can compare a new complete run with the newest compatible baseline. Versioned built-in policies create deduplicated findings for explicit SharePoint exposure, observed SMB write capabilities, definitive resource changes, permission-evidence changes, and indeterminate coverage. Analysts can acknowledge, resolve, assign, or accept risk until a required expiry; every occurrence and lifecycle action remains separately reviewable. Partial or failed scans never clear an earlier state finding.
 
+### Notifications and policy settings
+
+Project administrators can configure approved webhook or email destinations, inspect delivery/dead-letter history, rotate signing secrets and explicitly redrive failed deliveries. Notifications persist with the finding/source transition and retry separately; queued work is not reported as delivered. Outbound delivery is off by default and requires an operator-configured destination policy, independent encryption key and optional dispatcher profile. See [notifications](./docs/notifications.md).
+
+Project policy settings allow bounded enablement, severity and threshold changes for built-in policies, with revision conflicts, retained-evidence preview and history/rollback. Each run/comparison keeps the immutable policy snapshot that produced its findings; a rollback creates a new revision. Viewers retain read access, while changes require an administrator session. See [policy settings](./docs/project-policy-settings.md).
+
 ### Import
 
 Operators and admins can drop or select multiple JSON, NDJSON, JSONL, or gzip-compressed artifacts to start uploading automatically. Each file creates its own run named after the filename. The upload queue shows per-file progress, cancellation, safe retries, and links to follow ingest without interrupting the remaining uploads.
@@ -101,6 +107,8 @@ Project inventory supports three working views:
 The page supports guided filters, file/directory shortcuts, an optional query DSL, run scoping, numbered cursor pages, filtered streaming CSV export without a fixed row ceiling, copyable SMB/NFS connection paths, canonical SharePoint links, project-shared saved investigations, and a drill-in evidence panel. The panel deliberately separates provider-declared permissions from collection-time capability observations, coverage, limitations, failures, and assessed identity. SMB results distinguish observed listing, file-read, create-file, create-directory, modify, delete, ACL-change, and ownership-change capabilities instead of treating every listable share as equally readable.
 
 SharePoint results retain stable site, library, and drive-item identities alongside display paths. Provider, resource type, exposure, collection perspective, and deleted-item filters make scheduled application inventories distinguishable from delegated user quick checks. A delegated `USER_VISIBLE` result means visible to the assessed identity; it does not mean public or anonymous.
+
+Optional identity evidence adds stable provider/issuer identities, historical nested membership paths and matching direct permission records to Access evidence. Collect selected Entra groups or import explicit Windows directory/token snapshots under the [versioned identity contract](./docs/identity-snapshots.md). Names do not establish identity, uploaded origin is not independently verified, local process tokens are not remote SMB tokens, and observed group paths never compute a current allow/deny decision. Stale, partial and missing evidence remains explicit.
 
 ### Run explorer
 
@@ -127,6 +135,10 @@ Sysadmins get five settings areas:
 - `Projects` for project ownership, rename, membership review, and guarded deletion
 - `API Tokens` for global machine credential administration
 - `Audit Log` for global event review and export
+
+### Operator maintenance and recovery
+
+A separate local operator command manages reviewed retention/reconciliation schedules, durable plan/run history, alerts and coordinated PostgreSQL/artifact/Redis backup plus fresh-target restore validation. Schedules are disabled by default; destructive work and cold backups require explicit policy and approval of the concrete plan. Docker administration stays in the operator environment, outside the API/worker. See the [operator lifecycle guide](./docs/operator-lifecycle.md) for admission, recovery and source-resume steps.
 
 ## Architecture at a glance
 
@@ -175,8 +187,9 @@ See the [deployment guide](./docs/deployment.md) for the production configuratio
 - SharePoint direct permission collection is opt-in (`library_roots` or `all_items`), GET-only, caller-dependent, and bounded by object, request, entry, and concurrency budgets. It records Graph sharing/permission entries but does not expand groups or compute effective access. Empty or partial responses never become a negative exposure conclusion.
 - Optional SMB permission collection records the filesystem security descriptor on the share root. It is distinct from SMB share-level permissions and from the bounded non-mutating capability probes, and it does not expand group membership or compute a user's effective access.
 - Effective-access analysis explains direct provider entries and assessed-identity capability observations separately. It remains `unknown` unless complete, provenance-bearing identity, group, inheritance, and provider semantics support a computed result.
-- Continuous monitoring provides source health, automatic compatible comparisons, and built-in findings; it does not run collectors, store collector credentials, send notifications, or provide a custom policy language in this release.
-- The bundled topology is still single-region and does not automate backups, run/comparison retention, identity-provider configuration, or high availability. Artifact reconciliation is a bounded operator command and defaults to dry-run.
+- Continuous monitoring provides source health, compatible comparisons, built-in findings and optional durable notifications. It does not run collectors or store collector credentials. Policy configuration is bounded to built-in policies; executable custom policy code is outside scope.
+- The bundled topology remains a single-host deployment. Optional operator policy can schedule retention and coordinated backup/recovery checks, with explicit admission and approval; it does not configure an identity provider, schedule collectors or provide high availability. Artifact reconciliation remains bounded and defaults to dry-run.
+- Team queues/SLAs and local AI are deferred. Identity snapshots are bounded historical observations and do not establish directory-wide completeness or current effective authorization.
 - The project is best treated as actively evolving rather than as a locked compatibility surface.
 
 ## Documentation
@@ -196,6 +209,11 @@ See the [deployment guide](./docs/deployment.md) for the production configuratio
 - [SharePoint Online collection](./docs/sharepoint.md)
 - [Permission evidence and run comparisons](./docs/permission-evidence-and-comparisons.md)
 - [Worker README](./worker/README.md)
+- [Durable project notifications](./docs/notifications.md)
+- [Revisioned project policy settings](./docs/project-policy-settings.md)
+- [Identity and membership snapshots](./docs/identity-snapshots.md)
+- [Operator maintenance and recovery](./docs/operator-lifecycle.md)
+- [Implementation and validation ledger](./docs/engineering/implementation-2026-12-20.md)
 - [Security policy](./SECURITY.md)
 - [Contributing guide](./CONTRIBUTING.md)
 - [Support guide](./SUPPORT.md)

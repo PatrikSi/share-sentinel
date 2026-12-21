@@ -1,0 +1,929 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-21T02:58:14.693949+00:00",
+  "scope": "Actual local final Nginx UI proxy plus real owned synthetic API/PostgreSQL/Redis/worker/notification-dispatcher fixture; final threeengine workflow acceptance only",
+  "status": "verified_in_scope",
+  "successful_attempt": 5,
+  "checks": {
+    "total": 64,
+    "passed_by_engine": {
+      "chromium": 22,
+      "firefox": 21,
+      "webkit": 21
+    },
+    "failed": 0,
+    "observed_page_javascript_errors": 0,
+    "diagnostic_observations_omitted": 0,
+    "engines": [
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6"
+      },
+      {
+        "name": "firefox",
+        "version": "159.0"
+      },
+      {
+        "name": "webkit",
+        "version": "27.2"
+      }
+    ],
+    "all_check_rows": [
+      {
+        "name": "auth.real_login",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e1.dead_redrive_delivered",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e1.stale_revision_manual_reload",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e1.one_time_secret_acknowledged",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e1.destination_created_secret_acknowledged",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "auth.keeper_demotion_completed",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "auth.current_403_withdraws_private_state",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "auth.keeper_reinstatement_completed",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "auth.explicit_permission_retry",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e3.bounded_incomplete_preview",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e3.publication_409_manual_reconcile",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e3.rollback_new_revision",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e3.bounded_history_no_extra_page",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e5.actual_historical_path_and_direct_grant_unknown",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e5.keyboard_containment_escape",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e5.stale_partial_unknown",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "run.missing_baseline_recovered",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "auth.viewer_notification_guard",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "auth.viewer_policy_guard",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "e3.immutable_occurrence_open_finding",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "mobile.actual_dark_geometry",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "runtime.javascript_clean",
+        "engine": "chromium",
+        "passed": true
+      },
+      {
+        "name": "auth.real_login",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e1.dead_redrive_delivered",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e1.stale_revision_manual_reload",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e1.one_time_secret_acknowledged",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e1.destination_created_secret_acknowledged",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "auth.keeper_demotion_completed",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "auth.current_403_withdraws_private_state",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "auth.keeper_reinstatement_completed",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "auth.explicit_permission_retry",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e3.bounded_incomplete_preview",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e3.publication_409_manual_reconcile",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e3.rollback_new_revision",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e3.bounded_history_no_extra_page",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e5.actual_historical_path_and_direct_grant_unknown",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e5.keyboard_containment_escape",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e5.stale_partial_unknown",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "run.missing_baseline_recovered",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "auth.viewer_notification_guard",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "auth.viewer_policy_guard",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "e3.immutable_occurrence_open_finding",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "runtime.javascript_clean",
+        "engine": "firefox",
+        "passed": true
+      },
+      {
+        "name": "auth.real_login",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e1.dead_redrive_delivered",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e1.stale_revision_manual_reload",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e1.one_time_secret_acknowledged",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e1.destination_created_secret_acknowledged",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "auth.keeper_demotion_completed",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "auth.current_403_withdraws_private_state",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "auth.keeper_reinstatement_completed",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "auth.explicit_permission_retry",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e3.bounded_incomplete_preview",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e3.publication_409_manual_reconcile",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e3.rollback_new_revision",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e3.bounded_history_no_extra_page",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e5.actual_historical_path_and_direct_grant_unknown",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e5.keyboard_containment_escape",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e5.stale_partial_unknown",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "run.missing_baseline_recovered",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "auth.viewer_notification_guard",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "auth.viewer_policy_guard",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "e3.immutable_occurrence_open_finding",
+        "engine": "webkit",
+        "passed": true
+      },
+      {
+        "name": "runtime.javascript_clean",
+        "engine": "webkit",
+        "passed": true
+      }
+    ]
+  },
+  "images": {
+    "api": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+    "worker": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+    "ui": "sha256:9d7f268508d0b70fa5fa9c8b1134724e8ba76294efb64e1fa98086938c8d3798",
+    "browser_tool": "sha256:d49ad4f4be816df86164d7c2ebbf2bac7cc03ac138d4f10d6269596b21bb106d"
+  },
+  "source": {
+    "api_worker_revision": "d25b4c612f089db665c22d7aeca24452e9ab36ec",
+    "api_worker_exact_runtime_source_verification_sha256": "30332d87a8e26abb011077edac490d18d0d27b6c31d55ea852aa5689ff868501",
+    "ui_revision": "d1597a3a5e80f6364f0cee19c9bf09699a4c5fe7",
+    "ui191_committed_input_proof_sha256": "1fb0e89ee64868238c8daac65143e9f633bc836646cc2c9aae08608365544de9",
+    "ui_build_runtime_source_verification_sha256": "2a114229ed35d78ae08891fdb0d234d42df2b1d54f544bc8420fc72a78f6a4aa",
+    "script_sha256": "42cf1d682814dba0b15ad3df7e6c9b6d284e03b50b67497c98308af83c04af78",
+    "script_freeze_v6_sha256": "dfaef6fad1f8a7c144f01b51b1af1d17569a715f46ad7db45776916c6103604f",
+    "final18_extension_freeze_sha256": "7edefefb51eb30abcbc797d0c4c193399d987a24f27ed3849b3f8525d1fd0b4a",
+    "original18_extension_freeze_sha256": "cc2a12f26f9560b71717969793a60bd486219ee631261a9aa4720fd7b699c6b6",
+    "original_successful_recovery_v9_freeze_sha256": "40e6d0ea98153274449930b26460811d993eeb3ca4fd03ff7e31e66ed5cac79d",
+    "final18_source_files": {
+      "CHECKPOINT.md": "1f406cfe0970984fa365f8f325e49a87f9cf78db2d7cc3001263f8fd5d344305",
+      "PLAN.md": "ed7b9f8d84aa2aa38ca68868292c9b47726009f30cf73f057fa0ab07414d42c6",
+      "backend-baseline-v9.json": "40e6d0ea98153274449930b26460811d993eeb3ca4fd03ff7e31e66ed5cac79d",
+      "browser-tool-base.json": "b15200833969899f7596f1248ef661d33cd8182398f2eb7991ffeac332894c03",
+      "browser_handoff.py": "bfbab1843f1936e9a635185dd2f70ba3d8d2a22f65e291410a3963eef0323791",
+      "controller.py": "5ab881f9b5f65e80fb53cfb3e30460a67121cb48811d2072ea764e72f927d221",
+      "feature_acceptance.py": "ee8f0f6f6a71fbea7e445bbcdcc93f8f67032936cdb6d791da3233b48867f989",
+      "operation_observer.py": "941b2481ec98ef0382dd50e959a63382cbbf8bb3b49ab642262fd36fa1ded3f5",
+      "owned_docker.py": "90a914bfd30b12f2d312f4e5ebfd4bed938408d0de1dd7db2cf696a458a9535e",
+      "receiver.py": "f505668c8e2fe061581079b7eaebd1100a2f6877a1e0298c75088d85b74e0967",
+      "recovery_fixture.py": "242aefc4fd9d0b25c452336c1104bd3615c86648773e14be0c941ad43299419c",
+      "run.py": "c9ccb0a2aefeefd8f7583c103d7dab246849409375c5a18990788a91ed82f3ff",
+      "test_browser_handoff.py": "e964c7c91d30db0d0b0f7a597c7a394abd993aafce31d20d0c50579382bd7b5e",
+      "tool-image/.dockerignore": "b0964346914cfc8035a831053273daef6bf4c0bb30102aea29f3da8d2ae702b1",
+      "tool-image/Dockerfile": "275c5cede4f689834cda9b76a4ba5c5fdf31fa6a2c01f4a3d980e3118207424c",
+      "tool-image/package-lock.json": "f39267979e803608c86a990731c62a9287782e7271d8d3a5b1dd2177592ce99f",
+      "tool-image/package.json": "f62481bf97bb3c2392710afc5b92001379a8ac92de8e89819b7a6d0dbfed6a1b",
+      "worker_checkpoint.py": "69d04b98c23c6342d7b7f34b75053cd62ad847f801495f6cb823a3f665b37bf6"
+    },
+    "all18_candidate_and_original18_source_files_unchanged_after_execution": true,
+    "review": "Separate root reviewed original719-line extension and eachJSdelta, plus exact one-linePID correction; source bytes matched beforeexecution andaftercleanup."
+  },
+  "conditions": {
+    "platform": "linux/amd64",
+    "overall_deadline_seconds": 600,
+    "browser_window_seconds": 300,
+    "script_deadline_seconds": 240,
+    "cleanup_reserve_seconds": 60,
+    "browser_cpus": 2,
+    "browser_memory_bytes": 2147483648,
+    "browser_pids": 512,
+    "ui_pids": 256,
+    "ui_cpus": 2,
+    "ui_memory_bytes": 1073741824,
+    "network": "Fresh owned internal Docker network; normal Nginx/api alias; no hostports, liveprovider or externalrecipient",
+    "authentication": "Fresh protected synthetic actor/keeper/viewer credentials; normal actualUIlogin and sameorigin CSRF/session requests. No credentialstore or existing.env supplied.",
+    "source_config": "Only exact generated ownedUIHost and sameorigin CORS/CSRF allowance; no wildcard target or deployment configuration",
+    "browser_tool": "Dedicated pinned Playwright1.65.1 image; image defaultroot user/capabilities and writable browserprofile. No securitysandbox claim.",
+    "browser_mount_policy": "Reviewed helper mounts only snapshottedscriptRO,minimalprotectedinputRO,privateoutputRW. NoDocker/DB/Redis/artifact/operator-state mounts inbrowser.",
+    "actual_running_container_configuration": {
+      "scope": "Read-only exactowned browser configuration inspection; no observer process inside browser and no hostcounter read",
+      "image_id": "sha256:d49ad4f4be816df86164d7c2ebbf2bac7cc03ac138d4f10d6269596b21bb106d",
+      "cgroupns_mode": "private",
+      "pids_limit": 512,
+      "memory_bytes": 2147483648,
+      "nano_cpus": 2000000000,
+      "running": true,
+      "oom_killed": false
+    },
+    "resource_snapshot_limit": "Successful owncgroup snapshots are beforeeachkeepercontext, NOT fullrun peak/memory highwater measurements. diagnosticPage is lastloginpage, not necessarilyactorpage afterkeeperclose.",
+    "root_default_private_cgroup_preflight_sha256": "a6f55b903188c42bb46d1f3af3b52048c5ecaee7f24b8464a9d75db3c6185bb0",
+    "browser_tool_node": "26.13.1",
+    "node_version_limit": "Tool Node26.13.1 differs from final UI unit/build Node26.15.1; neither is relabelled as the other."
+  },
+  "actual_workflows": {
+    "normal_role_revalidation": {
+      "keeper_demote_to_viewer": 200,
+      "stale_actor_destination_patch": 403,
+      "private_context_withdrawal": true,
+      "keeper_restore_admin": 200,
+      "explicit_actor_permission_retry": true,
+      "all_three_engines": true,
+      "safe_status_records": [
+        {
+          "engine": "chromium",
+          "stage": "auth.keeper_form",
+          "kind": "session_response",
+          "status": 401
+        },
+        {
+          "engine": "chromium",
+          "stage": "auth.keeper_session_ready",
+          "kind": "login_response",
+          "status": 200
+        },
+        {
+          "engine": "chromium",
+          "stage": "auth.keeper_demotion_post",
+          "kind": "membership_response",
+          "role": "viewer",
+          "status": 200
+        },
+        {
+          "engine": "chromium",
+          "stage": "auth.actor_denied_status",
+          "kind": "destination_response",
+          "status": 403
+        },
+        {
+          "engine": "chromium",
+          "stage": "auth.keeper_reinstatement",
+          "kind": "membership_response",
+          "role": "admin",
+          "status": 200
+        },
+        {
+          "engine": "firefox",
+          "stage": "auth.keeper_form",
+          "kind": "session_response",
+          "status": 401
+        },
+        {
+          "engine": "firefox",
+          "stage": "auth.keeper_session_ready",
+          "kind": "login_response",
+          "status": 200
+        },
+        {
+          "engine": "firefox",
+          "stage": "auth.keeper_demotion_post",
+          "kind": "membership_response",
+          "role": "viewer",
+          "status": 200
+        },
+        {
+          "engine": "firefox",
+          "stage": "auth.actor_denied_status",
+          "kind": "destination_response",
+          "status": 403
+        },
+        {
+          "engine": "firefox",
+          "stage": "auth.keeper_reinstatement",
+          "kind": "membership_response",
+          "role": "admin",
+          "status": 200
+        },
+        {
+          "engine": "webkit",
+          "stage": "auth.keeper_form",
+          "kind": "session_response",
+          "status": 401
+        },
+        {
+          "engine": "webkit",
+          "stage": "auth.keeper_session_ready",
+          "kind": "login_response",
+          "status": 200
+        },
+        {
+          "engine": "webkit",
+          "stage": "auth.keeper_demotion_post",
+          "kind": "membership_response",
+          "role": "viewer",
+          "status": 200
+        },
+        {
+          "engine": "webkit",
+          "stage": "auth.actor_denied_status",
+          "kind": "destination_response",
+          "status": 403
+        },
+        {
+          "engine": "webkit",
+          "stage": "auth.keeper_reinstatement",
+          "kind": "membership_response",
+          "role": "admin",
+          "status": 200
+        }
+      ]
+    },
+    "e1": {
+      "dead_redrive_then_actual_delivered_history": true,
+      "optimistic_destination409_and_manual_reload": true,
+      "rotation_and_new_destination_one_time_secret_acknowledged": true,
+      "escape_doesnot_dismiss_unacknowledged_secret": true,
+      "one_time_secret_not_in_browser_storage_or_url": true,
+      "seeded_receiver_results": {
+        "chromium": {
+          "exact_seeded_delivery_received_statuses": [
+            400,
+            204
+          ],
+          "all_hmac_valid": true,
+          "raw_ids_not_copied": true
+        },
+        "firefox": {
+          "exact_seeded_delivery_received_statuses": [
+            400,
+            204
+          ],
+          "all_hmac_valid": true,
+          "raw_ids_not_copied": true
+        },
+        "webkit": {
+          "exact_seeded_delivery_received_statuses": [
+            400,
+            204
+          ],
+          "all_hmac_valid": true,
+          "raw_ids_not_copied": true
+        }
+      },
+      "seed_scope": "Exactly one explicitly synthetic outbox event was enqueued/expanded through production queue code for three perengine destinations. This seed is NOT a clock-transition proof. NormalTLSdispatcher initially receives400/dead; receiver mode changes toaccept before explicitUIredrive.",
+      "local_tls_scope": "Generated localCA and normal certificate validation against ownedreceiver only; not intendeddeploymentTLS acceptance."
+    },
+    "e3": {
+      "bounded_retained_evidence_preview_incomplete": true,
+      "publication409_manual_reconcile": true,
+      "rollback_creates_new_revision": true,
+      "history_bounded_next_disabled": true,
+      "history_limit": "Fewerthan50revisions; no actual browser nextpage claim. Native/APIcursor cases remain separate.",
+      "frozen_revision1_and_snapshot_remain_visible": true,
+      "finding_remains_open_low": true,
+      "occurrence_expanded_historical_provenance": true,
+      "current_settings_never_rewrite_history": true
+    },
+    "e5": {
+      "actual_final_worker_terminal_snapshot": true,
+      "two_nodes_one_nonzero_membership_edge": true,
+      "exact_subject_group_stable_ids": true,
+      "historical_path_and_matching_direct_group_grant": true,
+      "effective_decision_stays_unknown": true,
+      "stale_partial_snapshot_stays_unknown": true,
+      "keyboard_containment_and_escape": true,
+      "scope": "Controlled Entraglobal producer fixture; imported/uploader evidence, not liveGraph/ADconsent or authorization grant."
+    },
+    "run": {
+      "missing_explicit_baseline_requires_canonical_current_run_proof": true,
+      "manual_default_baseline_recovery": true
+    },
+    "viewer_guards": {
+      "notification_administration_denied": true,
+      "policy_settings_readonly_no_preview": true
+    },
+    "mobile": {
+      "engine": "chromium",
+      "viewport_width": 390,
+      "viewport_height": 844,
+      "actual_dark_theme": true,
+      "no_document_horizontal_overflow_in_checked_policy_view": true,
+      "limit": "Scoped geometry/keyboard checks, not blanket accessibility or nativeSafari certification."
+    }
+  },
+  "supporting_backend_rehearsal": {
+    "complete": true,
+    "seconds_before_browser": 88.966,
+    "scope": "Repeated exact-image coldbackup/freshrestore/ordinaryworker policy+E5+sessionTTL/queue proof beforebrowser. Original v9recovery result remains separate.",
+    "prior_complete_recovery_evidence": "2026-12-21-merged-backend-recovery.json",
+    "result_sha256": "dd7692a9e066ec9463c3cd220ffcd65f9f5e0360e26b20cfab709d96df710f52"
+  },
+  "resource_correction": {
+    "product_change": false,
+    "private_helper_only": true,
+    "old_browser_pids": 256,
+    "new_browser_pids": 512,
+    "ui_pids_unchanged": 256,
+    "one_line_delta_sha256": "0a47becb4227e4855dfbf53f8284ac2cf3de0db4b8ddaabb733d4d08be99a04e",
+    "all_other17_extension_paths_and_all_other_argv_unchanged": true,
+    "attempt04_private_namespace_confirmed_beforefixture": true,
+    "attempt04_diagnostic": {
+      "stage": "auth.keeper_page",
+      "pids_peak": 256,
+      "pids_events_max_before": 0,
+      "pids_events_max_at_failure": 3,
+      "memory_current_bytes": 571305984,
+      "memory_events_oom": 0,
+      "memory_events_oom_kill": 0,
+      "before_navigation_or_auth_request": true,
+      "safe_diagnosis_sha256": "10e6b3cbbe001d8a5f76797b74a79837230918544f2d4dc47d09477a741b7010"
+    },
+    "native_preparation": {
+      "python": "3.15.3",
+      "pure_mock_tests": 21,
+      "test_seconds": 0.05,
+      "outer_seconds": 1.268,
+      "direct_browser_ui_argv_caps_checks": 2,
+      "result_sha256": "caeef138831883583ac5492af227b6cafdc0d5281296ad161767b359aa4adbdd",
+      "log_sha256": "88179db65a487b3703fd3e0646939241da9246d5f5bc022a1ac6d239a51e5ff5",
+      "no_fullfixture_in_preparation_tests": true
+    },
+    "successful_observed_prekeeper_resource_snapshots": [
+      {
+        "engine": "chromium",
+        "stage": "auth.keeper_context",
+        "kind": "checkpoint",
+        "contexts_capped_at4": 1,
+        "pages_capped_at4": 1,
+        "resources": {
+          "pids_current": 95,
+          "pids_peak": 108,
+          "pids_events_max": 0,
+          "memory_current": 246501376,
+          "memory_events_oom": 0,
+          "memory_events_oom_kill": 0
+        }
+      },
+      {
+        "engine": "firefox",
+        "stage": "auth.keeper_context",
+        "kind": "checkpoint",
+        "contexts_capped_at4": 1,
+        "pages_capped_at4": 1,
+        "resources": {
+          "pids_current": 160,
+          "pids_peak": 190,
+          "pids_events_max": 0,
+          "memory_current": 590356480,
+          "memory_events_oom": 0,
+          "memory_events_oom_kill": 0
+        }
+      },
+      {
+        "engine": "webkit",
+        "stage": "auth.keeper_context",
+        "kind": "checkpoint",
+        "contexts_capped_at4": 1,
+        "pages_capped_at4": 1,
+        "resources": {
+          "pids_current": 197,
+          "pids_peak": 208,
+          "pids_events_max": 0,
+          "memory_current": 598102016,
+          "memory_events_oom": 0,
+          "memory_events_oom_kill": 0
+        }
+      }
+    ],
+    "successful_diagnostics_have_no_failure_entry": true
+  },
+  "harness_assertion_controls": {
+    "readiness": "Afterpermissionretry, trial-click waits actualcanWrite readiness; original exactdeliveryID anddeliveredcell assertion retained. First coarseattempt cannot uniquely attribute its first failure.",
+    "css_static_probe": {
+      "scope": "Static badge markup with exact final runtime CSS; no application/backend fixture, network or authentication",
+      "probe_sha256": "c1ba68c8ec52f8fc42aae50b192e4ef8531506b9d73cfc72320bba778053b4aa",
+      "exact_final_css_sha256": "a31a98a465d6149bf5d416570cee4576157cca8b83136f0be3e9a0068b550608",
+      "engines": [
+        {
+          "name": "chromium",
+          "version": "159.0.8154.6",
+          "rendered_text": "LOW",
+          "semantic_text": "Low",
+          "computed_text_transform": "uppercase",
+          "original_assertion_failed": true,
+          "semantic_assertion_passed": true,
+          "different_severity_rejected": true
+        },
+        {
+          "name": "firefox",
+          "version": "159.0",
+          "rendered_text": "LOW",
+          "semantic_text": "Low",
+          "computed_text_transform": "uppercase",
+          "original_assertion_failed": true,
+          "semantic_assertion_passed": true,
+          "different_severity_rejected": true
+        },
+        {
+          "name": "webkit",
+          "version": "27.2",
+          "rendered_text": "LOW",
+          "semantic_text": "Low",
+          "computed_text_transform": "uppercase",
+          "original_assertion_failed": true,
+          "semantic_assertion_passed": true,
+          "different_severity_rejected": true
+        }
+      ],
+      "interpretation": "All3old innerText Low assertions fail under uppercaseCSS; semantic textContent Low passes andHigh rejects. Attempt02coarse provenance failure cannot uniquely identify first subassertion."
+    },
+    "all_workflow_assertions_order_time_cpu_memory_mounts_unchanged_for_pid_correction": true
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "overall_browser_state": "failed",
+      "launcher_exit": 1,
+      "launcher_seconds": 118.473,
+      "backend_complete": true,
+      "passed_by_engine": {
+        "chromium": 1
+      },
+      "failed_checks": [
+        {
+          "name": "e1.dead_redrive",
+          "engine": "chromium",
+          "passed": false
+        }
+      ],
+      "script_snapshot_sha256": "17527d8964a7e34ea92a8392576b8193390d8ba34e50c3d1ea79ef29b0055d4a",
+      "extension_manifest_sha256": "cc2a12f26f9560b71717969793a60bd486219ee631261a9aa4720fd7b699c6b6",
+      "summary_sha256": "6f483bc16596a5e5c627bb740526e2b7fb97a2ce76cf6e1e1300341481a36fcf",
+      "backend_result_sha256": "880b3caf60796d9418321d4ba368568797caa82338f0ee827e4103b01aadef7f",
+      "cleanup_result_sha256": "4c9ab8ca28dcf0584b10704264f938c70ae8a210cd94bfd6a27573d886d34f22",
+      "cleanup_complete": true,
+      "cleanup_failures": [],
+      "command_artifact_sha256": "0eb5a65c0ec59b56bb106411cf07c3013614c4258fbc4d54bdc6190b002b9304",
+      "launcher_log_sha256": "f3b4b3da548352ccb9846abe814e323e6c05f7f43ea227073d620877ac34a907",
+      "interpretation": "Coarse Chromium e1.dead_redrive observation failed after acceptedPOST200; exact delivery receiver recorded400then204/HMACvalid. Source review found the reload helper could observe Adddestination beforehistory/canWrite readiness. V4 trial-click wait retained the original exactrow/delivered assertion and later passed. Retained coarse output doesnot uniquely prove its first failing substep.",
+      "private_original_retained": true
+    },
+    {
+      "attempt": 2,
+      "overall_browser_state": "failed",
+      "launcher_exit": 1,
+      "launcher_seconds": 111.037,
+      "backend_complete": true,
+      "passed_by_engine": {
+        "chromium": 19
+      },
+      "failed_checks": [
+        {
+          "name": "e3.historical_provenance",
+          "engine": "chromium",
+          "passed": false
+        }
+      ],
+      "script_snapshot_sha256": "adde58675e3a0af6f15b985f53cbc9df0963b6751cebce0406cb02ecffc8582f",
+      "extension_manifest_sha256": "cc2a12f26f9560b71717969793a60bd486219ee631261a9aa4720fd7b699c6b6",
+      "summary_sha256": "6c3197ddf45805c02f7fd652e4bf49d0623d9465a9f8d77542af8f2e0e46d739",
+      "backend_result_sha256": "7ec4627f73e4b529244222ea7f6b61db1c03f9f60ebf98a9f226713ee51789a1",
+      "cleanup_result_sha256": "3b94dd1c0edb1897d8916cfbc6d82aa846667d8a4ec0a0465deb871d7ab0061a",
+      "cleanup_complete": true,
+      "cleanup_failures": [],
+      "command_artifact_sha256": "9d86677d0ad616dede83f0e8dc9a8cdfe2849b4046d0fdd6099ef222456cf3b7",
+      "launcher_log_sha256": "f3b4b3da548352ccb9846abe814e323e6c05f7f43ea227073d620877ac34a907",
+      "interpretation": "Coarse Chromium e3.historical_provenance failed after19checks. Controlled exact-CSS threeengine probe proves innerText Low assertion invalid under uppercaseCSS, while semantic textContent Low passes and High rejects. Its coarse output cannot uniquely establish which provenance subassertion failed first.",
+      "private_original_retained": true,
+      "diagnostics_sha256": "0ebd004101851aefe61b94b91f09111d9fa7aa28df7931c2bb87817d82379473"
+    },
+    {
+      "attempt": 3,
+      "overall_browser_state": "failed",
+      "launcher_exit": 1,
+      "launcher_seconds": 125.091,
+      "backend_complete": true,
+      "passed_by_engine": {
+        "chromium": 22,
+        "firefox": 21,
+        "webkit": 5
+      },
+      "failed_checks": [
+        {
+          "name": "auth.completed_demotion",
+          "engine": "webkit",
+          "passed": false
+        }
+      ],
+      "script_snapshot_sha256": "358550fe0f41da8f7f8fe09cb07be0566660fdcbed926424f4ecb43a39180678",
+      "extension_manifest_sha256": "cc2a12f26f9560b71717969793a60bd486219ee631261a9aa4720fd7b699c6b6",
+      "summary_sha256": "b90ef9df388d9f33c3d3f2c758ad3ddde4ec2396ae0d811bee1f27a9ecf2377b",
+      "backend_result_sha256": "a86f04b552b812ec645e2df964e63a65fb87e577c4064c48519f7ccdac0593ce",
+      "cleanup_result_sha256": "7466ee56b9b1001bab08df11c6772f89c067a8447626087eb7e2e3f871db6c83",
+      "cleanup_complete": true,
+      "cleanup_failures": [],
+      "command_artifact_sha256": "66950365c4219e285c9965e1406f6f773d649660c0c36184b9603cbc056f7fb9",
+      "launcher_log_sha256": "f3b4b3da548352ccb9846abe814e323e6c05f7f43ea227073d620877ac34a907",
+      "interpretation": "Chromium22/Firefox21checks passed, WebKit5thenauth.completed_demotion failed. Coarse stage lacked keepercontext/page/login/member-status detail; no authentication/product defect established.",
+      "private_original_retained": true,
+      "diagnostics_sha256": "46b60a5e79171c50eec3621f652d3258df6846cca33a1c0f74af6b8b53bc0db4"
+    },
+    {
+      "attempt": 4,
+      "overall_browser_state": "failed",
+      "launcher_exit": 1,
+      "launcher_seconds": 123.99,
+      "backend_complete": true,
+      "passed_by_engine": {
+        "chromium": 22,
+        "firefox": 21,
+        "webkit": 5
+      },
+      "failed_checks": [
+        {
+          "name": "auth.keeper_page",
+          "engine": "webkit",
+          "passed": false
+        }
+      ],
+      "script_snapshot_sha256": "42cf1d682814dba0b15ad3df7e6c9b6d284e03b50b67497c98308af83c04af78",
+      "extension_manifest_sha256": "cc2a12f26f9560b71717969793a60bd486219ee631261a9aa4720fd7b699c6b6",
+      "summary_sha256": "a79a3f9d79828c5a777a754ec53c922c1b63ae961ec086ea0a003037e2d98db2",
+      "backend_result_sha256": "bcc08f7acae3e16a188e313eea0415f093a8c7c4ca634dc2a432ca5beddbfdae",
+      "cleanup_result_sha256": "e95867ee7f8af7a4d89510c8e7f1efe09b36c13ae763e9d31a57aaa8045f19eb",
+      "cleanup_complete": true,
+      "cleanup_failures": [],
+      "command_artifact_sha256": "4149276439093cec31a7b8cf74aaa9be1aa19572619e9fa78f05b8a3a604ee9d",
+      "launcher_log_sha256": "f3b4b3da548352ccb9846abe814e323e6c05f7f43ea227073d620877ac34a907",
+      "interpretation": "Same22/21/5passes; V6 identifies WebKitkeepernewPage before navigation/authPOST. Ownprivatecgroup pidspeak256/maxevents0to3 with~571MBandzeroOOM establishes testPID/taskbudget exhaustion. No production/browsercapacity claim.",
+      "private_original_retained": true,
+      "diagnostics_sha256": "e1549c5a336073171c444b857005f4b824b6127735c0e505fe022030b5ae3dc2"
+    },
+    {
+      "attempt": 5,
+      "overall_browser_state": "passed",
+      "launcher_exit": 0,
+      "launcher_seconds": 129.051,
+      "backend_complete": true,
+      "passed_by_engine": {
+        "chromium": 22,
+        "firefox": 21,
+        "webkit": 21
+      },
+      "failed_checks": [],
+      "script_snapshot_sha256": "42cf1d682814dba0b15ad3df7e6c9b6d284e03b50b67497c98308af83c04af78",
+      "extension_manifest_sha256": "7edefefb51eb30abcbc797d0c4c193399d987a24f27ed3849b3f8525d1fd0b4a",
+      "summary_sha256": "3fac37764764942382f8650564f0acf6c72290386d145d09ede236588dae3c44",
+      "backend_result_sha256": "dd7692a9e066ec9463c3cd220ffcd65f9f5e0360e26b20cfab709d96df710f52",
+      "cleanup_result_sha256": "c59970525808b97bc0e71335e3fec696fb6d83ebf0ee63a5976d4f39be50493c",
+      "cleanup_complete": true,
+      "cleanup_failures": [],
+      "command_artifact_sha256": "729f46b27d3e1559dd76767ef7d20af24ce620f57e8e162eca0b1a47c0e519c3",
+      "launcher_log_sha256": "fdeaea42fe040d0bf703a71da45df0b20500939dfcd2ded77b8045ae383441c2",
+      "interpretation": "All64checks passed using unchangedV6JS and a reviewed one-line privatehelper correction:browserPID512;UI256 andall otherconditions retained.",
+      "private_original_retained": true,
+      "diagnostics_sha256": "8671a30aaba8b8deaa06cb0ab1d302130d044f0c3792e6e32c77c0b8e074143a"
+    }
+  ],
+  "artifacts": {
+    "successful_summary_sha256": "3fac37764764942382f8650564f0acf6c72290386d145d09ede236588dae3c44",
+    "successful_host_outcome_sha256": "0182ad588b04902eb84cdfe13ee169d60ca7759da2fdfccfa6dc8d438421aa5d",
+    "successful_diagnostics_sha256": "8671a30aaba8b8deaa06cb0ab1d302130d044f0c3792e6e32c77c0b8e074143a",
+    "successful_command_sha256": "729f46b27d3e1559dd76767ef7d20af24ce620f57e8e162eca0b1a47c0e519c3",
+    "successful_launcher_log_sha256": "fdeaea42fe040d0bf703a71da45df0b20500939dfcd2ded77b8045ae383441c2",
+    "successful_final_verification_sha256": "2c9b895b77a340dc54fb9c4bfc8c82e09beadf45309d43bb7d69603e74c442e9",
+    "successful_runtime_limits_sha256": "6eeea0efa948c13126ca588e3ed32eda626b3b17308e9a0eb8c36a2ebb156ba0",
+    "successful_receiver_captures_sha256": "23c40579aec4e5235337e78c761fb6ea3b4ba861bc0f1a9f2612a68ea535e7a0",
+    "successful_cleanup_result_sha256": "c59970525808b97bc0e71335e3fec696fb6d83ebf0ee63a5976d4f39be50493c",
+    "successful_exact_owned_postcheck_sha256": "847a1bbef0e72156383cae35a756c3a7a18596b18d2fad1eedc7d9a64d8a17cd",
+    "protected_inputs_scenarios_cookies_secrets_rawlogs_excluded": true
+  },
+  "screenshots": {
+    "scope": "ThreeChromium scopedPNGfiles only; visually inspected syntheticconfiguration/identity/provenance. No authform or unacknowledgedsecretmodal captured. Images remainprivate; publicpacket containshashes only.",
+    "files": {
+      "chromium-finding-policy-provenance.png": {
+        "sha256": "4558e1048fb642874b7e1f55f70deee34d1076642e5e4b71130b41cbfcaae031",
+        "bytes": 46694
+      },
+      "chromium-identity-evidence.png": {
+        "sha256": "cb86a327ae8966ae76bee7c45bec0dc2a56648430666a6aa24b58e18700c24e8",
+        "bytes": 107236
+      },
+      "chromium-notification-config.png": {
+        "sha256": "3fea60f2a5c4cffce26953724228c250e100d9afa603c92e06b615e049e6ddb3",
+        "bytes": 20109
+      }
+    }
+  },
+  "cleanup": {
+    "successful_overall_seconds": 128.973,
+    "launcher_seconds": 129.051,
+    "all_five_attempt_cleanup_results_complete": true,
+    "successful_independent_exactsource_restore_queries": 6,
+    "remaining_owned_containers": 0,
+    "remaining_owned_networks": 0,
+    "remaining_owned_volumes": 0,
+    "originals_and_failed_evidence_preserved_privately": true,
+    "source_is_cleaned_by_default": true,
+    "no_live_fixture_left_behind": true
+  },
+  "limitations": [
+    "Local synthetic realbackend workflows only; no realcustomerdata, liveGraph/IdP/AD/SMB/NFS, Windows/WAM, nativeSafari, intendeddeploymentTLS or remoteCI pass.",
+    "Threeautomated browserengines do not establish allsupportedbrowser/device/accessibility/securitysandbox certification.",
+    "No performance/SLO/capacity inference from functional durations/resource snapshots; final matchedC1cohort is separately recorded.",
+    "No publication, push, tag, rollout, existingdeployment/.env change or allstack security-clearance claim. Officialservice advisory gates remain distinct.",
+    "No raw credentials, cookies, database/Redis URLs, one-time secrets, raw response bodies or browsererrors are included in this publicproposal."
+  ]
+}

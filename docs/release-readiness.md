@@ -2,6 +2,23 @@
 
 Use this checklist before publishing a public release of the current tree. It is split between items already present in the repository and maintainer-run checks that should happen for each tagged release.
 
+## 2026-12-21 local implementation assessment
+
+The December20 programme is implemented in local reviewed increments, with team/SLA features and local AI deferred. The live [implementation ledger](engineering/implementation-2026-12-20.md) distinguishes completed evidence from remaining gates. Source version remains **2.0.0** with new behavior under **Unreleased**; no new release tag, source push or deployment has been performed. The December3 assessment below is historical.
+
+| Requirement | Local evidence / remaining gate |
+|---|---|
+| Features and maintenance | Durable notifications, revisioned policy settings, operator maintenance/recovery and bounded identity snapshots have independently reviewed implementation and component/native contracts. See the ledger for scope and opt-in configuration. |
+| Coherent backend contracts | Complete strict native API plus six worker database/recovery cases: **2,449 passed**, no skips/omitted file reports, Python3.15.3. Backend component/tool bytes remain identical to that gate. [Evidence](engineering/evidence/2026-12-21-final-native-contracts.json). |
+| Final UI source/build | **448 tests/60 files**, no skips, typecheck/build,191 committed build inputs and46 served application-dist files verified against local image; runtime configuration and actual static delivery pass. [Evidence](engineering/evidence/2026-12-21-ui-boundaries.json). |
+| Recovery and feature HTTP workflows | Actual merged-image coldbackup/freshrestore, ordinary-worker interrupted identity/policy resume, session/key expiry, TLS delivery/retry/redrive and policy/conflict/rollback pass on owned synthetic services. [Evidence](engineering/evidence/2026-12-21-merged-backend-recovery.json). Intended-deployment recovery/TLS remains required. |
+| Final application browser | All64 real-backend checks pass across Chromium22/Firefox21/WebKit21 on the final immutable UI/API/worker set, with owned cleanup complete. Earlier observation/CSS/PID-limit failures are preserved as harness evidence. [Exact workflows, source and conditions](engineering/evidence/2026-12-21-real-backend-browser.json). This is not native Safari/vendor/TLS-deployment acceptance. |
+| Final Compose smoke | Both fresh local projects pass bootstrap, full doctor, routes, generic/SharePoint ingest and production HTTP posture; collector CLI checks pass. All owned resources are removed. [Exact commands and limitations](engineering/evidence/2026-12-21-final-compose-smoke.json). This is not TLS or intended-deployment acceptance. |
+| Loading measurements | Final three-image/three-engine cohort completes648rows with no failed/omitted samples. Cold inventory encoded static bytes742447→177195; dashboard filtering4→1 requests. Visible/settled/LCP/interaction regressions remain, and the uniform5percent tail hypothesis is not met. [All measured groups and limits](engineering/evidence/2026-12-21-final-browser-cohort.json). |
+| Dependency, source and image checks | Fifteen locked Python audits report no known advisories; exact reviewed raw-Git static/secret gates pass. All four final local application images and Redis pass the fixable HIGH/CRITICAL image gate. Official Traefik3HIGH and PostgreSQL30HIGH/1CRITICAL remain unsuppressed; full inventories retain other findings. [Final image evidence](engineering/evidence/2026-12-21-final-images.json). This is not all-stack clearance. |
+| Reporting and native/vendor limits | Private vulnerability reporting was enabled and read back during this programme. Native Windows3.15/live WAM, Graph/AD/SMB/NFS and intended deployment are not certified by Linux/synthetic tests. |
+| Remote CI and publication | No CI/publication for these new local commits is claimed. A separately authorised main push must finish the existing CI/publication and exact-SHA-image verification before any release tag. Anonymous GHCR availability and intended package visibility remain unverified. |
+
 ## 2026-12-03 candidate assessment
 
 The prepared version is **2.0.0**, because saved-investigation PATCH/DELETE now require an optimistic-concurrency timestamp and operator privileges. The changelog explains client and database upgrade requirements. This assessment starts at `de2ef0f`; earlier full tests and image scans are recorded in the [image review](reviews/2026-12-03-latest-images.md). A version-only change does not turn earlier evidence into a new full runtime certification.

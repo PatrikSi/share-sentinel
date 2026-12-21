@@ -143,7 +143,7 @@ python share_sentinel_collector.py --help
 python share_sentinel_sharepoint.py --help
 ```
 
-The published Linux container uses Python 3.15, includes `showmount`, and runs as an unprivileged user. For native Windows WAM authentication, use Python 3.14: the broker dependency currently has no Python 3.15 wheel. See the [Windows setup](../docs/sharepoint.md#interactive-delegated-scan).
+The published Linux container uses Python 3.15, includes `showmount`, and runs as an unprivileged user. Python 3.14 remains the supported native Windows WAM environment. Python 3.15 broker wheels are available, but 3.15 remains a candidate until native CI and controlled WAM validation complete. See the [Windows setup](../docs/sharepoint.md#interactive-delegated-scan) and [support matrix](../docs/reference/testing.md).
 
 ```bash
 docker run --rm ghcr.io/patriksi/share-sentinel-collector:latest --help

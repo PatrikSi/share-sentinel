@@ -9,6 +9,7 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Deployment and operations](./deployment.md)
 - [PostgreSQL 16 to 19 migration and rollback](./postgresql-19-upgrade.md)
 - [Operations, scale, and recovery](./operations.md)
+- [Operator maintenance policy, plans and recovery](./operator-lifecycle.md)
 - [Security review](./security-review.md)
 - [Release readiness checklist](./release-readiness.md)
 - [Settings guide](./pages/settings.md)
@@ -26,7 +27,9 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Coverage and reports implementation review](./reviews/2026-09-19-coverage-and-reports.md)
 - [Comprehensive code review and remaining gates](./reviews/2026-12-03-comprehensive-code-review.md)
 - [Latest image upgrade validation](./reviews/2026-12-03-latest-images.md)
-- [Next security, performance, feature and local-AI improvement plan](./reviews/2026-12-20-next-improvement-plan.md)
+- [Approved improvement plan](./reviews/2026-12-20-next-improvement-plan.md)
+- [Implementation ledger and actual validation scope](./engineering/implementation-2026-12-20.md)
+- [Reproducible browser/SQL/worker profiling](./performance-profiling.md)
 
 ## Reference
 
@@ -44,6 +47,9 @@ This folder is the long-form companion to the top-level [README](../README.md). 
 - [Collector trust boundaries](./adr/0011-collector-trust-boundaries.md)
 - [Durable audit attribution](./adr/0012-durable-audit-attribution.md)
 - [Retained coverage history and evidence reports](./adr/0013-retained-coverage-history-and-evidence-reports.md)
+- [Identity snapshot authority and completeness](./adr/0014-run-owned-identity-membership-evidence.md)
+- [Worker processing boundaries](./adr/0015-worker-processing-boundaries.md)
+- [Inventory service boundaries](./adr/0016-extract-inventory-services.md)
 
 ## Subsystem notes
 

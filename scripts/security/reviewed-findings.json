@@ -498,6 +498,17 @@
       "source_sha256": "3b8159efdcc3349efe33ff1bc88731667d62b31f8a577488ca4cbfe1fe1837d9",
       "expires_on": "2027-03-20",
       "reason": "Exact public SHA256 of the synthetic browser fixture-api.mjs source. Independently verified against Git d1597a3, the unchanged measured fixture bytes and the preflight/measured source manifests. This is a provenance fingerprint, not an API key, credential or signing secret; only this exact scanner version/file hash/line is reviewed."
+    },
+    {
+      "tool": "gitleaks",
+      "version": "8.30.1",
+      "rule": "generic-api-key",
+      "file": "docs/engineering/evidence/2026-12-21-real-backend-browser.json",
+      "line": 361,
+      "severity": "SECRET",
+      "source_sha256": "bea74d2f15cacbe727b799fb841cfb823515a2f292df78fe1f2f27ef25fa008b",
+      "expires_on": "2027-03-20",
+      "reason": "Exact public Git commit d25b4c612f089db665c22d7aeca24452e9ab36ec in the API/worker runtime provenance record. Independently verified as a Git commit and against the source-verification artifact and actual API/worker image source-file hashes. This is a revision identifier, not a credential, signing key or authentication token; only this exact scanner version/file hash/line is reviewed."
     }
   ]
 }
