@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "scope": "D3 strict native CI/release contract lane, sanitized summaries and support documentation",
+  "reviewed_paths": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "35765e90c1f75438e51603a689dc299650d6b68b93a85f5c65ba3c419a7188f5"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "sha256": "e103dd8411e99cd9694cf893507ed873d4b94736a8e2453cd1b0f23b5d46330d"
+    },
+    {
+      "path": "scripts/run-native-contracts.py",
+      "sha256": "9b80051c2772f67dba0e8df5a2d2362e478b1285cc864044636223391bd50de4"
+    },
+    {
+      "path": "api/tests/test_native_contract_runner.py",
+      "sha256": "8aa10a316df98ad5e47009e53cf9ddb3cae69f323a48ec895503e0fcf9b8b466"
+    },
+    {
+      "path": "docs/reference/testing.md",
+      "sha256": "47d96e5cb980545f93e8128fc9f50e5bd3d8eb64c330d63764d09f59c0397500"
+    }
+  ],
+  "initial_review": {
+    "manifest_sha256": "f210af97edf7d8e458857b90b1c8e02fa704e4d56c2be7409f6f23616fcf8658",
+    "independent_review_sha256": "51ea88698a2174242afad550a3247a81e88b0a7ff531d721e1899a1898cc2a0d",
+    "scope": "three initial findings fixed: real api/.env metadata refusal, caller-relative output anchoring, capped file bucket count preservation;21units and workflowparse"
+  },
+  "independent_worker_target_review": {
+    "scope": "D3 strict native target tuple and D1 worker import coexistence delta review",
+    "files": {
+      "scripts/run-native-contracts.py": "b0b211a67a28f89426c7c1269095ea4be53cc1e77dd0f258f70ca009fd7ba8b4",
+      "worker/tests/test_comparison_batches_postgres.py": "b27f4f23c613933f01e3806dff5b1e5ed56971cdbbaf7a06e2deb71e0cd01158",
+      "worker/tests/test_comparison_recovery_postgres.py": "e4793352fd1848c855b5f10c8bb736ba04cedfa25c375093d6f9140b3be6eaf5",
+      "docs/reference/testing.md": "47d96e5cb980545f93e8128fc9f50e5bd3d8eb64c330d63764d09f59c0397500"
+    },
+    "source_review": "Full API tests plus both incoming worker paths are explicitly selected; worker fixtures use approved dependency-resilience URL fallback and UUID schemas, POSIX crash markers execute in Linux strict lane, names do not collide with API modules",
+    "collection": {
+      "pytest_exit_code": 0,
+      "total_collected": 2389,
+      "native_worker_files": {
+        "test_comparison_batches_postgres.py": 4,
+        "test_comparison_recovery_postgres.py": 2
+      },
+      "network": "none",
+      "database_urls_provided": false,
+      "scope": "collection/import coexistence only, no fixture/test execution"
+    },
+    "collection_artifact_sha256": "3ca7e047542507eb4784e22500b94c2915b9b3fd607caa5c02d8ce9a5ccd2ef5",
+    "limitations": [
+      "No PostgreSQL/Redis fixtures or test bodies executed; networknone and no database URLs provided.",
+      "Final merged strict native execution remains root-owned and pending."
+    ]
+  },
+  "independent_final_location_review": {
+    "scope": "D3 cross-root safe source-location file buckets",
+    "files": {
+      "scripts/run-native-contracts.py": "9b80051c2772f67dba0e8df5a2d2362e478b1285cc864044636223391bd50de4",
+      "api/tests/test_native_contract_runner.py": "8aa10a316df98ad5e47009e53cf9ddb3cae69f323a48ec895503e0fcf9b8b466"
+    },
+    "review": "Prefers bounded source-location path, emits only allowlisted test basename; strips directory/line/testname/parameter context, keeps explicit omitted counters and400bucket cap",
+    "native_unit_replay": {
+      "python": "3.15.3",
+      "passed": 22,
+      "exit_code": 0,
+      "network": "none",
+      "database_urls_provided": false,
+      "log_sha256": "6c46716ddff62d0203de734f7befc0af039cab08bcb5fe5a12992335ffce4ecd"
+    },
+    "limitations": [
+      "No actual PostgreSQL/Redis tests executed by this review; root owns final strict replay."
+    ]
+  },
+  "complete_coherent_native_gate": {
+    "source_context_sha256": "468aa371a9a16731a0ccb740ddad607e254d9de08632abe6f5644725e3a15792",
+    "passed": 2413,
+    "skipped": 0,
+    "seconds": 322.54,
+    "log_sha256": "a05d6287d217c4decf92237cd7b37f5c51c4c40d1bd4394483e6ef73e96e0c8d",
+    "limitations": "Before final location-only metadata fix:all2413aggregate outcomes passed, six worker file buckets explicitly omitted because Pytest outside-root nodeid file prefix is empty. Source locations are valid."
+  },
+  "final_affected_native_replay": {
+    "source_parent": "61df3a9b9b3c0e30ce7d5a44e6a26fbb4073dfd5",
+    "passed": 28,
+    "skipped": 0,
+    "seconds": 13.865,
+    "scope": "22native runner units plus six actual worker PG/Redis/SIGKILL cases",
+    "file_reports_omitted": 0,
+    "native_worker_buckets": {
+      "test_comparison_batches_postgres.py": {
+        "passed": 4
+      },
+      "test_comparison_recovery_postgres.py": {
+        "passed": 2
+      }
+    },
+    "log_sha256": "37d9e3f56943c17f8f385ca9343ca3bbd089111d277becbd24f7bfcb0c53f37d",
+    "summary_sha256": "ef639cd03badac7475a7f7e83f6070078757e82268e3d9648b34b2ec977706f6",
+    "rejected_private_driver": "First private focal driver lacked __main__guard, causing spawn-recursive pytest and output collisions. Failed artifacts retained with .attempt1; corrected driver only, production runner already guarded."
+  },
+  "dependency_gate": "Fresh isolated API/worker/collector development hash-lock union installed successfully with pipcheck0; no API runtime package added",
+  "workflow_checks": "Two YAML files and non-Windows Bash bodies parsed locally; no remote GitHub Actions run claimed",
+  "limits": {
+    "summary_bytes": 262144,
+    "file_buckets": 400,
+    "private_mode": "0600exclusive-create; no overwrite/symlink replacement",
+    "retention_days": 7,
+    "skips": "any selected test/collection skip, failure or emptyexecution fails strictnativegate"
+  },
+  "limitations": [
+    "Linux native synthetic only; Windows supported3.14/candidate3.15 gates and liveWAM remain unexecuted locally.",
+    "Source/security scans, final UI/image/recovery/performance integration and remote CI/publication remain separate.",
+    "No sourcepush/tag/deployment or production/vendor acceptance."
+  ]
+}

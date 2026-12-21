@@ -50,16 +50,18 @@ jobs:
       - name: Import the native broker wheel (no authentication)
         run: python -c "import msal, pymsalruntime; print(msal.__version__)"
       - name: Lint SharePoint collector
-        run: ruff check collector/share_sentinel_sharepoint.py collector/collector_entrypoint.py collector/sharepoint collector/tests/test_sharepoint_auth.py collector/tests/test_sharepoint_cli.py collector/tests/test_sharepoint_collection.py collector/tests/test_sharepoint_graph.py collector/tests/test_sharepoint_state.py collector/tests/test_collector_writer.py
+        run: ruff check collector/share_sentinel_sharepoint.py collector/collector_entrypoint.py collector/sharepoint collector/identity_contract.py collector/identity_snapshot.py collector/windows_identity.py collector/share_sentinel_identity.py collector/tests/test_identity_collection.py collector/tests/test_sharepoint_auth.py collector/tests/test_sharepoint_cli.py collector/tests/test_sharepoint_collection.py collector/tests/test_sharepoint_graph.py collector/tests/test_sharepoint_state.py collector/tests/test_collector_writer.py
       - name: Test Windows and SharePoint contracts
-        run: pytest -q -p no:cacheprovider collector/tests/test_sharepoint_auth.py collector/tests/test_sharepoint_cli.py collector/tests/test_sharepoint_collection.py collector/tests/test_sharepoint_graph.py collector/tests/test_sharepoint_state.py collector/tests/test_collector_writer.py
+        run: pytest -q -p no:cacheprovider collector/tests/test_identity_collection.py collector/tests/test_sharepoint_auth.py collector/tests/test_sharepoint_cli.py collector/tests/test_sharepoint_collection.py collector/tests/test_sharepoint_graph.py collector/tests/test_sharepoint_state.py collector/tests/test_collector_writer.py
       - name: Verify SharePoint command
         run: python collector/share_sentinel_sharepoint.py --help
+      - name: Verify identity evidence command
+        run: python collector/share_sentinel_identity.py --help
 
   audit-attribution-postgres:
-    name: Audit and retention migrations on PostgreSQL
+    name: Native authorization, persistence and recovery contracts
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
@@ -68,17 +70,24 @@ jobs:
           POSTGRES_USER: share_sentinel
           POSTGRES_PASSWORD: ReleaseAuditDatabasePassword123
         ports:
-          - 5432:5432
+          - 127.0.0.1:5432:5432
         options: >-
           --health-cmd "pg_isready -U share_sentinel -d share_sentinel_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
-      AUDIT_ATTRIBUTION_TEST_DATABASE_URL: postgresql+psycopg://share_sentinel:ReleaseAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
-      RUN_RETENTION_TEST_DATABASE_URL: postgresql+psycopg://share_sentinel:ReleaseAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
-      SAVED_INVESTIGATION_TEST_DATABASE_URL: postgresql+psycopg://share_sentinel:ReleaseAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
-      EVIDENCE_HISTORY_TEST_DATABASE_URL: postgresql+psycopg://share_sentinel:ReleaseAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
+      NATIVE_CONTRACT_DATABASE_URL: postgresql+psycopg://share_sentinel:ReleaseAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
+      NATIVE_CONTRACT_REDIS_URL: redis://127.0.0.1:6379/0
     steps:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,26 +97,28 @@ jobs:
           python-version: "3.15"
           cache: pip
           cache-dependency-path: |
-            api/requirements.txt
-            api/requirements-dev.txt
+            api/requirements*.txt
             api/requirements*.lock
-      - name: Install API dependencies
-        working-directory: api
+            worker/requirements*.txt
+            worker/requirements*.lock
+            collector/requirements*.txt
+            collector/requirements*.lock
+      - name: Install locked cross-component contract dependencies
         run: |
-          python -m pip install --require-hashes -r requirements-build.lock
-          python -m pip install --require-hashes --no-build-isolation -r requirements-dev-linux-py315.lock
-      - name: Exercise audit attribution DDL, triggers, and bounded backfill
-        working-directory: api
-        run: pytest -q -p no:cacheprovider tests/test_audit_attribution_migration.py
-      - name: Exercise run-retention tool, cascades, and concurrent indexes
-        working-directory: api
-        run: pytest -q -p no:cacheprovider tests/test_run_retention_tool.py tests/test_run_retention_migration.py
-      - name: Exercise saved-view upgrade and JSONB admission
-        working-directory: api
-        run: pytest -q -p no:cacheprovider tests/test_saved_investigation_definition_migration.py
-      - name: Coverage history and report snapshot contracts
-        working-directory: api
-        run: pytest -q -p no:cacheprovider tests/test_evidence_history_postgres.py
+          python -m pip install --require-hashes -r api/requirements-build.lock
+          python -m pip install --require-hashes --no-build-isolation -r api/requirements-dev-linux-py315.lock
+          python -m pip install --require-hashes --no-build-isolation -r worker/requirements-dev-linux-py315.lock
+          python -m pip install --require-hashes --no-build-isolation -r collector/requirements-dev-linux-py315.lock
+      - name: Exercise all native API and cross-component contracts without skips
+        run: python scripts/run-native-contracts.py --output "${RUNNER_TEMP}/native-contracts.json"
+      - name: Preserve sanitized native contract summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-contracts-${{ github.job }}
+          path: ${{ runner.temp }}/native-contracts.json
+          retention-days: 7
+          if-no-files-found: warn
 
   verify:
     name: Verify release

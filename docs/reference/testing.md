@@ -17,27 +17,47 @@ Backend tests include:
 
 Collector tests include authentication identity parsing, read-only SMB capability evidence, DFS/NFS truthfulness, national-cloud endpoint isolation, certificate safety, bounded Graph retries/paging, governance-field compatibility fallbacks, and state upgrades. UI tests cover monitoring payload normalization, structured error propagation, bounded fetches, and finding-assignment behavior; typechecking and a production build remain required even when unit tests pass.
 
-Run all Linux component suites from a Python 3.15 environment, and UI checks with Node.js 26 LTS. The native Windows collector job uses Python 3.14 because the MSAL broker runtime does not yet supply a Python 3.15 wheel:
+Run Linux component suites with Python 3.15 and UI checks with Node.js 26 LTS. Use the complete runtime/development hash locks rather than resolving a new transitive tree. Native Windows CI has Python 3.14 as supported and 3.15 as a candidate; installing/importing the broker wheel does not establish live WAM behavior. See [dependency maintenance](../dependency-maintenance.md) for the support decision.
+
+From the repository root, an API-only environment can run the ordinary component suite (repeat with the worker or collector lock in a separate environment):
 
 ```bash
-cd api && pip install -r requirements-dev.txt && ruff check . && pytest -q -p no:cacheprovider
-cd ../worker && pip install -r requirements-dev.txt && ruff check . && pytest -q -p no:cacheprovider
-cd ../collector && pip install -r requirements-dev.txt && ruff check . && pytest -q -p no:cacheprovider
-cd ../ui && npm ci && npm audit --audit-level=high && npm test && npm run typecheck && npm run build
-cd .. && ruff check scripts && python scripts/validate-sample.py && python scripts/check-release.py
+python -m venv .venv-api
+.venv-api/bin/python -m pip install --require-hashes -r api/requirements-build.lock
+.venv-api/bin/python -m pip install --require-hashes --no-build-isolation -r api/requirements-dev-linux-py315.lock
+(cd api && ../.venv-api/bin/ruff check . && ../.venv-api/bin/python -m pytest -q -p no:cacheprovider)
+(cd ui && npm ci && npm audit --audit-level=high && npm test && npm run build)
+.venv-api/bin/ruff check scripts
+.venv-api/bin/python scripts/check-release.py
 ```
 
-CI runs those checks independently, builds and vulnerability-scans API, worker, UI, and collector images, and exercises both development and production-style live stacks. A dedicated PostgreSQL 19 job runs the audit-attribution DDL, trigger, parent-rename/delete, and bounded-backfill tests with the integration-test URL set, so these tests cannot silently skip in either branch or tag gates. Successful `main` runs publish staging candidates, pull and scan those exact registry artifacts, smoke-test a production stack from them, and promote an immutable commit tag. A run advances `latest` only while its commit remains the live branch head. Tag workflows reuse and re-verify that commit set before release promotion.
+Optional native contracts skip without their explicitly supplied disposable services. These skips are not native acceptance. CI keeps the component suites and a separate required PostgreSQL 19/Redis job. That native job runs the complete API/cross-component contracts and fails on skips, collection failures, empty execution or test failures. Successful `main` runs still publish staging candidates, pull/scan exact registry artifacts and verify a production-style stack before immutable commit promotion; tag gates reverify that commit set. Local checks do not imply that remote CI or publication ran.
 
-To run that focused database contract against an existing disposable PostgreSQL database:
+### Complete native cross-component gate
+
+Use a clean checkout/archive on a non-root POSIX account. The runner refuses an existing or symlinked `api/.env` using metadata only and never modifies it. The fixture environment excludes inherited deployment settings. The filesystem-permission contract deliberately requires non-root execution; its platform skip makes the strict gate fail elsewhere.
+
+In one dedicated Python 3.15 development environment, install the reviewed union of API, worker and collector locks so actual worker/collector round trips have their dependencies. This does not add collector dependencies to the API runtime image:
 
 ```bash
-cd api
-AUDIT_ATTRIBUTION_TEST_DATABASE_URL='postgresql+psycopg://user:password@127.0.0.1:5432/test_database' \
-  pytest -q -p no:cacheprovider tests/test_audit_attribution_migration.py
+python -m venv .venv-contracts
+.venv-contracts/bin/python -m pip install --require-hashes -r api/requirements-build.lock
+.venv-contracts/bin/python -m pip install --require-hashes --no-build-isolation -r api/requirements-dev-linux-py315.lock
+.venv-contracts/bin/python -m pip install --require-hashes --no-build-isolation -r worker/requirements-dev-linux-py315.lock
+.venv-contracts/bin/python -m pip install --require-hashes --no-build-isolation -r collector/requirements-dev-linux-py315.lock
+.venv-contracts/bin/python -m pip check
+.venv-contracts/bin/python scripts/validate-sample.py
 ```
 
-The database principal must be able to create and drop temporary schemas. The tests isolate each run in a uniquely named schema and perform best-effort cleanup.
+Set `NATIVE_CONTRACT_DATABASE_URL` only to an approved loopback database named `share_sentinel_test` or `ss_contract_*`; the role must create temporary schemas and `pg_trgm`. Set `NATIVE_CONTRACT_REDIS_URL` only to dedicated loopback Redis. The runner maps all current native test URLs and the locked worker interpreter, then runs:
+
+```bash
+.venv-contracts/bin/python scripts/run-native-contracts.py --output /private/new-native-contracts.json
+```
+
+The output must be a new file in an existing private directory. Relative output is anchored to the caller's directory. The private, exclusive-create JSON summary contains counts and safe test-file basenames, never raw test parameters, failure messages, SQL, response bodies or credentials. It is capped at 256 KiB/400 file buckets; existing buckets continue accumulating after the cap, and omitted reports are explicit. CI retains only this sanitized summary for seven days. A failed/interrupted run or missing artifact is never a pass.
+
+The native gate includes audit/retention/history migrations, notification delivery, policy configuration, operator maintenance, search contracts, current authorization and ordered revocation, local IdP/stream/error boundaries, two-process Redis/retention recovery and identity ingestion/read contracts. It also explicitly selects the worker's PostgreSQL comparison/claim, Redis pending-message and actual comparison SIGKILL/resume modules; optional component-suite skips cannot hide these native cases. Windows token/ACL tests remain in the separate supported/candidate Windows lanes; Linux mocks do not establish native Windows acceptance.
 
 ## Smoke validation
 
@@ -117,13 +137,17 @@ Use a disposable test database whose role can create schemas and `pg_trgm`. The 
 
 ## Dependency audit
 
+Run the pinned tool environment and all supported locked manifests:
+
 ```bash
-pip install pip-audit
-pip-audit -r api/requirements-dev.txt
-pip-audit -r worker/requirements-dev.txt
-pip-audit -r collector/requirements-dev.txt
-cd ui && npm audit --audit-level=high
+python -m venv .venv-audit
+.venv-audit/bin/python -m pip install --require-hashes -r scripts/requirements-tools-linux-py315.lock
+.venv-audit/bin/python scripts/dependencies.py check
+.venv-audit/bin/python scripts/audit-dependencies.py --output-dir /private/new-python-audits
+(cd ui && npm ci && npm audit --audit-level=high)
 ```
+
+Preserve complete reports and policy-gate failures. A filtered image scan is not an all-stack clearance, and an unavailable published artifact is not a successful rescan. [Maintenance and residual service findings](../dependency-maintenance.md).
 
 ## Deployment checks
 
