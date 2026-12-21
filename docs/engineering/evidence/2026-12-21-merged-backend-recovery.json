@@ -1,0 +1,248 @@
+{
+  "actual_features": {
+    "api_token_session_management_denied": true,
+    "disabled_policy_preserves_original_open_finding_and_single_occurrence": true,
+    "fresh_and_stale_terminal_identity_evidence": true,
+    "notifications": {
+      "cancelled_queued": [
+        "2e9d705d-1e29-44df-81b2-57114d372cdc"
+      ],
+      "captures": 6,
+      "dead_then_redriven": "e26aa3a5-0d5d-477a-b390-ce099def77dd",
+      "retry_delivered": "4b7df2b6-f334-47c3-ba63-6641f2d88261",
+      "tls_hmac_interoperability": true
+    },
+    "policy": {
+      "history_paged": true,
+      "preview_complete": false,
+      "published_revision": 3,
+      "rollback_new_revision": 4,
+      "stale_status": 409
+    },
+    "roles": {
+      "completed_demotion_denied_notification_read": true,
+      "completed_demotion_denied_policy_write": true,
+      "restored_after_keeper_grant": true,
+      "viewer_policy_read_retained": true
+    }
+  },
+  "actual_recovery": {
+    "attempt": 6,
+    "backup": {
+      "artifact_reference_count": 1,
+      "backup_duration_seconds": 3.226371,
+      "backup_id": "e4fa260c-f3f4-4f4b-abf5-e6e0d9d50161",
+      "bytes": 199247,
+      "database_snapshot_exported_at": "2026-12-21T01:02:44.939858+00:00",
+      "ingress_maintenance_must_remain": true,
+      "manifest_sha256": "ed7c68e36ab506a31975e9a7ba9035a0d5b6e63bbe692ceee19aa753a74c78c0",
+      "redis_key_count": 10,
+      "reviewed_plan_id": "a173fef8-190a-45b7-8769-ea9e89f7d6f7",
+      "reviewed_plan_sha256": "f8d9428a982034bc72e5e6ade9765b0df243629363bdb322eb9a409f3d45b922",
+      "source_resume_required": true,
+      "table_count": 38
+    },
+    "checkpoint": {
+      "after_actual_commit": true,
+      "consumer": "04d1bca85a1f-1",
+      "line_offset": 9,
+      "run_id": "472fd5b6-4e7e-411f-b342-be37943d29f8"
+    },
+    "observation": {
+      "actual_pg_current_session_http": 200,
+      "actual_pg_expired_session_http": 401,
+      "actual_redis_rate_limit_key_expired": true,
+      "api_image_id": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+      "boundary": "private read-only observer immediately before original production cleanup",
+      "complete": true,
+      "consumer_digest": "a67f57814e41db543152b8e0aedbc14d3d922ce2cdc4f2284a2d0631502c32ba",
+      "current_policy_revision": 2,
+      "direct_permission_path_bound": true,
+      "effective_decision": "unknown",
+      "finding_and_occurrence_revision_one": true,
+      "finding_id": "4cc8bd27-8623-4803-9ee0-dd88c6451654",
+      "immutable_policy_snapshot": {
+        "hash": "1e158a84fbedb5194b91f078fbe1661a1e4b3cd6d603e0f835824cdec2655abe",
+        "id": "9f363f84-3b89-4d3e-95fc-5cfc124e6040",
+        "legacy_default": false,
+        "revision": 1
+      },
+      "membership_path": "observed_path",
+      "no_production_rpo_rto_claim": true,
+      "node_edge_keys_preserved": true,
+      "normalized_row_counts": {
+        "edges": 1,
+        "endpoints": 1,
+        "items": 3,
+        "nodes": 2,
+        "resources": 1
+      },
+      "original_stream_id_retained": true,
+      "pending_after_ordinary_resume": 0,
+      "run_id": "472fd5b6-4e7e-411f-b342-be37943d29f8",
+      "snapshot_id": "3744971b-312e-522a-9134-2ce0187ad06a",
+      "worker_image_id": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a"
+    },
+    "restore": {
+      "application_resume_tested": true,
+      "artifact_reference_count": 1,
+      "backup_age_seconds_at_validation": 46.781244,
+      "backup_id": "e4fa260c-f3f4-4f4b-abf5-e6e0d9d50161",
+      "production_rpo_rto_claim": false,
+      "redis_expiring_keys_may_differ": true,
+      "redis_keys_after_restore": 9,
+      "redis_keys_before_backup": 10,
+      "redis_queue_state_verified": true,
+      "redis_queue_verification_scope": "stream_boundaries_groups_consumers_pending_ids_owners_delivery_counts",
+      "restore_validation_seconds": 10.354,
+      "resumed_ingestion_count": 1,
+      "row_count": 50,
+      "sequence_count": 11,
+      "table_count": 38
+    },
+    "seconds_total": 93.109,
+    "source_prior_running_resume": {
+      "ingress_maintenance_must_remain_until_operator_validation": true,
+      "resumed_services": [
+        "api",
+        "redis"
+      ],
+      "source_resumed_at": "2026-12-21T01:03:44.860537+00:00"
+    }
+  },
+  "cleanup": {
+    "authority": "exact private ledger IDs/names and owner labels before deletion; helper persisted tokens recovered under own private backup directory",
+    "by_kind": {
+      "container": 11,
+      "network": 1,
+      "volume": 3
+    },
+    "complete": true,
+    "failures": [],
+    "independent_postcheck": {
+      "artifact": "/tmp/share-sentinel-implementation-20261220/final-backend-rehearsal-attempt-06/cleanup-postcheck.json",
+      "sha256": "e3273cf54c98f418581711783034292f58c81cf6ca9fe3523431b4af6bc1d763",
+      "source_and_restored_owner_filters_remaining": 0
+    },
+    "no_global_prune_or_nonowned_mutations": true,
+    "restore_owner_label": "io.share-sentinel.restore-validation",
+    "source_owner_label": "io.share-sentinel.final-backend-rehearsal",
+    "source_resource_intents": 15
+  },
+  "evidence": {
+    "final-backend-rehearsal-attempt-06/backup-operation-result.json": "6d7077f76f372552474389b44cfa6157c78e35450db02fce9abf7665a5c6282a",
+    "final-backend-rehearsal-attempt-06/cleanup-result.json": "30abfad14efab5540878709f7ccfc126ba109d909e727a61a2c54c1bf503994b",
+    "final-backend-rehearsal-attempt-06/receiver/captures.json": "e3c004dffecd2a911bb6bce23caac8c11acc3aaef8688932d3541fa0555fbcd3",
+    "final-backend-rehearsal-attempt-06/restore-observation.json": "12c1730760019d61ab65ff4e0b50e8641ef5d6994812b1d906ae21a2f1ea94dd",
+    "final-backend-rehearsal-attempt-06/restore-operation-result.json": "dda951eea0a91f4bea0da8ac07bac90a2d62cfa4b333fd6936b38d0046b14f1f",
+    "final-backend-rehearsal-attempt-06/result.json": "b05665a2cd9c54f8955d1800600c6b832610b28a0da79e89acf4a0fdaa487d1e",
+    "final-backend-rehearsal-attempt-06/runtime-image-proof.json": "df6515204c5694891950d5b0be42294c60a202d7b5d2def4eca4521bb0ccf626"
+  },
+  "executed_harness": {
+    "files": {
+      "CHECKPOINT.md": "1c350eb353d98efc74cf5776e781f00d01a75d9147068a4724801cfbefea5ed3",
+      "PLAN.md": "e460d19b50a3bad556b4204344a0e6b77860e7c44f4e8a0962e0808fab407888",
+      "controller.py": "08216fc27325c9659f3daa36cb07778f3cd08613926b8ff6d5c699c40b2ecf21",
+      "feature_acceptance.py": "ee8f0f6f6a71fbea7e445bbcdcc93f8f67032936cdb6d791da3233b48867f989",
+      "operation_observer.py": "941b2481ec98ef0382dd50e959a63382cbbf8bb3b49ab642262fd36fa1ded3f5",
+      "owned_docker.py": "7335dd400774e6731874cdb3979a47c58f433b850a94a39b5c35cc351e49d938",
+      "receiver.py": "f505668c8e2fe061581079b7eaebd1100a2f6877a1e0298c75088d85b74e0967",
+      "recovery_fixture.py": "242aefc4fd9d0b25c452336c1104bd3615c86648773e14be0c941ad43299419c",
+      "run.py": "2dca90b41048472658a38bcb527b8fbf47b46329bb50dca3386d26f640d751f0",
+      "worker_checkpoint.py": "69d04b98c23c6342d7b7f34b75053cd62ad847f801495f6cb823a3f665b37bf6"
+    },
+    "final_diff": "/tmp/share-sentinel-implementation-20261220/final-backend-rehearsal/harness-reviewed-v2-executed-v9.diff",
+    "final_diff_lines": 308,
+    "final_diff_sha256": "20dbdc955ed6e3bae8433163ae34457465aaea67923feb55ce63ee8f7be0731a",
+    "independent_review": "Root reviewed v2 all8modules/PLAN then exact217-line v3 delta; subsequent bounded field/readiness/hostpath/data/diagnostic corrections retained for final diff review",
+    "input_seven_script_hashes_match_manifest": true,
+    "manifest": "/tmp/share-sentinel-implementation-20261220/final-backend-rehearsal/source-freeze-v9.json",
+    "manifest_sha256": "40e6d0ea98153274449930b26460811d993eeb3ca4fd03ff7e31e66ed5cac79d",
+    "unchanged_after_execution": true
+  },
+  "failed_attempts": [
+    {
+      "attempt": 1,
+      "cause": "Immediate Redis startup connection failure; no dependency wait/private stderr capture",
+      "classification": "fixture setup/diagnostic failure; not a product/recovery pass",
+      "cleanup_complete": true,
+      "cleanup_result_sha256": "30abfad14efab5540878709f7ccfc126ba109d909e727a61a2c54c1bf503994b",
+      "path": "/tmp/share-sentinel-implementation-20261220/final-backend-rehearsal-attempt-01"
+    },
+    {
+      "attempt": 2,
+      "cause": "Pinned Redis setpriv entrypoint required omitted SETPCAP in fixture source container",
+      "classification": "fixture setup/diagnostic failure; not a product/recovery pass",
+      "cleanup_complete": true,
+      "cleanup_result_sha256": "30abfad14efab5540878709f7ccfc126ba109d909e727a61a2c54c1bf503994b",
+      "path": "/tmp/share-sentinel-implementation-20261220/final-backend-rehearsal-attempt-02"
+    },
+    {
+      "attempt": 3,
+      "cause": "Fixture called /health instead of actual /healthz",
+      "classification": "fixture setup/diagnostic failure; not a product/recovery pass",
+      "cleanup_complete": true,
+      "cleanup_result_sha256": "30abfad14efab5540878709f7ccfc126ba109d909e727a61a2c54c1bf503994b",
+      "path": "/tmp/share-sentinel-implementation-20261220/final-backend-rehearsal-attempt-03"
+    },
+    {
+      "attempt": 4,
+      "cause": "Operator child copy helper path from /app absent on host Docker daemon; operation error code not retained before own DB cleanup",
+      "classification": "fixture setup/diagnostic failure; not a product/recovery pass",
+      "cleanup_complete": true,
+      "cleanup_result_sha256": "30abfad14efab5540878709f7ccfc126ba109d909e727a61a2c54c1bf503994b",
+      "path": "/tmp/share-sentinel-implementation-20261220/final-backend-rehearsal-attempt-04"
+    },
+    {
+      "attempt": 5,
+      "cause": "Same operator bind-source setup failure, now exact BACKUP_DOCKER_OPERATION_FAILED retained",
+      "classification": "fixture setup/diagnostic failure; not a product/recovery pass",
+      "cleanup_complete": true,
+      "cleanup_result_sha256": "30abfad14efab5540878709f7ccfc126ba109d909e727a61a2c54c1bf503994b",
+      "operation_error_code": "BACKUP_DOCKER_OPERATION_FAILED",
+      "path": "/tmp/share-sentinel-implementation-20261220/final-backend-rehearsal-attempt-05"
+    }
+  ],
+  "images": {
+    "api": {
+      "all_bytes_match": true,
+      "image_id": "sha256:02df5577d64ea3bc76cd450fb6a5914ebcca66f5e73c6c7dec8f73323182487d",
+      "image_revision_label": null,
+      "json_files": 1,
+      "manifest_sha256": "4847b0771bdd0dcf3876f211d80a8cf217c48bfd26333152c3d8fc92a2f0bbaf",
+      "python_files": 109
+    },
+    "worker": {
+      "all_bytes_match": true,
+      "image_id": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+      "image_revision_label": null,
+      "json_files": 1,
+      "manifest_sha256": "23dcc0d901292a9f2450f0282f6898a4b77bea49e1df7a399d053031461ec98d",
+      "python_files": 11
+    }
+  },
+  "limitations": [
+    "Synthetic publishers and identities only; no real Graph consent/directory/vendor, Windows/WAM, external recipients or production targets.",
+    "Source worker instrumented only with postcommit barrier/connection subclass and owned SIGKILL; ordinary fresh-restored worker module is the actual final image.",
+    "Queue age accelerated using real XCLAIM idle120000; short synthetic PG refresh expiry and actual API ratelimit Redis TTL45 were deliberately configured. Both expire after completed backup.",
+    "Pre-cleanup observer performs read assertions via normal audited GETs, so ordinary API read-audit rows are written; original production cleanup always executes.",
+    "Operator helpers loaded from hash-matched clean archive at identical host paths; container /app cwd cannot serve Docker host bind paths.",
+    "Observed backup/restore elapsed values and synthetic acknowledged fixture are not production RPO/RTO, capacity, zero-loss or exactly-once recipient claims.",
+    "Source services cleaned by default. Final UI/browser acceptance remains pending separate bounded handoff; API outcomes are not browser passes.",
+    "Earlier worker candidate image is superseded and not used for final recovery."
+  ],
+  "observed_at": "2026-12-21T01:06:56.109496+00:00",
+  "runtime_source_verification_sha256": "30332d87a8e26abb011077edac490d18d0d27b6c31d55ea852aa5689ff868501",
+  "schema_version": 1,
+  "source_context": "/tmp/share-sentinel-implementation-20261220/backend-candidate-context-v2.json",
+  "source_revision": "d25b4c612f089db665c22d7aeca24452e9ab36ec",
+  "state": "verified_in_scope",
+  "unit": "Final merged backend actual recovery + E1/E3/E5 feature rehearsal",
+  "root_review": {
+    "executed_final_diff_sha256": "20dbdc955ed6e3bae8433163ae34457465aaea67923feb55ce63ee8f7be0731a",
+    "scope": "All8initial modules independently reviewed beforeexecution; exactv2\u2192v9 finaldiff rechecked after readiness/private-host/actualfield/single-fileUIDmount/host-identicaloperatorcwd corrections. Production claims/backuprestore/ordinaryrestoredworker decisions unchanged; precleanup readonlyobserver boundary remains explicit.",
+    "final10_harness_hashes_match": true,
+    "actual_result_sha256": "b05665a2cd9c54f8955d1800600c6b832610b28a0da79e89acf4a0fdaa487d1e",
+    "final_owner_cleanup_postcheck_sha256": "e3273cf54c98f418581711783034292f58c81cf6ca9fe3523431b4af6bc1d763"
+  }
+}
