@@ -487,6 +487,17 @@
       "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898",
       "expires_on": "2027-03-20",
       "reason": "Exact public UI source-file SHA256 in the frozen identity UI source/build-image manifest, including the API client filename. Value is a content fingerprint verified against Git blobs and the immutable build image, not a credential, signing key or authentication token. Duplicate source/image attestations retain their exact separate lines."
+    },
+    {
+      "tool": "gitleaks",
+      "version": "8.30.1",
+      "rule": "generic-api-key",
+      "file": "docs/engineering/evidence/2026-12-21-final-browser-cohort.json",
+      "line": 234,
+      "severity": "SECRET",
+      "source_sha256": "3b8159efdcc3349efe33ff1bc88731667d62b31f8a577488ca4cbfe1fe1837d9",
+      "expires_on": "2027-03-20",
+      "reason": "Exact public SHA256 of the synthetic browser fixture-api.mjs source. Independently verified against Git d1597a3, the unchanged measured fixture bytes and the preflight/measured source manifests. This is a provenance fingerprint, not an API key, credential or signing secret; only this exact scanner version/file hash/line is reviewed."
     }
   ]
 }

@@ -106,3 +106,25 @@ The C1 readiness result is verified only for these bounded local API/worker case
 The URL guards reject query options that could override the admitted host or database in driver connection arguments, and Redis query/fragments. A read-only native dialect probe showed that a loopback-looking PostgreSQL URL with `?host=…&dbname=…` would otherwise select the overridden targets; no connection was attempted. This validation-only follow-up does not alter the canonical URLs or earlier measured workloads. The final worker heartbeat security change is also separate from the recorded E5/D1 performance pair; those observations are not relabelled as a new final-worker capacity result.
 
 The parent seeder/ASGI profiler also clears inherited configuration after URL admission, before application settings or driver setup. Its allowlist is OS basics, the two validated benchmark URLs and the bytecode flag; libpq `PGHOSTADDR`/service defaults, application credentials and proxy variables cannot select a different connection target. The positive canary case covers this parent boundary as well as the separate worker child boundary.
+
+
+## December21 final matched browser cohort
+
+The unchanged committed browser profiler compared the historical UI, pre-finalE3 UI and final integratedD1/E5 UI against the same fixed80ms synthetic API. All648 rows (324documents/324interactions; three engines, six routes, cold/warm, three repetitions) completed with zero route/HTTP/JavaScript failures or omitted observations. An explicitly reserved quiet window began after other browser preparation stopped; all owned containers and the internal network were removed. The [complete final cohort evidence](engineering/evidence/2026-12-21-final-browser-cohort.json) retains all108 navigation and108 interaction group summaries, paired comparisons, source/image fingerprints, support/censoring and separate root raw-sample validation. Original December20 profiles remain unchanged.
+
+Cold encoded static-body bytes below are medians over nine documents per route (three samples per engine). They are browser ResourceTiming estimates, distinct from transfer bytes and packet captures. Warm public asset transfer remains zero in this fixture; authenticated API requests are made again with private,no-store semantics.
+
+| Route | Historical encoded bytes | Pre-finalE3 | Final integrated |
+|---|---:|---:|---:|
+| login | 595009 | 128674 | 129125 |
+| dashboard | 595009 | 144678 | 145144 |
+| inventory | 742447 | 173774 | 177195 |
+| run | 736156 | 170138 | 175135 |
+| findings | 636381 | 148872 | 149380 |
+| comparison | 670360 | 158171 | 158663 |
+
+The initial uniform fivepercent route-tail hypothesis is **not met**:6of36 final-versus-historical settled nearest-rankp95 observations exceed5percent, and3of36 exceed it against pre-finalE3. At three observations,p95 is simply the maximum. The largest observed increases are Chromiumloginwarm215.3→232ms (+7.757percent) against historical and WebKitcomparisoncold563→615ms (+9.236percent) against pre-final. These small samples do not establish population tail latency, statistical confidence, INP, anSLO or deployment capacity. All positive and negative comparisons remain in the evidence; lower static bytes do not imply uniformly faster content readiness.
+
+Other observed maxima (nearest-rankp95 at n3) also rise: Firefox run warm visible readiness261→381ms against historical, and Firefox dashboard cold315→410ms against pre-final. Chromium login warm input-to-settled maximum rises25→39.5ms against pre-final. Their corresponding medians are258→275ms,298→307ms and24.4→24.9ms. All visible, settled, LCP and interaction pairs are retained; the settled-only misses above do not clear those other metrics. Dashboard filtering still makes one request versus four historically in every measured interaction. Investigate these timing differences on representative workloads before setting or claiming a latency budget.
+
+Chromium/Firefox/WebKit advertiseLCP andEventTiming support here; only Chromium advertisesLongTasks. EventTiming observed/censored totals are67/41,11/97 and64/44 respectively, with a16ms threshold. Missing/censored events and unsupported task observations remain null, never zero latency. The harness is unchanged, uses Playwright/core1.65.1 and enginesChromium159/Firefox159/WebKit27.2, and has twoCPU/twoGiB browser limits. Its single sequential user, tiny payloads and automation/quiet-window overhead do not replace the real-backend feature workflows, large-dataAPI/worker tests or intended-deployment acceptance.
