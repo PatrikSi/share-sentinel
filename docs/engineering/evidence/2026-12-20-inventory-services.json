@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "scope": "D1 inventory API services plus three independently confirmed export/aggregate fixes",
+  "source_manifest_sha256": "4eb1cfa73da4a38be4cc16bb907d9b8d953d43a3bc6ee01b4874daf8d9da0cbf",
+  "reviewed_paths": [
+    {
+      "path": "api/app/routers/inventory.py",
+      "sha256": "ad06606ca1dd47dbd988ac1d98803a48db238f107330739414f5a312ce910f75",
+      "bytes": 24445,
+      "baseline_sha256": "b9975975b57119c915c88a01b6b4cd0c5c36b5d3845ebc154a397643c2e9d6e6"
+    },
+    {
+      "path": "api/app/services/inventory_queries.py",
+      "sha256": "abd834e132a75e07fa10bdfcff434aff8652646ca8f0d54a3a1e8ec40a2d8a8d",
+      "bytes": 24793,
+      "baseline_sha256": null
+    },
+    {
+      "path": "api/app/services/inventory_listing.py",
+      "sha256": "20a6868b83f2c3d23e484330ea37ddcb77df2e4d4fef3e7446301c1ae0889746",
+      "bytes": 46798,
+      "baseline_sha256": null
+    },
+    {
+      "path": "api/app/services/inventory_saved_views.py",
+      "sha256": "a61729a5a582b0ea8b8d9a5550703e0b1a7b5a64ac62c3e2421ab47d9cf2d796",
+      "bytes": 18850,
+      "baseline_sha256": null
+    },
+    {
+      "path": "api/app/services/inventory_export.py",
+      "sha256": "61ecad3d62ffebd0744f97178d2e0cf4c4dc9b0b04669c670e474d86ff795f88",
+      "bytes": 30764,
+      "baseline_sha256": null
+    },
+    {
+      "path": "api/tests/test_inventory_services.py",
+      "sha256": "ee7d3b645941850cc1480e696f436b33d8069b16b026bf7e9a505eb2f76b5b8b",
+      "bytes": 5569,
+      "baseline_sha256": null
+    },
+    {
+      "path": "api/tests/test_inventory_service_postgres.py",
+      "sha256": "080da5bc57170fbb813a06f1d4c5a2ad063bfe2760c7275edc143081f3f334ac",
+      "bytes": 7864,
+      "baseline_sha256": null
+    },
+    {
+      "path": "docs/adr/0016-extract-inventory-services.md",
+      "sha256": "0282f69f1b84ff5efc43e60190486b24a519eeeb28001651cf7ea99a7dddf699",
+      "bytes": 4794,
+      "baseline_sha256": null
+    },
+    {
+      "path": "api/tests/test_inventory_export_boundaries.py",
+      "sha256": "f89c90912792d42f865b48748cbb7cd13c917c8e2fe0ad002562c563fe77cb34",
+      "bytes": 4617,
+      "baseline_sha256": null
+    }
+  ],
+  "coherent_source": {
+    "parent_revision": "a5f9d558bfa98e62d7122f2ab7bf09adfd3480ff",
+    "source": "/tmp/share-sentinel-implementation-20261220/d1-api-d3-coherent-source",
+    "api_owner_manifest_sha256": "4eb1cfa73da4a38be4cc16bb907d9b8d953d43a3bc6ee01b4874daf8d9da0cbf",
+    "api_paths": [
+      {
+        "path": "api/app/routers/inventory.py",
+        "sha256": "ad06606ca1dd47dbd988ac1d98803a48db238f107330739414f5a312ce910f75",
+        "bytes": 24445,
+        "baseline_sha256": "b9975975b57119c915c88a01b6b4cd0c5c36b5d3845ebc154a397643c2e9d6e6"
+      },
+      {
+        "path": "api/app/services/inventory_queries.py",
+        "sha256": "abd834e132a75e07fa10bdfcff434aff8652646ca8f0d54a3a1e8ec40a2d8a8d",
+        "bytes": 24793,
+        "baseline_sha256": null
+      },
+      {
+        "path": "api/app/services/inventory_listing.py",
+        "sha256": "20a6868b83f2c3d23e484330ea37ddcb77df2e4d4fef3e7446301c1ae0889746",
+        "bytes": 46798,
+        "baseline_sha256": null
+      },
+      {
+        "path": "api/app/services/inventory_saved_views.py",
+        "sha256": "a61729a5a582b0ea8b8d9a5550703e0b1a7b5a64ac62c3e2421ab47d9cf2d796",
+        "bytes": 18850,
+        "baseline_sha256": null
+      },
+      {
+        "path": "api/app/services/inventory_export.py",
+        "sha256": "61ecad3d62ffebd0744f97178d2e0cf4c4dc9b0b04669c670e474d86ff795f88",
+        "bytes": 30764,
+        "baseline_sha256": null
+      },
+      {
+        "path": "api/tests/test_inventory_services.py",
+        "sha256": "ee7d3b645941850cc1480e696f436b33d8069b16b026bf7e9a505eb2f76b5b8b",
+        "bytes": 5569,
+        "baseline_sha256": null
+      },
+      {
+        "path": "api/tests/test_inventory_service_postgres.py",
+        "sha256": "080da5bc57170fbb813a06f1d4c5a2ad063bfe2760c7275edc143081f3f334ac",
+        "bytes": 7864,
+        "baseline_sha256": null
+      },
+      {
+        "path": "docs/adr/0016-extract-inventory-services.md",
+        "sha256": "0282f69f1b84ff5efc43e60190486b24a519eeeb28001651cf7ea99a7dddf699",
+        "bytes": 4794,
+        "baseline_sha256": null
+      },
+      {
+        "path": "api/tests/test_inventory_export_boundaries.py",
+        "sha256": "f89c90912792d42f865b48748cbb7cd13c917c8e2fe0ad002562c563fe77cb34",
+        "bytes": 4617,
+        "baseline_sha256": null
+      }
+    ],
+    "d3_overlay": [
+      {
+        "path": "scripts/run-native-contracts.py",
+        "sha256": "b0b211a67a28f89426c7c1269095ea4be53cc1e77dd0f258f70ca009fd7ba8b4"
+      },
+      {
+        "path": "api/tests/test_native_contract_runner.py",
+        "sha256": "c7a8b5363e648f5d6630c88e4de71c545833060a74f8a8504b9ccf114976e6c5"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "sha256": "35765e90c1f75438e51603a689dc299650d6b68b93a85f5c65ba3c419a7188f5"
+      },
+      {
+        "path": ".github/workflows/release.yml",
+        "sha256": "e103dd8411e99cd9694cf893507ed873d4b94736a8e2453cd1b0f23b5d46330d"
+      }
+    ],
+    "status": "root finalv2 review/replay pending; includes committed D1worker runtime and isolated four-path D3 overlay; no deployment env"
+  },
+  "independent_review": {
+    "reviewer": "root, separate from API author",
+    "status": "All four service owners, router adapters/signatures/guards, regression modules and ADR reviewed; final fixes re-reviewed",
+    "unchanged_asts": {
+      "inventory_queries": {
+        "identical_asts": [
+          "_parse_run_ids",
+          "_base_project_filters",
+          "_provider_from_resource_type_expression",
+          "_resource_provider_expression",
+          "_item_provider_expression",
+          "_resource_provider_equals_expression",
+          "_item_provider_equals_expression",
+          "_escape_like",
+          "_normalize_access_query_value",
+          "_normalize_ext_query_value",
+          "_string_match_expression",
+          "_multi_column_string_match",
+          "_ext_match_expression",
+          "_access_match_expression",
+          "_item_type_match_expression",
+          "_file_archive_status_match_expression",
+          "_apply_inventory_query_groups",
+          "_item_inventory_clause_expression",
+          "_resource_inventory_clause_expression",
+          "_endpoint_inventory_clause_expression",
+          "_inventory_export_statement"
+        ],
+        "changed_named_nodes": []
+      },
+      "inventory_listing": {
+        "identical_asts": [],
+        "changed_named_nodes": []
+      },
+      "inventory_saved_views": {
+        "identical_asts": [
+          "_saved_investigation_out",
+          "_saved_investigation_definition_admission",
+          "_saved_investigation_list_out",
+          "_saved_investigation_definition_expressions"
+        ],
+        "changed_named_nodes": []
+      },
+      "inventory_export": {
+        "identical_asts": [
+          "_enum_value",
+          "_inventory_export_record",
+          "_csv_record_bytes",
+          "_inventory_csv_chunks",
+          "_inventory_export_id_column",
+          "_rollback_and_close_export_session",
+          "_next_inventory_csv_chunk",
+          "_InventoryExportLeaseLost",
+          "_close_inventory_csv_stream",
+          "_InventoryCSVStreamingResponse"
+        ],
+        "changed_named_nodes": []
+      }
+    },
+    "public_routes": {
+      "routes": [
+        "create_saved_investigation",
+        "delete_saved_investigation",
+        "export_inventory_csv",
+        "inventory_endpoints",
+        "inventory_extensions",
+        "inventory_items",
+        "inventory_resources",
+        "inventory_stats",
+        "list_saved_investigations",
+        "update_saved_investigation"
+      ],
+      "ast_identical_signatures_and_decorators": true,
+      "unchanged_tracked_API_differences": [],
+      "missing_tracked_API_paths": []
+    },
+    "root_export_negative": {
+      "failed": 4,
+      "seconds": 0.66,
+      "log_sha256": "bad198ffe5bb18fdf63645206c6b2668280006f69424f2041bba0a16895a899c"
+    },
+    "root_export_final": {
+      "passed": 4,
+      "seconds": 0.66,
+      "log_sha256": "8a8087ec1a9d7ac3a3e24f4d4f2cf4dc5d8454a9ee0514098651a820529b6109"
+    },
+    "complete_native_gate": {
+      "passed": 2413,
+      "skipped": 0,
+      "seconds": 322.54,
+      "includes": "Complete API suite including21D3runner units, plus six actual worker PostgreSQL/Redis/SIGKILL cases",
+      "log_sha256": "a05d6287d217c4decf92237cd7b37f5c51c4c40d1bd4394483e6ef73e96e0c8d",
+      "summary_sha256": "8397fb0c69f070df7c3eefdc3c798bb4693bbd345dde3a2c0c57c72bc3e3cd1a",
+      "collection_failed": 0,
+      "collection_skipped": 0,
+      "reporting_limit": "All2413aggregate outcomes passed; six cross-root worker file buckets were omitted because Pytest nodeid file prefix is empty. Source locations independently identify both files; D3 metadata-only correction/focused replay is a separate follow-up."
+    }
+  },
+  "findings_fixed": [
+    "Lease immediately owns all post-admission attribution/setup, release once on early failures; inheritedbaseline.",
+    "First/later CSV chunks use runtime bytebudget; explicitadapter bug.",
+    "Aggregate scope admission counts serialized JSONbytes before hydration, not compressedpg_column_size; inheritedbaseline."
+  ],
+  "compression_negative": {
+    "fixture": "50ordinary200-extension summaries",
+    "stored_bytes": 75584,
+    "serialized_bytes": 2349758,
+    "lowered_test_budget": 100000,
+    "before": "Scope admitted and1whole-summary projection",
+    "after": "Scope unavailable and0whole-summary projections, actual stats ASGI200",
+    "before_proof_sha256": "4598dd5337241e96d79d045cd91f30982dfcb49ddc4a5448282378f62a66145b",
+    "final_proof_sha256": "a1c1a1d111da26a3478b4c8142f934bdad756cff8575ce4eca0f1ac8fb21334c",
+    "independent": "separate C1 owner; native persisted D1regression adds stats/extensions positive+negative on three-run fixture"
+  },
+  "runtime": {
+    "python_image": "python@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+    "dependencies": "fresh clean API+worker+collector hash-locked development union",
+    "uid": 1000,
+    "caps": "2CPU/2GiB/128PIDs/read-only isolated source",
+    "services": "actual disposable PostgreSQL19 and Redis8.12.2, all11nativeAPI URLs and worker fallbacks enabled"
+  },
+  "author_validation": {
+    "manifest": "/tmp/share-sentinel-implementation-20261220/d1-api/source-freeze.json",
+    "manifest_sha256": "4eb1cfa73da4a38be4cc16bb907d9b8d953d43a3bc6ee01b4874daf8d9da0cbf",
+    "diff_sha256": "251eeb1d67903e5bf8ca8b01c33859ce5f5ee87f3a72107a5ef190c3f7388219",
+    "native_platform": "Linux nativePython3.15.3 +disposablePG19/Redis;randomschemas/synthetic-only",
+    "runs": [
+      {
+        "name": "d1-private-baseline",
+        "passed": 125,
+        "skipped": 0,
+        "seconds": 7.32,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-baseline-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-baseline.log",
+        "log_sha256": "c30a20dd37c2e0cd8ac9d7f5369bc215dc2a4ab961dea352151e537400ac3524",
+        "source_root": null,
+        "source_api_py_sha256": null,
+        "source_unchanged_after": null
+      },
+      {
+        "name": "d1-private-saved-vertical",
+        "passed": 85,
+        "skipped": 0,
+        "seconds": 7.99,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-saved-vertical-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-saved-vertical.log",
+        "log_sha256": "7aa9419b247e478d2757e01bf3f63ebaa211a5b4ecbfe9bda65dda570e32b7c3",
+        "source_root": "/tmp/share-sentinel-implementation-20261220/d1-api-stage-saved",
+        "source_api_py_sha256": "45ad307682619ade5e6c349c6c6380d4e5ec80e38cd3094bc8211fa4f07faaa0",
+        "source_unchanged_after": true
+      },
+      {
+        "name": "d1-private-query-vertical",
+        "passed": 125,
+        "skipped": 0,
+        "seconds": 7.22,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-query-vertical-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-query-vertical.log",
+        "log_sha256": "ba0623978240d1dd2fcb9b8524afea1af6510ec6e78fde96b4e4d659afa81d31",
+        "source_root": "/tmp/share-sentinel-implementation-20261220/d1-api-stage-query",
+        "source_api_py_sha256": "ed77052eef2e533f1de9f73304bd1287da124fc03754daf3958d2599d9004dfe",
+        "source_unchanged_after": true
+      },
+      {
+        "name": "d1-private-listing-vertical",
+        "passed": 125,
+        "skipped": 0,
+        "seconds": 7.0,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-listing-vertical-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-listing-vertical.log",
+        "log_sha256": "2eb12dea429f58f72457652e417fe5d82ca41ab52703b2421539855ef383b041",
+        "source_root": "/tmp/share-sentinel-implementation-20261220/d1-api-stage-listing",
+        "source_api_py_sha256": "223f43620fe3d589a2610a54c93df193197c4ea3253ec5b3a0d9d137fccae2dd",
+        "source_unchanged_after": true
+      },
+      {
+        "name": "d1-private-final",
+        "passed": 172,
+        "skipped": 0,
+        "seconds": 13.55,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-final-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-private-final.log",
+        "log_sha256": "9ceba91ed384f0c5f7abe8dcae45340aecf26268822b343f6b229e1e30346e5c",
+        "source_root": "/tmp/share-sentinel-implementation-20261220/d1-api-source",
+        "source_api_py_sha256": "da3b265435257ff04433c5c8581654fa5996e8d1ca71a9be5603747608f5f40d",
+        "source_unchanged_after": true
+      }
+    ],
+    "checks": {
+      "ruff": "8Pythonfilescheck/formatpassed",
+      "openapi": "8paths/10operations/5referencedschemasbyteidentical85ecae08e75d9e8a1281f62185d612ed78a440a7e64669f7865b5f6a0b2dca21",
+      "route_signatures": "10ASTidentical",
+      "existing_test_attribute_seams": "46preserved",
+      "changed_existing_API_paths": [
+        "api/app/routers/inventory.py"
+      ],
+      "source_manifest_unchanged_after": true
+    },
+    "rejected_evidence": "/tmp/share-sentinel-implementation-20261220/d1-api/rejected-validation.json",
+    "required_next_gates": [
+      "Rootindependentreviewactual9v2paths+ADR0016",
+      "CoherentfullnativeAPIreplay",
+      "Finalimage/recovery/browserprogrammeintegration"
+    ],
+    "limitations": [
+      "CoherentfullnativeAPI/independentfinalreviewremainintegrationgates.",
+      "No blanketlatency/productionrecoveryclaim.",
+      "scope_summary_bytes intentionally nowserializedbyteestimate; PGdecompression memory is not bounded by thisPythonhydration guard."
+    ],
+    "version": 2,
+    "v1_validation_sha256": "c8b21ead864a2c63185531f6f27f09b68615107b718a9b9255acbff419809024",
+    "fix_validation": [
+      {
+        "name": "d1-v2-boundaries-nonpg",
+        "passed": 65,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 1.7,
+        "exit": 0,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-v2-boundaries-nonpg-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-v2-boundaries-nonpg.log",
+        "log_sha256": "dbf6b3dda5529a3533fb06d12937d5c6f67a2f669c6e90218c779070b9f3653f",
+        "source_root": "/tmp/share-sentinel-implementation-20261220/d1-api-source",
+        "source_api_py_sha256": "c2d4044da16277d8226045397b94209a92a25d28366532ab1f38d5519d0c1948",
+        "source_unchanged_after": true
+      },
+      {
+        "name": "d1-v2-persistent-negative-v1",
+        "passed": 0,
+        "failed": 7,
+        "skipped": 0,
+        "seconds": 0.59,
+        "exit": 1,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-v2-persistent-negative-v1-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-v2-persistent-negative-v1.log",
+        "log_sha256": "a3437c4dcd7816b0c7cbb71e0af7ea3b914cd1fb07a8d8e3440ba6b85ddce0c5",
+        "source_root": "/tmp/share-sentinel-implementation-20261220/d1-api-negative-v1-source",
+        "source_api_py_sha256": "acdd1431d2f36b5df53695fa681c26d076c1e779a9f51d7e3158b3570b073e24",
+        "source_unchanged_after": true
+      },
+      {
+        "name": "d1-v2-summary-hydration-negative-v1",
+        "passed": 0,
+        "failed": 4,
+        "skipped": 0,
+        "seconds": 2.35,
+        "exit": 1,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-v2-summary-hydration-negative-v1-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-v2-summary-hydration-negative-v1.log",
+        "log_sha256": "41c74f4e365bfda71b1bc150e304064d181f0b297cefb9e5fdd48dc1ab73c305",
+        "source_root": "/tmp/share-sentinel-implementation-20261220/d1-api-negative-v1-source",
+        "source_api_py_sha256": "b467bf257509e850d68818ca36c59a09e9f68be135d5743ecdaefc3a70953519",
+        "source_unchanged_after": true
+      },
+      {
+        "name": "d1-v2-final",
+        "passed": 183,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 15.24,
+        "exit": 0,
+        "command_artifact": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-v2-final-command.json",
+        "log": "/tmp/share-sentinel-implementation-20261220/d1-api/d1-v2-final.log",
+        "log_sha256": "23325840d934fde5b1f3349598024c508aee768c81fdc666215ec1e740e691d5",
+        "source_root": "/tmp/share-sentinel-implementation-20261220/d1-api-source",
+        "source_api_py_sha256": "d2532078c379fef908fbc5a4658ca3257626e56ad23042e2fcc76866c977c128",
+        "source_unchanged_after": true
+      }
+    ],
+    "findings_fixed": [
+      "Lease immediately owns all post-admission attribution/setup, release once on early failures; inheritedbaseline.",
+      "First/later CSV chunks use runtime bytebudget; explicitadapter bug.",
+      "Aggregate scope admission counts serialized JSONbytes before hydration, not compressedpg_column_size; inheritedbaseline."
+    ],
+    "independent_evidence": {
+      "root_external4negative": "/tmp/share-sentinel-implementation-20261220/d1-root-export-boundary-negative.log",
+      "C1_same50rows_before": "/tmp/share-sentinel-implementation-20261220/c1-external-before-proof.json",
+      "C1_same50rows_after": "/tmp/share-sentinel-implementation-20261220/c1-external-after-proof.json",
+      "C1_after_scope": "2,349,758serializedbytes rejectedunder100kcap;zero wholessummary projections vsold75,584storagebytes admittedand1projection;not a blanket latencyclaim"
+    }
+  },
+  "limitations": [
+    "Serialized summary admission bounds Python JSON hydration, not PostgreSQL internal decompression memory; existing SQL deadlines still apply.",
+    "CSV remains bounded high-watermark live selection, not database snapshot isolation.",
+    "Earlier wrongly mounted private D1 passes explicitly rejected; actual private source fingerprints and final root coherent snapshot are distinct retained evidence.",
+    "No blanket latency, production/vendor/nativeWindows, published-image or remoteCI pass.",
+    "Final UI, coordinated images/restore, static/secret and remaining performance gates are separate programme work."
+  ]
+}
