@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import contextvars
 import hashlib
 import importlib.metadata
 import json
@@ -23,9 +22,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from profile_format import ProfileWriter, prune, sanitize_plan
+from profile_metrics import REQUEST_STATS, install_sql_observers, new_stats, observed_pool
 
 SIZES = (10_000, 100_000, 1_000_000)
-REQUEST_STATS = contextvars.ContextVar("benchmark_request_stats", default=None)
 SEED_VERSION = "share-sentinel-synthetic-benchmark-v1"
 
 
@@ -57,14 +56,27 @@ def configure(application_root: Path):
         r"ss_benchmark_[a-z0-9_]{1,48}", parsed.database or ""
     ):
         raise ValueError("BENCHMARK_DATABASE_URL must name a dedicated ss_benchmark_* PostgreSQL database")
-    if parsed.host not in {"127.0.0.1", "localhost", "::1"}:
+    if parsed.host not in {"127.0.0.1", "localhost", "::1"} or parsed.query:
         raise ValueError("benchmark PostgreSQL must be explicitly published on loopback")
     redis_url = os.environ.get("BENCHMARK_REDIS_URL", "")
     from urllib.parse import urlsplit
 
     redis = urlsplit(redis_url)
-    if redis.scheme != "redis" or redis.hostname not in {"127.0.0.1", "localhost", "::1"}:
+    if (
+        redis.scheme != "redis"
+        or redis.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or redis.query
+        or redis.fragment
+    ):
         raise ValueError("BENCHMARK_REDIS_URL must identify a disposable loopback Redis")
+    # libpq environment defaults (for example PGHOSTADDR/PGSERVICE) can
+    # override a loopback-looking URL. Settings also reads process variables.
+    # Admit only OS basics and the two validated lab targets before either
+    # application configuration or driver connection setup is imported.
+    environment = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "SYSTEMROOT") if key in os.environ}
+    environment.update(BENCHMARK_DATABASE_URL=url, BENCHMARK_REDIS_URL=redis_url, PYTHONDONTWRITEBYTECODE="1")
+    os.environ.clear()
+    os.environ.update(environment)
     sys.path.insert(0, str(application_root.resolve()))
     from app import config
 
@@ -337,24 +349,42 @@ def percentile(values, quantile):
     return ordered[math.ceil(len(ordered) * quantile) - 1]
 
 
+def operations(dataset):
+    project, run, comparison = dataset["project_id"], dataset["run_id"], dataset["comparison_id"]
+    return [
+        (
+            "/auth/login",
+            "/auth/login",
+            {"email": "synthetic-benchmark@example.com", "password": "SyntheticBenchmarkPassword123!"},
+        ),
+        ("/projects/{project_id}/runs", f"/projects/{project}/runs?limit=50", None),
+        ("/projects/{project_id}/inventory/stats", f"/projects/{project}/inventory/stats", None),
+        ("/projects/{project_id}/inventory/items", f"/projects/{project}/inventory/items?limit=100", None),
+        (
+            "/projects/{project_id}/inventory/items/search",
+            f"/projects/{project}/inventory/items?q=synthetic-999&limit=100",
+            None,
+        ),
+        ("/projects/{project_id}/inventory/resources", f"/projects/{project}/inventory/resources?limit=200", None),
+        ("/projects/{project_id}/runs/{run_id}", f"/projects/{project}/runs/{run}", None),
+        ("/projects/{project_id}/findings", f"/projects/{project}/findings?limit=100", None),
+        (
+            "/projects/{project_id}/comparisons/{comparison_id}",
+            f"/projects/{project}/comparisons/{comparison}",
+            None,
+        ),
+    ]
+
+
 def measure(settings, args) -> Path:
     import sqlalchemy
     from fastapi import Request
     from fastapi.testclient import TestClient
-    from sqlalchemy import event, text
+    from sqlalchemy import text
     from sqlalchemy.pool import QueuePool
 
-    class ObservedPool(QueuePool):
-        def _do_get(self):
-            start = time.perf_counter()
-            result = super()._do_get()
-            stats = REQUEST_STATS.get()
-            if stats is not None:
-                stats["pool_wait_ms"] += (time.perf_counter() - start) * 1000
-            return result
+    ObservedPool = observed_pool(QueuePool)
 
-    # Instrument creation instead of replacing engine.pool: replacement discards
-    # SQLAlchemy's dialect/on-connect initialization (including LIKE escaping).
     if "app.db" in sys.modules:
         raise ValueError("measurement must start in its own fresh process")
     original_create = sqlalchemy.create_engine
@@ -374,36 +404,28 @@ def measure(settings, args) -> Path:
     query_metrics = {}
     query_lock = threading.Lock()
 
-    @event.listens_for(engine, "before_cursor_execute")
-    def before(connection, cursor, statement, parameters, context, executemany):
-        context._benchmark_started = time.perf_counter()
+    def success(statement, parameters, duration, stats):
+        fingerprint = hashlib.sha256(statement.encode()).hexdigest()
+        stats["sql_fingerprints"].add(fingerprint)
+        # Raw parameterised SQL lives only in this synthetic process long
+        # enough to EXPLAIN a bounded allowlist; it is never an artifact.
+        if (
+            statement.lstrip().upper().startswith("SELECT")
+            and any(phrase in statement for phrase in ("FROM items", "FROM resources"))
+            and "FOR UPDATE" not in statement.upper()
+        ):
+            with query_lock:
+                if fingerprint in query_metrics or (len(query_metrics) < 128 and len(statement) < 65536):
+                    old = query_metrics.get(fingerprint, {"count": 0, "total_ms": 0.0, "maximum_ms": 0.0})
+                    query_metrics[fingerprint] = {
+                        "statement": statement,
+                        "parameters": parameters,
+                        "count": old["count"] + 1,
+                        "total_ms": old["total_ms"] + duration,
+                        "maximum_ms": max(old["maximum_ms"], duration),
+                    }
 
-    @event.listens_for(engine, "after_cursor_execute")
-    def after(connection, cursor, statement, parameters, context, executemany):
-        stats = REQUEST_STATS.get()
-        if stats is not None:
-            stats["sql_queries"] += 1
-            duration = (time.perf_counter() - context._benchmark_started) * 1000
-            stats["sql_total_ms"] += duration
-            fingerprint = hashlib.sha256(statement.encode()).hexdigest()
-            stats["sql_fingerprints"].add(fingerprint)
-            # Raw parameterised SQL lives only in this synthetic process long
-            # enough to EXPLAIN a bounded allowlist; it is never an artifact.
-            if (
-                statement.lstrip().upper().startswith("SELECT")
-                and any(phrase in statement for phrase in ("FROM items", "FROM resources"))
-                and "FOR UPDATE" not in statement.upper()
-            ):
-                with query_lock:
-                    if fingerprint in query_metrics or (len(query_metrics) < 128 and len(statement) < 65536):
-                        old = query_metrics.get(fingerprint, {"count": 0, "total_ms": 0.0, "maximum_ms": 0.0})
-                        query_metrics[fingerprint] = {
-                            "statement": statement,
-                            "parameters": parameters,
-                            "count": old["count"] + 1,
-                            "total_ms": old["total_ms"] + duration,
-                            "maximum_ms": max(old["maximum_ms"], duration),
-                        }
+    install_sql_observers(engine, success)
 
     with engine.connect() as connection:
         manifest = connection.execute(text("SELECT manifest FROM benchmark_manifest WHERE id=1")).scalar_one()
@@ -443,30 +465,7 @@ def measure(settings, args) -> Path:
     samples = []
     logging.disable(logging.CRITICAL)
     for dataset in manifest["datasets"]:
-        project, run, comparison = dataset["project_id"], dataset["run_id"], dataset["comparison_id"]
-        operations = [
-            (
-                "/auth/login",
-                "/auth/login",
-                {"email": "synthetic-benchmark@example.com", "password": "SyntheticBenchmarkPassword123!"},
-            ),
-            ("/projects/{project_id}/runs", f"/projects/{project}/runs?limit=50", None),
-            ("/projects/{project_id}/inventory/stats", f"/projects/{project}/inventory/stats", None),
-            ("/projects/{project_id}/inventory/items", f"/projects/{project}/inventory/items?limit=100", None),
-            (
-                "/projects/{project_id}/inventory/items/search",
-                f"/projects/{project}/inventory/items?q=synthetic-999&limit=100",
-                None,
-            ),
-            ("/projects/{project_id}/inventory/resources", f"/projects/{project}/inventory/resources?limit=200", None),
-            ("/projects/{project_id}/runs/{run_id}", f"/projects/{project}/runs/{run}", None),
-            ("/projects/{project_id}/findings", f"/projects/{project}/findings?limit=100", None),
-            (
-                "/projects/{project_id}/comparisons/{comparison_id}",
-                f"/projects/{project}/comparisons/{comparison}",
-                None,
-            ),
-        ]
+        operation_rows = operations(dataset)
         for readers in (1, 5, 20):
 
             def work(reader):
@@ -474,19 +473,14 @@ def measure(settings, args) -> Path:
                 token = make_access_token(identity["id"], session_version=1)
                 with TestClient(app, raise_server_exceptions=False) as client:
                     for repetition in range(args.repetitions):
-                        for label, path, body in operations:
+                        for label, path, body in operation_rows:
                             scenario = "search" if label.endswith("/search") else "default"
                             route = label.removesuffix("/search") if scenario == "search" else label
                             if time.monotonic() >= deadline:
                                 raise TimeoutError("synthetic profile admission budget expired")
                             if route == "/auth/login":
                                 body = {"email": identity["email"], "password": "SyntheticBenchmarkPassword123!"}
-                            stats = {
-                                "sql_queries": 0,
-                                "sql_total_ms": 0.0,
-                                "pool_wait_ms": 0.0,
-                                "sql_fingerprints": set(),
-                            }
+                            stats = new_stats()
                             sample_id = uuid.uuid4().hex
                             with lock:
                                 active[sample_id] = stats
@@ -544,6 +538,8 @@ def measure(settings, args) -> Path:
                 "non_2xx": sum(not 200 <= row["status_code"] < 300 for row in rows),
                 "max_sql_queries": max(row["sql_queries"] for row in rows),
                 "max_pool_wait_ms": round(max(row["pool_wait_ms"] for row in rows), 3),
+                "failed_sql_queries": sum(row["sql_failed_queries"] for row in rows),
+                "max_response_bytes": max(row["response_bytes"] for row in rows),
             }
         )
     sql_plans = []
@@ -574,6 +570,9 @@ def measure(settings, args) -> Path:
             "python_version": platform.python_version(),
             "database_version": database_version.split()[0],
             "data_seed": SEED_VERSION,
+            "workload": getattr(args, "workload", "sparse-inventory-v1"),
+            "cohort": getattr(args, "cohort", "sparse-all"),
+            "fixture_counts": manifest.get("fixture_counts", {}),
             "package_versions": {
                 key: importlib.metadata.version(key)
                 for key in ("fastapi", "starlette", "sqlalchemy", "psycopg", "pydantic", "passlib", "redis")

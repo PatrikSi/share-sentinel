@@ -1,0 +1,1947 @@
+{
+  "unit": "C1 bounded backend/worker dense-skew measurement",
+  "as_of": "2026-12-21",
+  "status": "bounded local measured scope; root full six-path review, 61 focused native cases and independent final launcher follow-up review pass",
+  "environment": {
+    "driver": [
+      "real PostgreSQL19/ASGI TestClient",
+      "real owned Redis stream + child process_job"
+    ],
+    "runtime_image": "python@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+    "python": "3.15.3",
+    "dependencies": "reviewed shared API+worker+collector hashed development union, not clean API-only environment",
+    "process_caps": {
+      "cpus": 2,
+      "memory_bytes": 2147483648,
+      "pids": 128
+    },
+    "postgres_caps": {
+      "cpus": 2,
+      "memory_bytes": 2147483648
+    },
+    "host_logical_cpus": 24,
+    "coordination": "root/API peer PG campaigns paused during recorded timed cohorts; host/kernel/cache activity not controlled",
+    "cache": "no reset/flush; first means cohort request, not OS/DB cold; sequential cohort order retained"
+  },
+  "api_fixture": {
+    "scope": "selected synthetic project; counts taken after seed, before later independent failed fixture project",
+    "runs": 50,
+    "items": 19800,
+    "resources": 1098,
+    "permission_assessments": 100,
+    "permission_entries": 100000,
+    "principals": 5000,
+    "extensions_per_run": 200,
+    "schema": "created from current API model metadata; query corpus, not migration verification",
+    "old_1110000_fixture": "unchanged; no migration, reseed or timed read in this increment"
+  },
+  "cohorts": [
+    {
+      "label": "c5-common",
+      "source_context": "164ed44ef7a7bb13a27bd135aa581de3cd1e5438 + reviewed13-path C1/C5 overlay e573a2d7; older auth/features, not a single-expression control",
+      "application_revision": "164ed44ef7a7bb13a27bd135aa581de3cd1e5438",
+      "application_tree_sha256": "84bea246fec51226d0825464c00fdd8342a43d170da123ee9744e8bf84c9f85f",
+      "source_unchanged": true,
+      "created_at": "2026-12-20T23:47:04.637211+00:00",
+      "profile_rows": 468,
+      "omitted": 0,
+      "profile_bytes": 554672,
+      "package_versions": {
+        "fastapi": "0.168.3",
+        "starlette": "1.11.2",
+        "sqlalchemy": "2.0.59",
+        "psycopg": "3.3.10",
+        "pydantic": "2.14.4",
+        "passlib": "1.9.6",
+        "redis": "5.3.1"
+      },
+      "driver": "asgi-testclient",
+      "manifest_sha256": "e82624780a82dc70deddf4befed71ff299da0c06ad540b844adb4d9baaf3b22f",
+      "samples_sha256": "1915881ca243aee436edb5d5dfc1ec914f7640962e5a5b2a9fe17f4a0a5ca8d9",
+      "summary": [
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 26.495,
+          "p95_ms": 28.851,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46531
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 80.683,
+          "p95_ms": 85.846,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 28.044,
+          "p95_ms": 79.783,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 796
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 29.336,
+          "p95_ms": 89.395,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 12.409,
+          "p95_ms": 15.251,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 25.339,
+          "p95_ms": 30.072,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 108.914,
+          "p95_ms": 209.227,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46531
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 134.349,
+          "p95_ms": 243.27,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 127.435,
+          "p95_ms": 221.544,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 796
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 123.31,
+          "p95_ms": 261.762,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 58.263,
+          "p95_ms": 167.411,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 94.508,
+          "p95_ms": 115.758,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 707.967,
+          "p95_ms": 854.52,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46531
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 437.437,
+          "p95_ms": 856.806,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 677.848,
+          "p95_ms": 821.504,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 796
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 661.189,
+          "p95_ms": 850.524,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 335.672,
+          "p95_ms": 506.174,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 428.739,
+          "p95_ms": 660.195,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        }
+      ]
+    },
+    {
+      "label": "pre-d1-api",
+      "source_context": "2fecf929d03d164e7feb0efbbc96bf620eef8b03 + staged E5 API at private snapshot; before aggregate admission fix",
+      "application_revision": "2fecf929d03d164e7feb0efbbc96bf620eef8b03",
+      "application_tree_sha256": "91aa0959491321f73550648a48d880c82e263c6921d7dcd17507dad67e7e62a8",
+      "source_unchanged": true,
+      "created_at": "2026-12-20T23:46:17.623683+00:00",
+      "profile_rows": 468,
+      "omitted": 0,
+      "profile_bytes": 554808,
+      "package_versions": {
+        "fastapi": "0.168.3",
+        "starlette": "1.11.2",
+        "sqlalchemy": "2.0.59",
+        "psycopg": "3.3.10",
+        "pydantic": "2.14.4",
+        "passlib": "1.9.6",
+        "redis": "5.3.1"
+      },
+      "driver": "asgi-testclient",
+      "manifest_sha256": "9ade0e86f237050f68486c7fdcc6eced5685dcc04b6a0556e0bf9f0b05634262",
+      "samples_sha256": "03281b1f9dfd7e2978bf361e310ac56339899f806cad6f796b4e678eae87839a",
+      "summary": [
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 26.471,
+          "p95_ms": 29.101,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46531
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 85.586,
+          "p95_ms": 107.264,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 31.758,
+          "p95_ms": 82.193,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 796
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 29.548,
+          "p95_ms": 92.17,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 13.225,
+          "p95_ms": 17.845,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 24.046,
+          "p95_ms": 32.107,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 108.04,
+          "p95_ms": 210.698,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46531
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 140.126,
+          "p95_ms": 228.639,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 125.18,
+          "p95_ms": 205.738,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 796
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 110.014,
+          "p95_ms": 244.775,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 62.264,
+          "p95_ms": 153.467,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 68.629,
+          "p95_ms": 126.696,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 672.046,
+          "p95_ms": 826.735,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46531
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 407.319,
+          "p95_ms": 619.984,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 647.159,
+          "p95_ms": 843.044,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 796
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 654.714,
+          "p95_ms": 777.7,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 358.679,
+          "p95_ms": 433.482,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 440.385,
+          "p95_ms": 585.741,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        }
+      ]
+    },
+    {
+      "label": "final-api",
+      "source_context": "a5f9d558bfa98e62d7122f2ab7bf09adfd3480ff + final D1APIv2 nine paths + reviewed D3 four paths, coherent root snapshot",
+      "application_revision": "a5f9d558bfa98e62d7122f2ab7bf09adfd3480ff",
+      "application_tree_sha256": "8ee8b8d5f9582c8b370c6a9bbed514f1aff8726694ae69b607406382cacf82c7",
+      "source_unchanged": true,
+      "created_at": "2026-12-20T23:55:06.507588+00:00",
+      "profile_rows": 468,
+      "omitted": 0,
+      "profile_bytes": 555942,
+      "package_versions": {
+        "fastapi": "0.168.3",
+        "starlette": "1.11.2",
+        "sqlalchemy": "2.0.59",
+        "psycopg": "3.3.10",
+        "pydantic": "2.14.4",
+        "passlib": "1.9.6",
+        "redis": "5.3.1"
+      },
+      "driver": "asgi-testclient",
+      "manifest_sha256": "196fd79bfb886da9c93fa83e4a0c305a7c8a50bc1f7c892c459e39c24097e5ec",
+      "samples_sha256": "f5ea0403df1ca237af0af5924208b5217d496f778bcf968c970617d4d65ca5db",
+      "summary": [
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 26.164,
+          "p95_ms": 27.07,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46533
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 3,
+          "p50_ms": 80.621,
+          "p95_ms": 109.896,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 29.984,
+          "p95_ms": 76.486,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 798
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 29.738,
+          "p95_ms": 91.87,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 14.845,
+          "p95_ms": 14.903,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 1,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 24.668,
+          "p95_ms": 39.51,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 119.264,
+          "p95_ms": 224.193,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46533
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 15,
+          "p50_ms": 123.249,
+          "p95_ms": 195.556,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 110.12,
+          "p95_ms": 232.751,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 798
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 138.91,
+          "p95_ms": 253.48,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 57.473,
+          "p95_ms": 129.154,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 5,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 15,
+          "p50_ms": 87.781,
+          "p95_ms": 118.449,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/extensions",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 703.456,
+          "p95_ms": 934.969,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 46533
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/items",
+          "scenario": "search",
+          "samples": 60,
+          "p50_ms": 470.002,
+          "p95_ms": 1096.66,
+          "non_2xx": 0,
+          "maximum_sql_queries": 6,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 14905
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/inventory/stats",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 703.392,
+          "p95_ms": 874.704,
+          "non_2xx": 0,
+          "maximum_sql_queries": 9,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 798
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 670.983,
+          "p95_ms": 874.354,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 2341728
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs/{run_id}",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 352.934,
+          "p95_ms": 478.207,
+          "non_2xx": 0,
+          "maximum_sql_queries": 7,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 47037
+        },
+        {
+          "dataset_items": 19800,
+          "readers": 20,
+          "route_template": "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
+          "scenario": "default",
+          "samples": 60,
+          "p50_ms": 459.02,
+          "p95_ms": 706.176,
+          "non_2xx": 0,
+          "maximum_sql_queries": 16,
+          "failed_sql_queries": 0,
+          "maximum_response_bytes": 76387
+        }
+      ]
+    },
+    {
+      "label": "e5-worker",
+      "source_context": "70eaaa2 + frozen E5 foundation overlay; main SHA4eda0219272729529ef75b51dd8e16f7857f904f8f81daf6c87241f6373a2b9c",
+      "application_revision": "70eaaa234e7d6143aadbd89c58af2b5ab5b29852",
+      "application_tree_sha256": "6608db15ae16467ec16ec80c53e9c1fc65c775bf64bad71938028d24eecdc915",
+      "source_unchanged": true,
+      "created_at": "2026-12-20T23:50:24.009148+00:00",
+      "profile_rows": 6,
+      "omitted": 0,
+      "profile_bytes": 7041,
+      "package_versions": {},
+      "driver": "worker-redis-process",
+      "manifest_sha256": "8993b04d3322a633d752c86a8d7abb3cddb9ef8c5ce727ba0af7c8137842ec51",
+      "samples_sha256": "ad51549e5fff326cc55a6cee60364ae80533d9dc826f60825ca0427bfb39b6ef",
+      "summary": [
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "worker:ingest",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 1866.906,
+          "p95_ms": 1887.449,
+          "outcomes": {
+            "complete": 3
+          },
+          "metrics": {
+            "worker_peak_rss_bytes": {
+              "min": 103555072,
+              "max": 103747584
+            },
+            "worker_sampled_peak_rss_bytes": {
+              "min": 103714816,
+              "max": 103903232
+            },
+            "enqueued_to_dispatch_ms": {
+              "min": 958.142,
+              "max": 976.958
+            },
+            "enqueued_to_ingest_commit_ms": {
+              "min": 976.602,
+              "max": 995.733
+            },
+            "dispatch_to_complete_ms": {
+              "min": 1029.408,
+              "max": 1078.661
+            },
+            "run_age_at_dispatch_ms": {
+              "min": 1045.662,
+              "max": 1109.567
+            },
+            "artifact_bytes": {
+              "min": 3495013,
+              "max": 3495013
+            }
+          }
+        },
+        {
+          "dataset_items": 50000,
+          "readers": 1,
+          "route_template": "worker:ingest",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 5974.917,
+          "p95_ms": 6053.537,
+          "outcomes": {
+            "complete": 3
+          },
+          "metrics": {
+            "worker_peak_rss_bytes": {
+              "min": 103501824,
+              "max": 104710144
+            },
+            "worker_sampled_peak_rss_bytes": {
+              "min": 103895040,
+              "max": 105082880
+            },
+            "enqueued_to_dispatch_ms": {
+              "min": 926.218,
+              "max": 983.428
+            },
+            "enqueued_to_ingest_commit_ms": {
+              "min": 941.266,
+              "max": 1000.053
+            },
+            "dispatch_to_complete_ms": {
+              "min": 5122.941,
+              "max": 5234.85
+            },
+            "run_age_at_dispatch_ms": {
+              "min": 1307.238,
+              "max": 1406.563
+            },
+            "artifact_bytes": {
+              "min": 17455013,
+              "max": 17455013
+            }
+          }
+        }
+      ]
+    },
+    {
+      "label": "d1-worker",
+      "source_context": "same E5 base plus accepted D1 extraction nine paths; main SHA46f0fb800e38bd393040b14d28c0fc5b3481cf1b42cfa41903f53679ed9bc3b7",
+      "application_revision": "70eaaa234e7d6143aadbd89c58af2b5ab5b29852",
+      "application_tree_sha256": "999b1a3fa79a0fee0a1421a34cea50800fd1fb64323c4303fd2a2de625de7953",
+      "source_unchanged": true,
+      "created_at": "2026-12-20T23:51:07.892551+00:00",
+      "profile_rows": 6,
+      "omitted": 0,
+      "profile_bytes": 7039,
+      "package_versions": {},
+      "driver": "worker-redis-process",
+      "manifest_sha256": "cd35172e599532c8d2f98107f93fb6be276f6b005206b9b709ec6bdadff093e8",
+      "samples_sha256": "a73a5fb58cc28a906b36cea6b2d7560f8fbce4a872ffb84ba93f166a691a8e33",
+      "summary": [
+        {
+          "dataset_items": 10000,
+          "readers": 1,
+          "route_template": "worker:ingest",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 1823.999,
+          "p95_ms": 1988.45,
+          "outcomes": {
+            "complete": 3
+          },
+          "metrics": {
+            "worker_peak_rss_bytes": {
+              "min": 101543936,
+              "max": 101888000
+            },
+            "worker_sampled_peak_rss_bytes": {
+              "min": 102010880,
+              "max": 102121472
+            },
+            "enqueued_to_dispatch_ms": {
+              "min": 965.943,
+              "max": 987.211
+            },
+            "enqueued_to_ingest_commit_ms": {
+              "min": 979.557,
+              "max": 1003.568
+            },
+            "dispatch_to_complete_ms": {
+              "min": 993.461,
+              "max": 1181.532
+            },
+            "run_age_at_dispatch_ms": {
+              "min": 1050.885,
+              "max": 1076.522
+            },
+            "artifact_bytes": {
+              "min": 3495013,
+              "max": 3495013
+            }
+          }
+        },
+        {
+          "dataset_items": 50000,
+          "readers": 1,
+          "route_template": "worker:ingest",
+          "scenario": "default",
+          "samples": 3,
+          "p50_ms": 6116.335,
+          "p95_ms": 6138.802,
+          "outcomes": {
+            "complete": 3
+          },
+          "metrics": {
+            "worker_peak_rss_bytes": {
+              "min": 101707776,
+              "max": 102027264
+            },
+            "worker_sampled_peak_rss_bytes": {
+              "min": 101933056,
+              "max": 102293504
+            },
+            "enqueued_to_dispatch_ms": {
+              "min": 979.79,
+              "max": 986.294
+            },
+            "enqueued_to_ingest_commit_ms": {
+              "min": 994.653,
+              "max": 1003.572
+            },
+            "dispatch_to_complete_ms": {
+              "min": 4957.257,
+              "max": 5330.782
+            },
+            "run_age_at_dispatch_ms": {
+              "min": 1366.331,
+              "max": 1383.119
+            },
+            "artifact_bytes": {
+              "min": 17455013,
+              "max": 17455013
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "artifacts": {
+    "c1-profiles/profile-5a4d6fb4bf37417481a78ac3e844bb14/manifest.json": "e82624780a82dc70deddf4befed71ff299da0c06ad540b844adb4d9baaf3b22f",
+    "c1-profiles/profile-5a4d6fb4bf37417481a78ac3e844bb14/samples.ndjson": "1915881ca243aee436edb5d5dfc1ec914f7640962e5a5b2a9fe17f4a0a5ca8d9",
+    "c1-profiles/profile-1c5f69ff648a4ddebcdf646acf732634/manifest.json": "9ade0e86f237050f68486c7fdcc6eced5685dcc04b6a0556e0bf9f0b05634262",
+    "c1-profiles/profile-1c5f69ff648a4ddebcdf646acf732634/samples.ndjson": "03281b1f9dfd7e2978bf361e310ac56339899f806cad6f796b4e678eae87839a",
+    "c1-profiles/profile-4ce492d366a0424c90a51908dab3f1d5/manifest.json": "196fd79bfb886da9c93fa83e4a0c305a7c8a50bc1f7c892c459e39c24097e5ec",
+    "c1-profiles/profile-4ce492d366a0424c90a51908dab3f1d5/samples.ndjson": "f5ea0403df1ca237af0af5924208b5217d496f778bcf968c970617d4d65ca5db",
+    "c1-profiles/profile-d6222541fff148b586f7935717cc6283/manifest.json": "8993b04d3322a633d752c86a8d7abb3cddb9ef8c5ce727ba0af7c8137842ec51",
+    "c1-profiles/profile-d6222541fff148b586f7935717cc6283/samples.ndjson": "ad51549e5fff326cc55a6cee60364ae80533d9dc826f60825ca0427bfb39b6ef",
+    "c1-profiles/profile-9442700410d4493a8057f0cd379dd5a4/manifest.json": "cd35172e599532c8d2f98107f93fb6be276f6b005206b9b709ec6bdadff093e8",
+    "c1-profiles/profile-9442700410d4493a8057f0cd379dd5a4/samples.ndjson": "a73a5fb58cc28a906b36cea6b2d7560f8fbce4a872ffb84ba93f166a691a8e33",
+    "c1-external-before-proof.json": "4598dd5337241e96d79d045cd91f30982dfcb49ddc4a5448282378f62a66145b",
+    "c1-external-after-proof.json": "21de492a619ddd6cef63a3111d01d7c37940bfbe01948da029b76f40138461f0",
+    "c1-external-final-proof.json": "a1c1a1d111da26a3478b4c8142f934bdad756cff8575ce4eca0f1ac8fb21334c",
+    "c1-matched-repeat-summary.json": "2ffc0a5561d0b3bd217433c334dba062c420712a90063fa29f1ac28f2b4867e1",
+    "c1-matched-repeat-command.json": "66fbbe8d1f4a830559ce0fcd9a41b9b60cd47e8e4549113e6750cdb181d43aa4",
+    "c1-matched-profiles/profile-818d15bb9ed54682a7dee3cc3d882d21/manifest.json": "26b3a1db01d4e099a9615b41faa784bc6be86f1470ecf0ee6358e6622e767a19",
+    "c1-matched-profiles/profile-818d15bb9ed54682a7dee3cc3d882d21/samples.ndjson": "3d14a6d11e6d03b02db93d0e0814c0b72f2a9b991c25611fddc36682f862b3da",
+    "c1-matched-profiles/profile-64cf86efbfdc4f30be3848bfb7189a95/manifest.json": "87167bafc40baedc7bf0e65df464af98fa5159c3852a4c786d02c6bdd989cdd1",
+    "c1-matched-profiles/profile-64cf86efbfdc4f30be3848bfb7189a95/samples.ndjson": "5b82ea251e756099cc47b322573ba1f5d67aa05d46e2310027298737c9f802c7",
+    "c1-matched-profiles/profile-9a58676111a5425893a83f25a03302e0/manifest.json": "7da3bc024be701d1878312fcb3b88bde6671b0d724eb82fdf4a220b0513cf1b5",
+    "c1-matched-profiles/profile-9a58676111a5425893a83f25a03302e0/samples.ndjson": "5edd82ccb6d053308954b0db44626ad0de3bf621abe7ae57da0ed2e743711ac8",
+    "c1-matched-profiles/profile-3332c3a49a0e4e2aae21273e7a7edc7c/manifest.json": "51ecec9086a994281219bf97ae8d50dd4ff46a7f2b789943ae1da9d7f28b07fb",
+    "c1-matched-profiles/profile-3332c3a49a0e4e2aae21273e7a7edc7c/samples.ndjson": "05672072ed863c160e3a060815377823612f0f03d38880fe5f7e213fa37eef71",
+    "c1-matched-profiles/profile-e794ed6b5e9a46bb860d30e9b0708f92/manifest.json": "b34f7985684c37a699727469d46ebf8471ccd1813532ae76c1fdcef2eebc0351",
+    "c1-matched-profiles/profile-e794ed6b5e9a46bb860d30e9b0708f92/samples.ndjson": "86d24f91e68e33fc049e8f43b06fa0f819d21ba4ec2effbaba2430d2e288230e",
+    "c1-matched-profiles/profile-4f3d9f60061c400899b9d477c9828297/manifest.json": "d3f278c1720d222d3bff64392a205569a4d1f2c2605fb7e14d11a9851e2449ba",
+    "c1-matched-profiles/profile-4f3d9f60061c400899b9d477c9828297/samples.ndjson": "7cbefd1ed0cbc5a6c577d5b067be15d64ebef4c71a57bfb65343a67e6e097a86"
+  },
+  "worker_inputs": {
+    "exact_byte_pairs": 6,
+    "artifact_sha256": [
+      "ba5a8535c951cb80816089c8d22188a64fb39c943997debfa56061f01a9b7063",
+      "23d2ff6bdb8c240a80ebc89497c40f322b1598859b7ba9e0f50dda60a4a4fb28",
+      "5ac9f66f323d450365cae4bf6e3f383bdc0ee58f190479bf88a472294a188e65",
+      "4d9285636062c6b558d531eb47786f200632c2f95c7cfb0bebea64217db95375",
+      "5499da602d73cbc6905b1fdb08bdcc02a8bc47bf7c9fb5199a67e56ab178e4a4",
+      "514f44a2d754cba35e9ca716144d919f25e37286e24b70f298a4ba69a2d6a354"
+    ],
+    "shape": "schema1 synthetic SMB-like inventory,1 endpoint/10 shares/10k or50k items, no permissions/identity records",
+    "hold_ms": 250,
+    "fresh_process_per_sample": true,
+    "schema": "separate empty DBs actually migrated to Alembic0026",
+    "interpretation": "cold-process owned Redis dispatch + real process_job, not run_forever/backlog/SLO"
+  },
+  "worker_correctness": {
+    "e5": {
+      "runs": 6,
+      "observations": [
+        {
+          "items": 10000,
+          "counts": {
+            "items": 10000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 10013,
+          "completion_audits": 1
+        },
+        {
+          "items": 10000,
+          "counts": {
+            "items": 10000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 10013,
+          "completion_audits": 1
+        },
+        {
+          "items": 10000,
+          "counts": {
+            "items": 10000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 10013,
+          "completion_audits": 1
+        },
+        {
+          "items": 50000,
+          "counts": {
+            "items": 50000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 50013,
+          "completion_audits": 1
+        },
+        {
+          "items": 50000,
+          "counts": {
+            "items": 50000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 50013,
+          "completion_audits": 1
+        },
+        {
+          "items": 50000,
+          "counts": {
+            "items": 50000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 50013,
+          "completion_audits": 1
+        }
+      ],
+      "claims": "owned synthetic correctness counts only; no crash/recovery or production throughput claim"
+    },
+    "d1": {
+      "runs": 6,
+      "observations": [
+        {
+          "items": 10000,
+          "counts": {
+            "items": 10000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 10013,
+          "completion_audits": 1
+        },
+        {
+          "items": 10000,
+          "counts": {
+            "items": 10000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 10013,
+          "completion_audits": 1
+        },
+        {
+          "items": 10000,
+          "counts": {
+            "items": 10000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 10013,
+          "completion_audits": 1
+        },
+        {
+          "items": 50000,
+          "counts": {
+            "items": 50000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 50013,
+          "completion_audits": 1
+        },
+        {
+          "items": 50000,
+          "counts": {
+            "items": 50000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 50013,
+          "completion_audits": 1
+        },
+        {
+          "items": 50000,
+          "counts": {
+            "items": 50000,
+            "resources": 10,
+            "endpoints": 1,
+            "permission_entries": 0,
+            "policy_snapshots": 1
+          },
+          "summary_errors": 0,
+          "line_offset": 50013,
+          "completion_audits": 1
+        }
+      ],
+      "claims": "owned synthetic correctness counts only; no crash/recovery or production throughput claim"
+    }
+  },
+  "aggregate_admission_proofs": {
+    "before": {
+      "metric_negative_control": {
+        "sql_queries": 1,
+        "sql_total_ms": 0.33983984030783176,
+        "sql_failed_queries": 1,
+        "sql_failed_total_ms": 20.57586214505136,
+        "sql_attempted_queries": 2,
+        "sql_attempted_total_ms": 20.915701985359192,
+        "pool_wait_ms": 0.0,
+        "connection_acquire_ms": 0.0,
+        "connection_acquire_attempts": 0,
+        "connection_acquire_failures": 0,
+        "connection_failed_acquire_ms": 0.0
+      },
+      "stored_bytes": 75584,
+      "serialized_bytes": 2349758,
+      "lowered_cap": 100000,
+      "admission": {
+        "admitted": true,
+        "run_count": 50,
+        "ingesting_count": 0,
+        "summary_bytes": 75584,
+        "max_runs": 1000,
+        "max_bytes": 100000,
+        "reasons": []
+      },
+      "whole_summary_hydration_queries": 1,
+      "api_status": 200
+    },
+    "after": {
+      "metric_negative_control": {
+        "sql_queries": 1,
+        "sql_total_ms": 0.31074509024620056,
+        "sql_failed_queries": 1,
+        "sql_failed_total_ms": 20.717776147648692,
+        "sql_attempted_queries": 2,
+        "sql_attempted_total_ms": 21.028521237894893,
+        "pool_wait_ms": 0.0,
+        "connection_acquire_ms": 0.0,
+        "connection_acquire_attempts": 0,
+        "connection_acquire_failures": 0,
+        "connection_failed_acquire_ms": 0.0
+      },
+      "stored_bytes": 75584,
+      "serialized_bytes": 2349758,
+      "lowered_cap": 100000,
+      "admission": {
+        "admitted": false,
+        "run_count": 50,
+        "ingesting_count": 0,
+        "summary_bytes": 2349758,
+        "max_runs": 1000,
+        "max_bytes": 100000,
+        "reasons": [
+          "aggregate_scope_byte_limit_exceeded"
+        ]
+      },
+      "whole_summary_hydration_queries": 0,
+      "api_status": 200
+    },
+    "final": {
+      "metric_negative_control": {
+        "sql_queries": 1,
+        "sql_total_ms": 0.3320639953017235,
+        "sql_failed_queries": 1,
+        "sql_failed_total_ms": 20.760638173669577,
+        "sql_attempted_queries": 2,
+        "sql_attempted_total_ms": 21.0927021689713,
+        "pool_wait_ms": 0.0,
+        "connection_acquire_ms": 0.0,
+        "connection_acquire_attempts": 0,
+        "connection_acquire_failures": 0,
+        "connection_failed_acquire_ms": 0.0
+      },
+      "stored_bytes": 75584,
+      "serialized_bytes": 2349758,
+      "lowered_cap": 100000,
+      "admission": {
+        "admitted": false,
+        "run_count": 50,
+        "ingesting_count": 0,
+        "summary_bytes": 2349758,
+        "max_runs": 1000,
+        "max_bytes": 100000,
+        "reasons": [
+          "aggregate_scope_byte_limit_exceeded"
+        ]
+      },
+      "whole_summary_hydration_queries": 0,
+      "api_status": 200
+    }
+  },
+  "checks": {
+    "focused_native_unit": "19passed0skips,0.26s; real SQLite statement failure/pool creator failure, format/privacy/source mismatch controls",
+    "native_postgres_negative": "actual20ms pg_sleep statement timeout + successful SELECT1:1successful/1failed/2attempted; no raw SQL/errors in profile samples",
+    "final_coherent_api": "468requests200/0omitted,15.623s",
+    "worker_conservation": "all12 terminal, exact counts/line offsets/zero errors/one policy snapshot/one completion audit; owned PEL0 after ACK",
+    "final_migrated_seed": "100k-permission seeder passes on actual0026 migrated schema, independently of original metadata-created performance fixture"
+  },
+  "rejected_attempts": {
+    "seed_fixture_errors": 2,
+    "worker_in_progress_profiles": 3,
+    "reasons": [
+      "seeder returned summary rather than in-memory manifest",
+      "wrong synthetic URL column name",
+      "metadata-only fixture missing policy cutover marker",
+      "nonunique synthetic project name caught by actual migration unique index"
+    ],
+    "interpretation": "harness preparation failures, excluded from successful measurement; profiles remain in_progress, original raw logs not all retained, no negative app defect claim"
+  },
+  "readiness": {
+    "verified": [
+      "bounded local dense evidence/50-run history/long-extension API corpus",
+      "attempted/failed SQL and acquisition dimensions preserve legacy semantics",
+      "actual streamed10k/50k worker RSS/queue-age instrumentation with exact paired bytes",
+      "serialized aggregate scope rejects before whole-summary hydration in final coherent snapshot"
+    ],
+    "open": [
+      "Final integrated browser/performance and real-backend feature gates remain pending.",
+      "deployment browser/network/provider collection capacity",
+      "2048-extension maximum and worst-case permission/identity worker batch memory",
+      "sustained arrivals/backlog/fairness/multi-worker contention",
+      "long-duration memory, PG/Redis/WAL/storage saturation",
+      "deployment-specific SLO/RPO/RTO and cross-feature campaigns"
+    ],
+    "latency": "Final20-reader search p95=1096.660ms versus619.984ms pre-D1 and856.806ms olderC5; all six query counts and SQL fingerprints identical. No single-expression attribution or blanket5percent pass. Cache/feature/short-run effects remain uncertain. Seeded3-pair narrow repeat: pre771.932ms versus final824.870ms pooled20-reader search p95 (+6.9percent), mixed pair directions; full original gap not reproduced at that magnitude. Deployment budget pending.",
+    "measurement_limits": [
+      "SQL execution excludes fetch/ORM/transaction/dialect-init work; driver failures before before_cursor_execute not timed SQL attempts",
+      "pool timings include connection creation and do not isolate pool queue wait",
+      "worker RSS includes child imports, excludes parent/container/PG/Redis;20ms samples may miss peaks",
+      "queue age includes250ms artificial hold and fresh process imports, not a continuously running dispatch loop",
+      "original measured worker harness retained; final polish adds admission deadline and summary metadata without changing frozen worker source or measured algorithms"
+    ]
+  },
+  "matched_repeat": {
+    "seed": 20261220,
+    "schedule": [
+      {
+        "round": 0,
+        "version": "final"
+      },
+      {
+        "round": 0,
+        "version": "pre-d1"
+      },
+      {
+        "round": 1,
+        "version": "pre-d1"
+      },
+      {
+        "round": 1,
+        "version": "final"
+      },
+      {
+        "round": 2,
+        "version": "final"
+      },
+      {
+        "round": 2,
+        "version": "pre-d1"
+      }
+    ],
+    "rounds": [
+      {
+        "round": 0,
+        "version": "final",
+        "profile": "profile-818d15bb9ed54682a7dee3cc3d882d21",
+        "rows": 78,
+        "seconds": 5.029,
+        "tree_sha256": "8ee8b8d5f9582c8b370c6a9bbed514f1aff8726694ae69b607406382cacf82c7",
+        "search20_p50_ms": 594.556,
+        "search20_p95_ms": 814.97
+      },
+      {
+        "round": 0,
+        "version": "pre-d1",
+        "profile": "profile-64cf86efbfdc4f30be3848bfb7189a95",
+        "rows": 78,
+        "seconds": 5.205,
+        "tree_sha256": "91aa0959491321f73550648a48d880c82e263c6921d7dcd17507dad67e7e62a8",
+        "search20_p50_ms": 544.6,
+        "search20_p95_ms": 769.983
+      },
+      {
+        "round": 1,
+        "version": "pre-d1",
+        "profile": "profile-9a58676111a5425893a83f25a03302e0",
+        "rows": 78,
+        "seconds": 5.418,
+        "tree_sha256": "91aa0959491321f73550648a48d880c82e263c6921d7dcd17507dad67e7e62a8",
+        "search20_p50_ms": 591.761,
+        "search20_p95_ms": 835.172
+      },
+      {
+        "round": 1,
+        "version": "final",
+        "profile": "profile-3332c3a49a0e4e2aae21273e7a7edc7c",
+        "rows": 78,
+        "seconds": 5.081,
+        "tree_sha256": "8ee8b8d5f9582c8b370c6a9bbed514f1aff8726694ae69b607406382cacf82c7",
+        "search20_p50_ms": 571.867,
+        "search20_p95_ms": 736.709
+      },
+      {
+        "round": 2,
+        "version": "final",
+        "profile": "profile-e794ed6b5e9a46bb860d30e9b0708f92",
+        "rows": 78,
+        "seconds": 5.128,
+        "tree_sha256": "8ee8b8d5f9582c8b370c6a9bbed514f1aff8726694ae69b607406382cacf82c7",
+        "search20_p50_ms": 664.988,
+        "search20_p95_ms": 854.217
+      },
+      {
+        "round": 2,
+        "version": "pre-d1",
+        "profile": "profile-4f3d9f60061c400899b9d477c9828297",
+        "rows": 78,
+        "seconds": 5.723,
+        "tree_sha256": "91aa0959491321f73550648a48d880c82e263c6921d7dcd17507dad67e7e62a8",
+        "search20_p50_ms": 533.229,
+        "search20_p95_ms": 639.337
+      }
+    ],
+    "pooled": [
+      {
+        "version": "final",
+        "readers": 1,
+        "route_template": "/projects/{project_id}/inventory/extensions",
+        "scenario": "default",
+        "samples": 3,
+        "p50_ms": 33.692,
+        "p95_ms": 35.43,
+        "sql_p95_ms": 7.47,
+        "sql_queries_max": 7,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "final",
+        "readers": 1,
+        "route_template": "/projects/{project_id}/inventory/items",
+        "scenario": "search",
+        "samples": 3,
+        "p50_ms": 96.215,
+        "p95_ms": 98.835,
+        "sql_p95_ms": 74.969,
+        "sql_queries_max": 6,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "final",
+        "readers": 1,
+        "route_template": "/projects/{project_id}/inventory/stats",
+        "scenario": "default",
+        "samples": 3,
+        "p50_ms": 138.845,
+        "p95_ms": 142.539,
+        "sql_p95_ms": 13.434,
+        "sql_queries_max": 9,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "final",
+        "readers": 5,
+        "route_template": "/projects/{project_id}/inventory/extensions",
+        "scenario": "default",
+        "samples": 15,
+        "p50_ms": 180.416,
+        "p95_ms": 245.798,
+        "sql_p95_ms": 180.982,
+        "sql_queries_max": 7,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "final",
+        "readers": 5,
+        "route_template": "/projects/{project_id}/inventory/items",
+        "scenario": "search",
+        "samples": 15,
+        "p50_ms": 135.531,
+        "p95_ms": 176.498,
+        "sql_p95_ms": 155.085,
+        "sql_queries_max": 6,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "final",
+        "readers": 5,
+        "route_template": "/projects/{project_id}/inventory/stats",
+        "scenario": "default",
+        "samples": 15,
+        "p50_ms": 140.156,
+        "p95_ms": 169.689,
+        "sql_p95_ms": 114.295,
+        "sql_queries_max": 9,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "final",
+        "readers": 20,
+        "route_template": "/projects/{project_id}/inventory/extensions",
+        "scenario": "default",
+        "samples": 60,
+        "p50_ms": 638.278,
+        "p95_ms": 865.538,
+        "sql_p95_ms": 711.736,
+        "sql_queries_max": 7,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "final",
+        "readers": 20,
+        "route_template": "/projects/{project_id}/inventory/items",
+        "scenario": "search",
+        "samples": 60,
+        "p50_ms": 617.618,
+        "p95_ms": 824.87,
+        "sql_p95_ms": 602.108,
+        "sql_queries_max": 6,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "final",
+        "readers": 20,
+        "route_template": "/projects/{project_id}/inventory/stats",
+        "scenario": "default",
+        "samples": 60,
+        "p50_ms": 712.487,
+        "p95_ms": 788.711,
+        "sql_p95_ms": 626.423,
+        "sql_queries_max": 9,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 1,
+        "route_template": "/projects/{project_id}/inventory/extensions",
+        "scenario": "default",
+        "samples": 3,
+        "p50_ms": 32.88,
+        "p95_ms": 33.03,
+        "sql_p95_ms": 5.575,
+        "sql_queries_max": 7,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 1,
+        "route_template": "/projects/{project_id}/inventory/items",
+        "scenario": "search",
+        "samples": 3,
+        "p50_ms": 100.431,
+        "p95_ms": 104.069,
+        "sql_p95_ms": 79.101,
+        "sql_queries_max": 6,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 1,
+        "route_template": "/projects/{project_id}/inventory/stats",
+        "scenario": "default",
+        "samples": 3,
+        "p50_ms": 145.573,
+        "p95_ms": 159.383,
+        "sql_p95_ms": 11.117,
+        "sql_queries_max": 9,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 5,
+        "route_template": "/projects/{project_id}/inventory/extensions",
+        "scenario": "default",
+        "samples": 15,
+        "p50_ms": 208.462,
+        "p95_ms": 253.757,
+        "sql_p95_ms": 204.348,
+        "sql_queries_max": 7,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 5,
+        "route_template": "/projects/{project_id}/inventory/items",
+        "scenario": "search",
+        "samples": 15,
+        "p50_ms": 148.727,
+        "p95_ms": 251.448,
+        "sql_p95_ms": 133.787,
+        "sql_queries_max": 6,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 5,
+        "route_template": "/projects/{project_id}/inventory/stats",
+        "scenario": "default",
+        "samples": 15,
+        "p50_ms": 138.252,
+        "p95_ms": 237.744,
+        "sql_p95_ms": 147.799,
+        "sql_queries_max": 9,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 20,
+        "route_template": "/projects/{project_id}/inventory/extensions",
+        "scenario": "default",
+        "samples": 60,
+        "p50_ms": 721.921,
+        "p95_ms": 947.197,
+        "sql_p95_ms": 751.618,
+        "sql_queries_max": 7,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 20,
+        "route_template": "/projects/{project_id}/inventory/items",
+        "scenario": "search",
+        "samples": 60,
+        "p50_ms": 566.993,
+        "p95_ms": 771.932,
+        "sql_p95_ms": 616.76,
+        "sql_queries_max": 6,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      },
+      {
+        "version": "pre-d1",
+        "readers": 20,
+        "route_template": "/projects/{project_id}/inventory/stats",
+        "scenario": "default",
+        "samples": 60,
+        "p50_ms": 737.199,
+        "p95_ms": 849.546,
+        "sql_p95_ms": 654.791,
+        "sql_queries_max": 9,
+        "non_2xx": 0,
+        "failed_sql_queries": 0
+      }
+    ],
+    "failed_or_omitted": 0,
+    "search_fingerprints_identical_all_rounds": true,
+    "total_samples": 468,
+    "interpretation": "Original full-cohort miss retained; targeted workload has same source/DB/settings/caps but different3-route mix. Pooled20-reader search+6.9percent, mixed round directions, no blanket5percent pass, no causal or statistical-confidence claim."
+  },
+  "final_harness_worker_smoke": {
+    "exit_code": 0,
+    "seconds": 108.454,
+    "harness_sha256": {
+      "scripts/profile_metrics.py": "771864236eb727d5a9be9dca0594ef45a4b0acabadbbb4844a77ef6555be7913",
+      "scripts/benchmark-app.py": "9252705c24979ef7be4f8d9204035b4a9c6d51af71a972dddd2c4748dc4242c2",
+      "scripts/profile_format.py": "f993524d84bfc71884ab8b4061d57bab64d6a77d8d9cfc63bf1ba87a3c4bbb33",
+      "scripts/generate-capacity-artifact.py": "cae5aa9cdfcb07485d631e44b7e7fb779778ab8eac03b255965e2d9003f693ad",
+      "scripts/benchmark-skew.py": "a096a3c96a288894809276c4a4c6b6d596d25056079e95041742c31b1bc870ae"
+    },
+    "harness_unchanged": true,
+    "samples": 2,
+    "sizes": [
+      10000,
+      50000
+    ],
+    "status": "both completed after actual0026 migration and fresh-DB preflight",
+    "timing_excluded": true,
+    "interference": "Root sequential API/worker candidate Docker builds began after matched-repeat quiet release; root also observed Docker startup delays. Separate15s diagnostic Docker launcher timed out; tool/lab observation, not app failure."
+  },
+  "sample_totals": {
+    "original_full_api_requests": 1404,
+    "original_measured_worker_runs": 12,
+    "targeted_matched_api_requests": 468,
+    "final_harness_worker_smoke_runs": 2,
+    "complete_profile_records": 1888,
+    "worker_smoke_timings_excluded": true,
+    "rejected_in_progress_profiles": 3,
+    "final_launcher_v2_smoke_runs": 2
+  },
+  "final_migrated_seed_smoke": {
+    "exit_code": 0,
+    "seconds": 94.323,
+    "harness_unchanged": true,
+    "schema": "fresh owned database actually migrated0001\u21920026",
+    "counts": {
+      "runs": 50,
+      "items": 19800,
+      "resources": 1098,
+      "permission_assessments": 100,
+      "permission_entries": 100000,
+      "principals": 5000,
+      "extensions_per_run": 200
+    },
+    "timing_excluded": true,
+    "interference": "root sequential candidate Docker builds after matched quiet window; functional correctness only"
+  },
+  "launcher_safety_v2": {
+    "findings": [
+      "Inherited operator environment could bind worker module-global clients to foreign URLs",
+      "Popen failure bypassed explicit diagnostic descriptor close"
+    ],
+    "fixes": [
+      "OS-only allowlist plus explicit validated owned BENCHMARK/DATABASE/REDIS bindings before worker import, including direct internal-child branch",
+      "context-managed diagnostic descriptor across process construction"
+    ],
+    "native_unit": "22passed0skips0.24s,3new network-free canary/direct-branch/FD-start-failure regressions",
+    "functional_smoke": {
+      "profile": "profile-c69dc1904a534ace9e250081d02128af",
+      "sizes": [
+        10000,
+        50000
+      ],
+      "samples": 2,
+      "outcomes": [
+        "complete",
+        "complete"
+      ],
+      "omitted": 0,
+      "seconds": 49.02,
+      "timing_excluded": true,
+      "schema": "new empty owned database actually migrated0001\u21920026",
+      "source_unchanged": true,
+      "artifact_pairs_match_original_10k_50k": true,
+      "manifest_sha256": "5fc2afc1df87af0f0d27a5fccc8c37c073eda081bc778c8aee7c27b95571cff4",
+      "samples_sha256": "ac0b00ad8f70c58480a994e83f312ef92b334e6a8a5fdb8af2ae3d51a780bb59"
+    },
+    "unchanged_functions_ast": [
+      "source_hash",
+      "assert_source",
+      "seed",
+      "operations",
+      "worker_preflight",
+      "worker_child",
+      "arguments"
+    ],
+    "changed_functions_launcher_only": [
+      "worker_measure",
+      "main"
+    ],
+    "new_functions": [
+      "worker_environment",
+      "prepare_worker_environment",
+      "start_worker"
+    ],
+    "preserved_v1_freeze": "c1-backend-source-freeze-v1.json",
+    "preserved_v1_diff": "c1-backend-final-v1.diff",
+    "preserved_v1_evidence_sha256": "2867cc94367fdda648ad8caf8c9eaad534b9db41c08c281e5eb1d7088c3356fe",
+    "performance_interpretation": "No SQL/provider/worker processing algorithm change, no old cohort relabel, no new performance win claimed."
+  },
+  "root_integration": {
+    "source": {
+      "source": "/tmp/share-sentinel-implementation-20261220/root-c1-security-v3-source",
+      "parent": "d25b4c612f089db665c22d7aeca24452e9ab36ec",
+      "files": {
+        "scripts/benchmark-app.py": "256c994278841548ab8e43c8fc98e6cd3af6b48ba6330ddff3a0bb1511f24610",
+        "scripts/benchmark-skew.py": "4e24e08ecd9e0838374b5b38035a9dd713192a0629f0534245408d8e72053f5f",
+        "scripts/profile_metrics.py": "771864236eb727d5a9be9dca0594ef45a4b0acabadbbb4844a77ef6555be7913",
+        "scripts/profile_format.py": "f993524d84bfc71884ab8b4061d57bab64d6a77d8d9cfc63bf1ba87a3c4bbb33",
+        "api/tests/test_profile_metrics.py": "839c2d568800097eee3f201866658a4c79c067b279fdb55da6ba2f3c366948bc",
+        "docs/performance-profiling.md": "1e503a05456cfcb72c5b5b883ec0662e38bd9db2d35c4de5811c1af94b6af374"
+      },
+      "review_delta": "root URL query/fragment rejection and parent libpq/application environment allowlist; validation only, original timings retained",
+      "supersedes": "c1-backend-source-freeze-v2.json"
+    },
+    "native_validation": {
+      "command": [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--user",
+        "1000:1000",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--cpus",
+        "2",
+        "--memory",
+        "2g",
+        "--memory-swap",
+        "2g",
+        "--pids-limit",
+        "128",
+        "--tmpfs",
+        "/tmp:size=256m",
+        "--mount",
+        "type=bind,src=/tmp/share-sentinel-implementation-20261220/root-c1-security-v3-source,dst=/src,readonly",
+        "--mount",
+        "type=bind,src=/tmp/share-sentinel-implementation-20261220,dst=/validation",
+        "--workdir",
+        "/src/api",
+        "--env",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "sha256:c79556f6437cbb63c82c340c76a110a82d1d7d6135c59dd51ba435d121c2b824",
+        "/validation/native315-contracts-clean/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "tests/test_profile_metrics.py",
+        "tests/test_profile_format.py",
+        "tests/test_source_security_tool.py",
+        "tests/test_dependency_tooling.py"
+      ],
+      "exit_code": 0,
+      "seconds": 1.71,
+      "source": {
+        "source": "/tmp/share-sentinel-implementation-20261220/root-c1-security-v3-source",
+        "parent": "d25b4c612f089db665c22d7aeca24452e9ab36ec",
+        "files": {
+          "scripts/benchmark-app.py": "256c994278841548ab8e43c8fc98e6cd3af6b48ba6330ddff3a0bb1511f24610",
+          "scripts/benchmark-skew.py": "4e24e08ecd9e0838374b5b38035a9dd713192a0629f0534245408d8e72053f5f",
+          "scripts/profile_metrics.py": "771864236eb727d5a9be9dca0594ef45a4b0acabadbbb4844a77ef6555be7913",
+          "scripts/profile_format.py": "f993524d84bfc71884ab8b4061d57bab64d6a77d8d9cfc63bf1ba87a3c4bbb33",
+          "api/tests/test_profile_metrics.py": "839c2d568800097eee3f201866658a4c79c067b279fdb55da6ba2f3c366948bc",
+          "docs/performance-profiling.md": "1e503a05456cfcb72c5b5b883ec0662e38bd9db2d35c4de5811c1af94b6af374"
+        },
+        "review_delta": "root URL query/fragment rejection and parent libpq/application environment allowlist; validation only, original timings retained",
+        "supersedes": "c1-backend-source-freeze-v2.json"
+      },
+      "log_sha256": "887e906dfbdac66b1667b0ac5eeda85c0f52f4811a0c1fc44469765bbd31a4b8",
+      "output": ".............................................................            [100%]\n61 passed in 0.52s\n"
+    },
+    "source_file_review": "All six final source paths reviewed by root; original algorithm/pruning semantics and measured source contexts retained. Separate owner reviews root launcher guard changes.",
+    "guard_negative_controls": [
+      "c1-url-override-negative-proof.json",
+      "c1-parent-libpq-env-negative-proof.json"
+    ],
+    "root_runner_rejection": "First command selected nonexistent test_browser_profile_format.py; no tests ran, corrected selection. Ruff first cache initialization lacked permission, rerun with no-cache succeeds.",
+    "new_guard_logic": "Validated PostgreSQL has no query overrides; Redis has no query/fragments. Parent and worker child strip inherited application/libpq environment before config/driver imports.",
+    "final_worker_scope": "Performance pairs predate committed heartbeat-only change d25b4c6; no final-worker capacity claim.",
+    "independent_final_followup": {
+      "scope": "independent bounded review of parent+worker environment isolation and URL override guards/tests/docs against preserved author v2; no source edits or timing replay",
+      "source": "/tmp/share-sentinel-implementation-20261220/root-c1-security-v3-source",
+      "manifest": "c1-root-source-freeze-v3.json",
+      "files": {
+        "scripts/benchmark-app.py": "256c994278841548ab8e43c8fc98e6cd3af6b48ba6330ddff3a0bb1511f24610",
+        "scripts/benchmark-skew.py": "4e24e08ecd9e0838374b5b38035a9dd713192a0629f0534245408d8e72053f5f",
+        "scripts/profile_metrics.py": "771864236eb727d5a9be9dca0594ef45a4b0acabadbbb4844a77ef6555be7913",
+        "scripts/profile_format.py": "f993524d84bfc71884ab8b4061d57bab64d6a77d8d9cfc63bf1ba87a3c4bbb33",
+        "api/tests/test_profile_metrics.py": "839c2d568800097eee3f201866658a4c79c067b279fdb55da6ba2f3c366948bc",
+        "docs/performance-profiling.md": "1e503a05456cfcb72c5b5b883ec0662e38bd9db2d35c4de5811c1af94b6af374"
+      },
+      "scoped_diff_sha256": "5c59354204f814b98997223cc32e042871350c8a6ae093f93d619117832f7cfe",
+      "source_unchanged": true,
+      "command": [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--cpus=2",
+        "--memory=2g",
+        "--pids-limit=128",
+        "--user",
+        "1000:1000",
+        "--mount",
+        "type=bind,src=/tmp/share-sentinel-implementation-20261220,dst=/validation,readonly",
+        "--mount",
+        "type=bind,src=/tmp/share-sentinel-implementation-20261220/root-c1-security-v3-source,dst=/src,readonly",
+        "-w",
+        "/src",
+        "-e",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "--entrypoint",
+        "/validation/native315/bin/python",
+        "python@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "api/tests/test_profile_format.py",
+        "api/tests/test_profile_metrics.py"
+      ],
+      "exit_code": 0,
+      "seconds": 1.365,
+      "log_sha256": "9cee0a98eeb773b9083a010280f88bb875952c8b2929a5e31494ec0d25f9e736",
+      "findings": [],
+      "review_notes": [
+        "URL options rejected before app configuration/driver creation; PG fragments fail admitted database-name grammar",
+        "parent environment allowlist before app.config/connection setup removes libpq PGHOSTADDR/PGSERVICE-family defaults and application secret/config canaries",
+        "child allowlist and owned global DATABASE_URL/REDIS_URL binding preserved; direct branch sanitizes first",
+        "diagnostic descriptor remains context-managed through failed process creation",
+        "timed profiles and SQL/workload/worker algorithms unchanged; no production/foreign-network exploit claim"
+      ],
+      "limits": [
+        "network-free native library/config/unit proofs, no new target connections or timed cohorts",
+        "no broad re-review of unrelated source or deployment settings"
+      ]
+    }
+  }
+}

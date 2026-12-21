@@ -20,6 +20,10 @@ RETENTION_DAYS = 7
 ROUTES = frozenset(
     {
         "/healthz",
+        "worker:ingest",
+        "/projects/{project_id}/inventory/extensions",
+        "/projects/{project_id}/sources/{source_id}/history",
+        "/projects/{project_id}/runs/{run_id}/resources/{resource_id}/access-evidence",
         "/auth/login",
         "/projects/{project_id}/runs",
         "/projects/{project_id}/runs/{run_id}",
@@ -41,6 +45,22 @@ NUMBERS = {
     "sql_queries",
     "sql_total_ms",
     "pool_wait_ms",
+    "sql_failed_queries",
+    "sql_failed_total_ms",
+    "sql_attempted_queries",
+    "sql_attempted_total_ms",
+    "connection_acquire_ms",
+    "connection_acquire_attempts",
+    "connection_acquire_failures",
+    "connection_failed_acquire_ms",
+    "worker_peak_rss_bytes",
+    "worker_sampled_peak_rss_bytes",
+    "artifact_bytes",
+    "artifact_records",
+    "enqueued_to_dispatch_ms",
+    "enqueued_to_ingest_commit_ms",
+    "dispatch_to_complete_ms",
+    "run_age_at_dispatch_ms",
 }
 
 
@@ -55,14 +75,23 @@ def sanitize_sample(row: dict) -> dict:
     ):
         raise ValueError("unsupported route scenario")
     result = {"route_template": route, "method": row.get("method", "GET"), "scenario": scenario}
-    if result["method"] not in {"GET", "POST"}:
+    if result["method"] not in {"GET", "POST", "JOB"} or ((route == "worker:ingest") != (result["method"] == "JOB")):
         raise ValueError("unsupported sample method")
+    outcome = row.get("outcome")
+    if outcome is not None:
+        if route != "worker:ingest" or outcome not in {"complete", "failed"}:
+            raise ValueError("unsupported worker outcome")
+        result["outcome"] = outcome
     for key in NUMBERS:
         value = row.get(key)
         if value is not None:
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
                 raise ValueError("profile metrics must be finite non-negative numbers")
             result[key] = value
+    if "artifact_sha256" in row:
+        if not isinstance(row["artifact_sha256"], str) or not FINGERPRINT.fullmatch(row["artifact_sha256"]):
+            raise ValueError("invalid synthetic artifact hash")
+        result["artifact_sha256"] = row["artifact_sha256"]
     phase = row.get("phase", "warm")
     if phase not in {"first", "warm"}:
         raise ValueError("unsupported profile phase")
@@ -120,7 +149,7 @@ def sanitize_metadata(value: dict) -> dict:
         "application_tree_sha256": r"[0-9a-f]{64}",
         "python_version": r"[0-9.]{3,30}",
         "database_version": r"[0-9.]{2,30}",
-        "driver": r"asgi-testclient|http",
+        "driver": r"asgi-testclient|http|worker-redis-process",
         "data_seed": r"share-sentinel-synthetic-benchmark-v[0-9]{1,3}",
     }.items():
         item = value.get(key)
@@ -149,6 +178,27 @@ def sanitize_metadata(value: dict) -> dict:
             item = versions.get(key)
             if isinstance(item, str) and re.fullmatch(r"[0-9][0-9A-Za-z.+_-]{0,40}", item):
                 result["package_versions"][key] = item
+    if value.get("cohort") in {"all", "search-aggregate", "sparse-all"}:
+        result["cohort"] = value["cohort"]
+    workload = value.get("workload")
+    if workload in {"sparse-inventory-v1", "dense-permission-history-v1", "streamed-ingest-v1"}:
+        result["workload"] = workload
+    if isinstance(value.get("fixture_counts"), dict):
+        result["fixture_counts"] = {
+            key: value["fixture_counts"][key]
+            for key in (
+                "runs",
+                "items",
+                "resources",
+                "permission_assessments",
+                "permission_entries",
+                "principals",
+                "extensions_per_run",
+            )
+            if isinstance(value["fixture_counts"].get(key), int)
+            and not isinstance(value["fixture_counts"][key], bool)
+            and 0 <= value["fixture_counts"][key] <= 10_000_000
+        }
     result["summary"] = []
     for row in value.get("summary", [])[:300]:
         base = sanitize_sample(
@@ -156,11 +206,23 @@ def sanitize_metadata(value: dict) -> dict:
                 "route_template": row.get("route_template"),
                 "dataset_items": row.get("dataset_items"),
                 "readers": row.get("readers"),
+                "method": "JOB" if row.get("route_template") == "worker:ingest" else "GET",
                 "scenario": row.get("scenario", "default"),
             }
         )
         summary = {key: base[key] for key in ("route_template", "scenario", "dataset_items", "readers") if key in base}
-        for key in ("samples", "p50_ms", "p95_ms", "maximum_ms", "non_2xx", "max_sql_queries", "max_pool_wait_ms"):
+        for key in (
+            "samples",
+            "p50_ms",
+            "p95_ms",
+            "maximum_ms",
+            "non_2xx",
+            "max_sql_queries",
+            "max_pool_wait_ms",
+            "failed_sql_queries",
+            "max_response_bytes",
+            "max_worker_peak_rss_bytes",
+        ):
             item = row.get(key)
             if isinstance(item, (int, float)) and not isinstance(item, bool) and math.isfinite(item) and item >= 0:
                 summary[key] = item
@@ -178,6 +240,20 @@ def sanitize_metadata(value: dict) -> dict:
         safe["plan"] = sanitize_plan(row.get("plan", {}))
         safe["plan_unavailable"] = row.get("plan_unavailable") is True
         result["sql_plans"].append(safe)
+    result["metric_semantics"] = {
+        "sql_queries": "Successful cursor executions; legacy field.",
+        "sql_total_ms": "Successful before/after cursor wall time; excludes result fetching and ORM work.",
+        "sql_failed_queries": "Failed cursor executions observed after before_cursor_execute.",
+        "sql_attempted_total_ms": "Successful plus observed failed cursor execution time; not complete database cost.",
+        "pool_wait_ms": "Successful pool acquisition including connection creation; legacy field, not isolated queue wait.",
+        "connection_acquire_ms": "All attempted pool acquisition time including creation/failures; not isolated queue wait.",
+        "worker_peak_rss_bytes": "Linux child RUSAGE_SELF high-water RSS including imports; not whole container/DB memory.",
+        "worker_sampled_peak_rss_bytes": "Parent samples owned child /proc status at 20ms; may miss shorter peaks.",
+        "enqueued_to_dispatch_ms": "Redis stream ID server milliseconds to first owned XREADGROUP return, includes deliberate queue hold/imports.",
+        "enqueued_to_ingest_commit_ms": "Redis stream ID milliseconds to first durable INGESTING commit, not a steady-state queue SLO.",
+        "run_age_at_dispatch_ms": "Database run created_at to child dispatch wall clock; includes fixture/artifact preparation.",
+        "duration_ms": "ASGI request wall time, or for worker samples parent process-start to child exit wall time.",
+    }
     # Fixed collection limits, not caller-provided exception/request strings.
     result["limitations"] = [
         "Synthetic-only application/SQL measurements; no production capacity claim.",
@@ -185,6 +261,10 @@ def sanitize_metadata(value: dict) -> dict:
         "Short empirical samples on a shared host; no browser/network timings in ASGI samples.",
         "Pool timing includes connection acquisition/creation, not isolated queue wait. Backend source comparisons share the same locked candidate dependencies.",
     ]
+    if value.get("driver") == "worker-redis-process":
+        result["limitations"].append(
+            "Fresh owned child per sample, deliberate250ms queue hold and real process_job; excludes continuously running dispatch loop, backlog saturation, network/provider collection, crash recovery and production SLOs."
+        )
     return result
 
 
