@@ -14,6 +14,10 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
+function isAdmissionDenial(error: unknown): boolean {
+  return !!error && typeof error === "object" && "status" in error && [401, 403, 404].includes(Number(error.status));
+}
+
 function boundedPlaneValue(value: unknown): string {
   if (Array.isArray(value)) return value.slice(0, 5).map(boundedPlaneValue).join(", ");
   if (value && typeof value === "object") {
@@ -63,7 +67,8 @@ function principalName(principal: EffectiveAccessPrincipal): string {
   return principal.display_name || principal.email || principal.login_name || principal.principal_key || `Principal ${principal.id ?? "unknown"}`;
 }
 
-export function EffectiveAccessAnalysisSection({ projectId, runId, resourceId }: { projectId: string; runId: string; resourceId: number }) {
+export function EffectiveAccessAnalysisSection({ projectId, runId, resourceId, onAccessDenied }: { projectId: string; runId: string; resourceId: number; onAccessDenied?: () => void }) {
+  const denialCallback = useRef(onAccessDenied); denialCallback.current = onAccessDenied;
   const [requested, setRequested] = useState(false);
   const [analysis, setAnalysis] = useState<EffectiveAccessAnalysis | null>(null);
   const [loading, setLoading] = useState(false);
@@ -82,7 +87,10 @@ export function EffectiveAccessAnalysisSection({ projectId, runId, resourceId }:
     apiFetch(`/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/resources/${resourceId}/effective-access?limit=100`, { signal: controller.signal })
       .then((data) => !controller.signal.aborted && setAnalysis(data as EffectiveAccessAnalysis))
       .catch((caught) => {
-        if (!controller.signal.aborted && !isAbortError(caught)) setError(caught instanceof Error ? caught.message : "Effective-access evidence could not be analyzed.");
+        if (!controller.signal.aborted && !isAbortError(caught)) {
+          if (isAdmissionDenial(caught)) denialCallback.current?.();
+          setError(caught instanceof Error ? caught.message : "Effective-access evidence could not be analyzed.");
+        }
       })
       .finally(() => !controller.signal.aborted && setLoading(false));
     return () => controller.abort();
@@ -109,7 +117,10 @@ export function EffectiveAccessAnalysisSection({ projectId, runId, resourceId }:
         return { ...current, ...data, principals: { items: [...rows.values()], next_cursor: data.principals.next_cursor || null } };
       });
     } catch (caught) {
-      if (!controller.signal.aborted && !isAbortError(caught)) setLoadMoreError(caught instanceof Error ? caught.message : "Additional principals could not be loaded.");
+      if (!controller.signal.aborted && !isAbortError(caught)) {
+        if (isAdmissionDenial(caught)) denialCallback.current?.();
+        setLoadMoreError(caught instanceof Error ? caught.message : "Additional principals could not be loaded.");
+      }
     } finally {
       if (!controller.signal.aborted) setLoadingMore(false);
       if (loadMoreController.current === controller) loadMoreController.current = null;

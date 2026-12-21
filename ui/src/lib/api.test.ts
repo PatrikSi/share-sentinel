@@ -186,6 +186,23 @@ describe("apiFetch HTTP errors", () => {
     expect(error).not.toBeInstanceOf(ApiError);
     expect((error as Error).message).toContain("Check your connection");
   });
+
+  it("retains only the bounded semantic detail code beside the safe error message", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      detail: { code: "IDENTITY_CURSOR_INVALID", message: "Reload this identity list.", input: "SYNTHETIC_PRIVATE_INPUT" },
+      error: { code: "bad_request" },
+    }), { status: 400, headers: { "content-type": "application/json" } })));
+    const error = await apiFetch("/projects/p/runs/r/identity-snapshots").catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ status: 400, detailCode: "IDENTITY_CURSOR_INVALID" });
+    expect(error.message).toContain("Reload this identity list.");
+    expect(JSON.stringify(error)).not.toContain("SYNTHETIC_PRIVATE_INPUT");
+  });
+
+  it.each(["invalid code with private text", "X".repeat(97), 42, null])("does not promote malformed semantic code %s into structured client state", async (code) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: { code, message: "Request unavailable." } }), { status: 409, headers: { "content-type": "application/json" } })));
+    const error = await apiFetch("/projects/p/runs/r/identity-snapshots").catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ status: 409, detailCode: null });
+  });
 });
 
 class MockUploadRequest {

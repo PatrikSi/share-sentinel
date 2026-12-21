@@ -24,7 +24,6 @@ export function AccessEvidenceSummaryCell({
   return (
     <div className="access-evidence-summary-cell">
       <button
-        aria-label={`Open access evidence for ${resourceName}`}
         className="access-evidence-summary-trigger"
         onClick={onOpen}
         type="button"
@@ -35,7 +34,7 @@ export function AccessEvidenceSummaryCell({
           {presentation.directPermissionsLabel}
           {presentation.coverageLabel ? ` · ${presentation.coverageLabel}` : ""}
         </span>
-        <span className="access-evidence-summary-action">Inspect</span>
+        <span className="access-evidence-summary-action">Inspect<span className="sr-only"> access evidence for {resourceName}</span></span>
       </button>
       {normalizedCompatibility && onFilterCompatibility ? (
         <div className="access-evidence-compatibility-actions">

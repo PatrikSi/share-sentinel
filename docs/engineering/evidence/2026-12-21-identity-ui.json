@@ -1,0 +1,284 @@
+{
+  "scope": "E5 UI synthetic browser and exact-source validation; no real backend/provider claim",
+  "created_at": "2026-12-21T00:48:14.756850+00:00",
+  "source_fingerprint_sha256": "7ac3078a4f5ba85b59263eff57140c56d2ac50e1272d741539605902f9e2dd3f",
+  "source_manifest_sha256": "9975588e1af376e74da69f13346c8ef9f383c2dadef3563c14557deb70c44055",
+  "test_image_id": "sha256:2a1309bafa2e2374a42a41b6c6cb8289fffe039e7297d95b552e0fef6f2148c7",
+  "runtime_image_id": "sha256:a52985e2c9d08ee8f7f614a8ba6e4841689947372b63e47ca7e1a0293e74a36f",
+  "verification": {
+    "source_image_hash_matches": 17,
+    "full_tests": 340,
+    "test_files": 52,
+    "duration_seconds": 45.16,
+    "test_conditions": "Exact Node26.15.1-alpine immutable build stage, network none, 2 CPU, 2 GiB; npm test && npm run typecheck exit0. Production build in same stage exit0.",
+    "static_delivery_exit": 0,
+    "focused_final_chromium_checks": 9,
+    "focused_final_chromium_errors": [],
+    "prior_three_engine_checks": 25,
+    "prior_three_engine_errors": [],
+    "prior_three_engine_scope": "Immediately preceding accessibility revision; final delta responsive section heading, named pager group, pending/error presentation. Functional flows and source behavior separately covered by final340 tests.",
+    "axe_violations": [
+      {
+        "label": "desktop-filled",
+        "violations": []
+      },
+      {
+        "label": "mobile-filled",
+        "violations": []
+      },
+      {
+        "label": "mobile-dark",
+        "violations": []
+      }
+    ],
+    "geometry": [
+      {
+        "label": "desktop-filled",
+        "geometry": {
+          "width": 1440,
+          "document": 1440,
+          "dialog_client": 619,
+          "dialog_scroll": 619
+        }
+      },
+      {
+        "label": "mobile-filled",
+        "geometry": {
+          "width": 390,
+          "document": 390,
+          "dialog_client": 390,
+          "dialog_scroll": 390
+        }
+      }
+    ]
+  },
+  "manual_review": [
+    "Final mobile top/match screenshots inspected: readable provider and identity sections, canonical IDs wrap within panel, no document overflow.",
+    "Existing inventory generic labelled div/span flagged to private inventory owner; span was traced to shared ExposureBadge and root owns follow-up. Decorative glyph/name/background-overlap axe incompletes retained for manual review; zero violations is not full accessibility proof.",
+    "Root independently identified mobile-dark screenshot only emulated OS dark after mounted app; image was identical to light. It is not rendered-app dark acceptance. Root owns corrected explicit Dark theme browser replay and separate ThemeToggle OS-listener follow-up."
+  ],
+  "limitations": [
+    "Synthetic API browser fixtures do not prove real backend authorization, ingestion, provider or latency behavior.",
+    "Final real-worker/backend browser integration remains pending owner handoff.",
+    "No product API, role authority, evidence or auth body is cached or persisted by this UI.",
+    "No final integrated D1 UI browser/performance cohort yet; pending inventory/run extraction.",
+    "Prior failed private harness locator attempts and actual accessibility negatives retained, not counted as passes.",
+    "Rendered-app dark acceptance was not established by this author harness; the mobile-dark label denotes OS preference emulation only. Root independently closes actual app-theme coverage."
+  ],
+  "artifacts": {
+    "source-freeze-final.json": {
+      "bytes": 2598,
+      "sha256": "9975588e1af376e74da69f13346c8ef9f383c2dadef3563c14557deb70c44055"
+    },
+    "test-build-final.log": {
+      "bytes": 2249,
+      "sha256": "0da05ebd8905cda6378dd4ec661ece0190f2f90afd675a3fae512ce1af236ba9"
+    },
+    "full-test-typecheck-final.log": {
+      "bytes": 8305,
+      "sha256": "096f0b19589aed69e0677a8d278075064ac3464580df27fe78d30cfda28861f9"
+    },
+    "runtime-build-responsive.log": {
+      "bytes": 7778,
+      "sha256": "6d8c24c89b340777d112631ca0e125378c7f600614a7a41a4af708d6c9fbc541"
+    },
+    "static-delivery-final.json": {
+      "bytes": 13639,
+      "sha256": "e38280da2286e71fa109da5c087f327bbc6f11edb226cb712e2f35a2752f809c"
+    },
+    "browser/browser-report.json": {
+      "bytes": 19022,
+      "sha256": "0a36984dd9cb6a4be9c732369875db384f7a9a6ea72738a18ca5547c9aa49494"
+    },
+    "browser/browser-all-three-before-responsive.json": {
+      "bytes": 5745,
+      "sha256": "6b9a1a01a3d79e70ed64f291df260aeb70e124480b061d3f8385c2bbdc0ffabe"
+    },
+    "browser/responsive-final.log": {
+      "bytes": 56,
+      "sha256": "bedbe245fc08385503be99afdbe0c6baebbb145a41c644d53dec5a004a81b26b"
+    },
+    "browser/review.mjs": {
+      "bytes": 14656,
+      "sha256": "2d335eb950dd410f2c18d5977eba5b69ea8a51c72bbc285a9299279566f3f5e5"
+    },
+    "browser/fixture-api.mjs": {
+      "bytes": 11966,
+      "sha256": "4f26c6afab47bd804d5e2b538f04851823be5a42a9489dfb93f2948b80f03061"
+    },
+    "browser/mobile-top.png": {
+      "bytes": 58146,
+      "sha256": "2415114c98043ed754c114855796a04a4083bc00b8a7ad10f9dd6d71a82502f1"
+    },
+    "browser/mobile-match.png": {
+      "bytes": 69038,
+      "sha256": "41243e6c542d18a0f581c02df3d305a1284b43bd0b5820b3d1f942fbded3601c"
+    },
+    "browser/mobile-dark.png": {
+      "bytes": 69038,
+      "sha256": "41243e6c542d18a0f581c02df3d305a1284b43bd0b5820b3d1f942fbded3601c"
+    }
+  },
+  "status": "independent final source/full340tests/typecheck/source-image and actual final threeengine26check review pass; realbackend UI and integrated D1 gates pending",
+  "root_review": {
+    "scope": "All17 final paths independently reviewed: exact DTO/issuer/path bounds, request scope/cancellation/denial sibling withdrawal, metadata ordering, presentation/controls/error contracts and shared accessibility changes. No blocking source finding.",
+    "source_manifest": {
+      "scope": "E5 identity evidence UI plus concrete shared Access evidence accessibility fixes",
+      "source_head": "d25b4c612f089db665c22d7aeca24452e9ab36ec",
+      "created_at": "2026-12-21T00:47:38.729086+00:00",
+      "files": {
+        "ui/src/components/access-evidence-panel.test.tsx": "79c8eaade200e3ddec23cc4725b472fdadca798f1c8c16b5c532edec894c823c",
+        "ui/src/components/access-evidence-panel.tsx": "44ac0cebee97cb432d23cd4819c1c8e91f1d63678dc5adfb84cd3d9d722936e8",
+        "ui/src/components/access-evidence-summary.tsx": "9ceb0c483f92f0213fccdbd5b9a1e8d7930196a72f0eca07050c1c856533cabe",
+        "ui/src/components/effective-access-analysis.tsx": "5f0b812558cadc1911f70d5e4e5d485b5aee5a564adfd691b7b0db6ff39dd35b",
+        "ui/src/components/identity-evidence-disclosure.tsx": "450d5b4e40bb92411ce3694c688679dcaa9c8438f60e8a76888d9b22b6dfc8c0",
+        "ui/src/components/identity-evidence-presentation.tsx": "053136d434c33f5632eae9f68c19789feb30e67382007220af63108f9a5307fc",
+        "ui/src/components/identity-evidence-section.test.tsx": "8209b3445ee985b4ffb4a71fd107d57b3fe0d9abecc632360a60128725baa95c",
+        "ui/src/components/identity-evidence-section.tsx": "8ec097a53ef4bcf191346042e8b3b47d1877074bf120c2c046b450866b93f1e7",
+        "ui/src/components/sharepoint-assessment-cell.tsx": "152524b06626202c29ee312291d6b059d26a7b249b1113878ebc7d4f9e3e546b",
+        "ui/src/lib/api.test.ts": "ced7eefee1cf4ab92ba4708808216ded4a10c50ac239937f4974fb92690452be",
+        "ui/src/lib/api.ts": "3371940bc50e00d462b44ba1082c89dfc2da2e2a30c8a8870c35f176ea5f140c",
+        "ui/src/lib/identity-evidence.test.ts": "57457186e450213a09c73bf116a6ea49bf9c0551ddf602d1314fbdae93519fc3",
+        "ui/src/lib/identity-evidence.ts": "d14d56946db3d1ce5f031d00219f464dc9c1487e65fc1033441ba575f7155cdd",
+        "ui/src/lib/use-identity-evidence.test.tsx": "ee2517125a3638662001ab5aa1b4265a37aee47cf111b8d42a70e4d16177552e",
+        "ui/src/lib/use-identity-evidence.ts": "c8a91ce4fb8b9666355e41fc8599f37f1471e25abbbf8a32839e82959a223be2",
+        "ui/src/styles.css": "8ba0663c0c49999fef8e80eb5e2d93df3a3d603e82280b8a0eea429359455eef",
+        "ui/src/test/identity-fixtures.ts": "ba92c0d7cee3ded632a9c0d7a0907e81b30d7458124fc247fad3d2beda7256f0"
+      },
+      "fingerprint_sha256": "7ac3078a4f5ba85b59263eff57140c56d2ac50e1272d741539605902f9e2dd3f",
+      "limitations": [
+        "Synthetic API browser fixtures do not prove real backend authorization, ingestion, provider or latency behavior.",
+        "Final real-worker/backend browser integration remains pending owner handoff.",
+        "No product API, role authority, evidence or auth body is cached or persisted by this UI."
+      ]
+    },
+    "immutable_image_verification": {
+      "image": "sha256:2a1309bafa2e2374a42a41b6c6cb8289fffe039e7297d95b552e0fef6f2148c7",
+      "matched_files": 17,
+      "file_hashes": {
+        "ui/src/components/access-evidence-panel.test.tsx": "79c8eaade200e3ddec23cc4725b472fdadca798f1c8c16b5c532edec894c823c",
+        "ui/src/components/access-evidence-panel.tsx": "44ac0cebee97cb432d23cd4819c1c8e91f1d63678dc5adfb84cd3d9d722936e8",
+        "ui/src/components/access-evidence-summary.tsx": "9ceb0c483f92f0213fccdbd5b9a1e8d7930196a72f0eca07050c1c856533cabe",
+        "ui/src/components/effective-access-analysis.tsx": "5f0b812558cadc1911f70d5e4e5d485b5aee5a564adfd691b7b0db6ff39dd35b",
+        "ui/src/components/identity-evidence-disclosure.tsx": "450d5b4e40bb92411ce3694c688679dcaa9c8438f60e8a76888d9b22b6dfc8c0",
+        "ui/src/components/identity-evidence-presentation.tsx": "053136d434c33f5632eae9f68c19789feb30e67382007220af63108f9a5307fc",
+        "ui/src/components/identity-evidence-section.test.tsx": "8209b3445ee985b4ffb4a71fd107d57b3fe0d9abecc632360a60128725baa95c",
+        "ui/src/components/identity-evidence-section.tsx": "8ec097a53ef4bcf191346042e8b3b47d1877074bf120c2c046b450866b93f1e7",
+        "ui/src/components/sharepoint-assessment-cell.tsx": "152524b06626202c29ee312291d6b059d26a7b249b1113878ebc7d4f9e3e546b",
+        "ui/src/lib/api.test.ts": "ced7eefee1cf4ab92ba4708808216ded4a10c50ac239937f4974fb92690452be",
+        "ui/src/lib/api.ts": "3371940bc50e00d462b44ba1082c89dfc2da2e2a30c8a8870c35f176ea5f140c",
+        "ui/src/lib/identity-evidence.test.ts": "57457186e450213a09c73bf116a6ea49bf9c0551ddf602d1314fbdae93519fc3",
+        "ui/src/lib/identity-evidence.ts": "d14d56946db3d1ce5f031d00219f464dc9c1487e65fc1033441ba575f7155cdd",
+        "ui/src/lib/use-identity-evidence.test.tsx": "ee2517125a3638662001ab5aa1b4265a37aee47cf111b8d42a70e4d16177552e",
+        "ui/src/lib/use-identity-evidence.ts": "c8a91ce4fb8b9666355e41fc8599f37f1471e25abbbf8a32839e82959a223be2",
+        "ui/src/styles.css": "8ba0663c0c49999fef8e80eb5e2d93df3a3d603e82280b8a0eea429359455eef",
+        "ui/src/test/identity-fixtures.ts": "ba92c0d7cee3ded632a9c0d7a0907e81b30d7458124fc247fad3d2beda7256f0"
+      },
+      "source_manifest_sha256": "9975588e1af376e74da69f13346c8ef9f383c2dadef3563c14557deb70c44055"
+    },
+    "native_ui_tests": {
+      "command": [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--cap-drop",
+        "ALL",
+        "--cpus",
+        "2",
+        "--memory",
+        "2g",
+        "--memory-swap",
+        "2g",
+        "--pids-limit",
+        "128",
+        "--tmpfs",
+        "/tmp:size=256m",
+        "--tmpfs",
+        "/app/node_modules/.vite:size=128m",
+        "--tmpfs",
+        "/app/node_modules/.vite-temp:size=64m",
+        "--tmpfs",
+        "/app/node_modules/.cache:size=64m",
+        "--tmpfs",
+        "/app/node_modules/.tmp:size=64m",
+        "--env",
+        "npm_config_cache=/tmp/npm-cache",
+        "sha256:2a1309bafa2e2374a42a41b6c6cb8289fffe039e7297d95b552e0fef6f2148c7",
+        "sh",
+        "-c",
+        "node --version && npm test && npm run typecheck"
+      ],
+      "exit_code": 0,
+      "seconds": 47.206,
+      "source_manifest_sha256": "9975588e1af376e74da69f13346c8ef9f383c2dadef3563c14557deb70c44055",
+      "log_sha256": "f183f4a0a2e59011911078a77306b98e44eed220c6326804d6c6e7651ad4f90e",
+      "source_unchanged": true,
+      "rejected_runner": "Two initial read-only runners lacked Vite/Vitest writable tool-state paths, before any test executed; use isolated ephemeral writable container root, no source mounts or network."
+    },
+    "browser": {
+      "command": [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        "ss-root-e5-browser-final8-20261221",
+        "--security-opt",
+        "no-new-privileges:true",
+        "--cpus",
+        "2",
+        "--memory",
+        "2g",
+        "--memory-swap",
+        "2g",
+        "--pids-limit",
+        "512",
+        "--shm-size",
+        "512m",
+        "--network",
+        "share-sentinel-ui-identity-20261220",
+        "--tmpfs",
+        "/tmp:size=512m,mode=1777",
+        "--mount",
+        "type=bind,source=/tmp/share-sentinel-implementation-20261220/ui-identity/root-browser-final8,target=/proof",
+        "--mount",
+        "type=bind,source=/tmp/share-sentinel-implementation-20261220/ui/browser/node_modules,target=/proof/node_modules,readonly",
+        "--entrypoint",
+        "node",
+        "sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579",
+        "/proof/review.mjs",
+        "--all"
+      ],
+      "exit_code": 0,
+      "seconds": 24.163,
+      "harness_sha256": "47de477bbc740b9cdbec2c5355fced1fb036ba21127301afbc96b1f28502e114",
+      "log_sha256": "5541370fb00c1577f8b458bf56aaf47002b3dfd9e1badb5d44609f6757d81440",
+      "conditions": "Browser fixture container uses image default root/capabilities and ephemeral writable root for native browser tool state; no Docker socket/source/deployment mounts; only owned internal fixture network. Functional browser acceptance only, no browser sandbox security claim.",
+      "prior_rejected_runners": "Two read-only UID1000 Firefox launcher failures before page load; each Chromium9checks/zeroaxe passed. Third root/capdrop launcher could not traverse private0700proof owner1000 before any test. Default Docker user/capabilities retained for this disposable browser-tool replay.",
+      "dark_fixture_correction": "Prior dark label only emulated OS after mountedThemeToggle, identical screenshot. Actual Color theme control now selects Dark, fresh core/reload assertshtml.dark+computedbackground before axe/screenshot; product17source unchanged.",
+      "prior_dark_harness_locator": "An exact Close locator missed the actual accessible Close access evidence name; changed private harness to actual Escape flow. No product change.",
+      "theme_control_scope": "App intentionally hides top-nav theme control below640px. Select actual app Dark at1440viewport, then390mobile+freshcore/html.dark/computedbackground. No synthetic class injection or product change.",
+      "theme_locator_correction": "getByLabel exact includes decorative label text in Playwright. Use the actual visible theme select at desktop viewport, then assert realhtml.dark and mobilecomputedbackground. This is native UI selectOption, not class injection."
+    },
+    "browser_report_sha256": "adb57ee3b29501f76cd85df82dac30ae721133cd17c73e68c2f196ddc0e23479",
+    "browser_counts": {
+      "engines": 3,
+      "checks": 26,
+      "js_errors": 0,
+      "axe_violations": 0,
+      "axe_runs": 3
+    },
+    "actual_dark_gate": {
+      "passed": true,
+      "method": "Actual visible app-theme select at desktop viewport, then390mobile/freshcore; documenthtml.dark asserted, panelcomputedbackground recorded beforeaxe/screenshot.",
+      "background": "oklch(0.129 0.042 264.695)",
+      "dark_screenshot_sha256": "9276fde081dfa8df06f36e09d694529d8d564b0dd162ec9dc355145f20ed8a8b",
+      "manual_review": "Root viewed final390px light top and actual dark panel screenshots; readable IDs/control labels, no document/dialog overflow.",
+      "prior_harness_attempts": "Prior dark label was OS-emulation-only. Subsequent close/theme exactlabel and hiddenmobile-control locator attempts are retained as rejected private harness attempts, not product failures or dark passes."
+    },
+    "manual_incomplete": "Two confirmed generic ARIA naming incompletes in inventorytabs/ExposureBadge tracked for separate fixes. Decorative glyph/name checks and background overlap under modal require manual review; zero violations is not full accessibility proof.",
+    "rejected_runners": "Two read-only Vite/Vitest startup cache refusals before tests; corrected ephemeral writable testroot. Two UID1000 Firefox launch failures before page load; one root/capdrop private-directory refusal. Actual final threeengine replay uses default browser image root/capabilities on owned internalnetwork with no runtime/deployment/Docker socket mounts. No sandbox security claim.",
+    "platform_limits": "Synthetic API workflows only. Final real-worker backend/browser handoff, integrated D1UI and browser-performance gates remain pending."
+  }
+}

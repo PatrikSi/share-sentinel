@@ -15,9 +15,21 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const UPLOAD_TIMEOUT_MS = 4 * 60 * 60 * 1000;
 
 export class ApiError extends Error {
-  constructor(message: string, public readonly status: number) {
+  constructor(message: string, public readonly status: number, public readonly detailCode: string | null = null) {
     super(message);
     this.name = "ApiError";
+  }
+}
+
+function detailCodeFromBody(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (!parsed || typeof parsed !== "object" || !("detail" in parsed)) return null;
+    const detail = parsed.detail;
+    if (!detail || typeof detail !== "object" || !("code" in detail)) return null;
+    return typeof detail.code === "string" && /^[A-Z][A-Z0-9_]{0,95}$/.test(detail.code) ? detail.code : null;
+  } catch {
+    return null;
   }
 }
 
@@ -114,7 +126,9 @@ export async function apiFetch(path: string, init: RequestInit = {}, allowRefres
     throw new Error("Unauthorized");
   }
   if (!response.ok) {
-    throw new ApiError(await responseErrorMessage(response), response.status);
+    const body = await response.text();
+    requireCurrentSession(generation);
+    throw new ApiError(errorMessageFromBody(body, response.status, response.headers.get("x-request-id")), response.status, detailCodeFromBody(body));
   }
 
   const body = await response.text();

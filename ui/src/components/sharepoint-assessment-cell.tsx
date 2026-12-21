@@ -44,7 +44,7 @@ export function SharePointAssessmentCell({ assessment, label, onDetails, onViewI
           Details
         </button>
         {assessment.canViewItems && onViewItems ? (
-          <button aria-label={`View collected files and folders for ${label}`} onClick={onViewItems} type="button">
+          <button aria-label={`View items collected for ${label}`} onClick={onViewItems} type="button">
             View items
           </button>
         ) : null}

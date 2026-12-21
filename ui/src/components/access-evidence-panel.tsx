@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AccessCapabilityCell, type AccessCapabilities } from "@/components/access-capability-cell";
 import { EffectiveAccessAnalysisSection } from "@/components/effective-access-analysis";
+import { IdentityEvidenceDisclosure } from "@/components/identity-evidence-disclosure";
 import { CollectionContextPanel } from "@/components/provider-context";
 import { StatePanel } from "@/components/state-panel";
 import { StatusBanner } from "@/components/status-banner";
 import { apiFetch } from "@/lib/api";
+import { authenticatedSessionIdentity, useSession, useSessionGeneration } from "@/lib/auth";
 import {
   directPermissionEntryLabel,
   directPermissionPrincipalDetail,
@@ -36,6 +38,10 @@ type AccessEvidencePanelProps = {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
+}
+
+function isAdmissionDenial(error: unknown): boolean {
+  return !!error && typeof error === "object" && "status" in error && [401, 403, 404].includes(Number(error.status));
 }
 
 function assessmentTitle(assessment: AccessEvidenceAssessment): string {
@@ -335,19 +341,36 @@ export function AccessEvidencePanel({
   resourceName,
   onClose,
 }: AccessEvidencePanelProps) {
-  const panelRef = useModalPanel<HTMLElement>(onClose, `${projectId}:${runId}:${resourceId}`);
-  const [detail, setDetail] = useState<AccessEvidenceDetail | null>(null);
+  const panelRef = useModalPanel<HTMLDivElement>(onClose, `${projectId}:${runId}:${resourceId}`);
+  const session = useSession(), generation = useSessionGeneration();
+  const scope = `${session.user?.id || ""}:${generation}:${projectId}:${runId}:${resourceId}`;
+  const latestScope = useRef(scope); latestScope.current = scope;
+  const [withdrawn, setWithdrawn] = useState<string | null>(null);
+  const [storedDetail, setDetail] = useState<AccessEvidenceDetail | null>(null);
+  const [detailScope, setDetailScope] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [storedError, setError] = useState<string | null>(null);
+  const [errorScope, setErrorScope] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [assessmentPageCursor, setAssessmentPageCursor] = useState<number | null>(null);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
+  const admitted = session.status === "authenticated" && withdrawn !== scope;
+  const detail = admitted && detailScope === scope ? storedDetail : null;
+  const error = errorScope === scope ? storedError : null;
+  const withdrawAdmission = useCallback(() => {
+    if (latestScope.current !== scope || authenticatedSessionIdentity()?.generation !== generation) return;
+    setWithdrawn(scope); setDetail(null); setDetailScope(null); setLoading(false); setErrorScope(scope);
+    loadMoreControllerRef.current?.abort(); setLoadingMore(false); setLoadMoreError(null); setAssessmentPageCursor(null);
+    setError("This evidence scope is no longer available. Reload to confirm current sign-in, project access and retained evidence before continuing.");
+  }, [scope, generation]);
 
   useEffect(() => {
+    if (!admitted) { setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true);
+    setErrorScope(scope);
     setError(null);
     setDetail(null);
     setLoadingMore(false);
@@ -359,11 +382,13 @@ export function AccessEvidencePanel({
       { signal: controller.signal },
     )
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || latestScope.current !== scope || authenticatedSessionIdentity()?.generation !== generation) return;
+        setDetailScope(scope);
         setDetail(normalizeAccessEvidenceDetail(data));
       })
       .catch((caught) => {
         if (!controller.signal.aborted && !isAbortError(caught)) {
+          if (isAdmissionDenial(caught)) { withdrawAdmission(); return; }
           setError(caught instanceof Error ? caught.message : "Access evidence could not be loaded.");
         }
       })
@@ -374,7 +399,7 @@ export function AccessEvidencePanel({
       controller.abort();
       loadMoreControllerRef.current?.abort();
     };
-  }, [projectId, reloadNonce, resourceId, runId]);
+  }, [admitted, projectId, reloadNonce, resourceId, runId, generation, scope, withdrawAdmission]);
 
   async function loadMoreEvidence() {
     const pagination = detail?.provenance?.pagination;
@@ -408,12 +433,13 @@ export function AccessEvidencePanel({
         `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/resources/${resourceId}/access-evidence?${params.toString()}`,
         { signal: controller.signal },
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || latestScope.current !== scope || authenticatedSessionIdentity()?.generation !== generation) return;
       const incoming = normalizeAccessEvidenceDetail(data);
       setDetail((current) => current ? mergeAccessEvidenceDetails(current, incoming) : incoming);
       if (loadAssessments) setAssessmentPageCursor(nextAssessmentPageCursor);
     } catch (caught) {
       if (!controller.signal.aborted && !isAbortError(caught)) {
+        if (isAdmissionDenial(caught)) { withdrawAdmission(); return; }
         setLoadMoreError(caught instanceof Error ? caught.message : "Additional access evidence could not be loaded.");
       }
     } finally {
@@ -453,7 +479,7 @@ export function AccessEvidencePanel({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <aside aria-labelledby="access-evidence-panel-title" aria-modal="true" className="access-evidence-panel" ref={panelRef} role="dialog" tabIndex={-1}>
+      <div aria-labelledby="access-evidence-panel-title" aria-modal="true" className="access-evidence-panel" ref={panelRef} role="dialog" tabIndex={-1}>
         <header className="access-evidence-panel-header">
           <div>
             <span>Access evidence</span>
@@ -476,7 +502,7 @@ export function AccessEvidencePanel({
             <StatusBanner tone="error" title="Access evidence unavailable">
               <p>{error}</p>
               <p className="mt-1">No evidence detail is being shown. Retrying this read is safe.</p>
-              <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={() => setReloadNonce((value) => value + 1)} type="button">Retry</button>
+              <button className="mt-2 rounded-md border border-current px-3 py-2 text-xs font-semibold" onClick={() => { setWithdrawn(null); setReloadNonce((value) => value + 1); }} type="button">Retry access evidence</button>
             </StatusBanner>
           ) : null}
           {detail && !loading ? (
@@ -544,7 +570,8 @@ export function AccessEvidencePanel({
                 ) : null}
               </section>
 
-              <EffectiveAccessAnalysisSection projectId={projectId} resourceId={resourceId} runId={runId} />
+              <IdentityEvidenceDisclosure key={`identity:${scope}`} onAccessDenied={withdrawAdmission} projectId={projectId} resourceId={resourceId} runId={runId} />
+              <EffectiveAccessAnalysisSection key={`analysis:${scope}`} onAccessDenied={withdrawAdmission} projectId={projectId} resourceId={resourceId} runId={runId} />
 
               <section aria-labelledby="evidence-provenance-title" className="access-evidence-section">
                 <div className="access-evidence-section-heading">
@@ -598,7 +625,7 @@ export function AccessEvidencePanel({
             </>
           ) : null}
         </div>
-      </aside>
+      </div>
     </div>
   );
 }
