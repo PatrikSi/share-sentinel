@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "scope": "Private atomic worker heartbeat publication under native filesystem symlink/error cases",
+  "reviewed_paths": [
+    {
+      "path": "worker/worker/main.py",
+      "sha256": "4eafc57926d2bad2dbd440158e7539c1f76871ca21438ec27a67d1e33500eb10"
+    },
+    {
+      "path": "worker/tests/test_heartbeat_file_publication.py",
+      "sha256": "be812aa9ad59b48f1521d9007a437cd6451f8a8caf940a4758069f7ce24168df"
+    }
+  ],
+  "finding": "A planted predictable heartbeat.tmp symlink was followed by Path.write_text, overwriting its target and publishing the link; source/default container isolation did not establish safety on native shared hosts.",
+  "independent_original_proof": {
+    "artifact_sha256": "b3fa25771aadbffeecf1e2ee5773a346e5a586726bd3a5754a0d0b1e75806015",
+    "scope": "AST-extracted actual function with fixture-owned victim only"
+  },
+  "root_negative": {
+    "failed": 3,
+    "passed": 1,
+    "seconds": 0.27,
+    "source": "committed pre-fix worker runtime in d3-location-final-source",
+    "log_sha256": "d491c6cdd6bdc921f824bf11247e8741d2b7c259868f732b74a90632f6384a04"
+  },
+  "change": "Exclusive unpredictable0600same-directory tempfile, close-before-atomicreplace, finally cleanup on serialization/publication error; no predictable temp open or final leaf-link following.",
+  "root_full_native": {
+    "passed": 461,
+    "skipped": 0,
+    "seconds": 15.74,
+    "includes": "All six actual PostgreSQL/Redis/comparison SIGKILL cases plus four heartbeat cases",
+    "log_sha256": "88f642da79f25be5de2ca04945b53b03875dd3659d348b0e08e982a99a9cac5e",
+    "command_sha256": "c43905974afa84c1e1ae09fbc2f539337bcda9788c2665301af8f6a4e61c1258"
+  },
+  "independent_final": {
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "--pull=never",
+      "--name",
+      "ss-peer-heartbeat-c1d11ef80dfb",
+      "--label",
+      "io.share-sentinel.peer-review=heartbeat",
+      "--network",
+      "none",
+      "--user",
+      "1000:1000",
+      "--read-only",
+      "--cap-drop",
+      "ALL",
+      "--cpus",
+      "1",
+      "--memory",
+      "512m",
+      "--memory-swap",
+      "512m",
+      "--pids-limit",
+      "64",
+      "--tmpfs",
+      "/tmp:size=64m",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel,dst=/src,readonly",
+      "--mount",
+      "type=bind,src=/tmp/share-sentinel-implementation-20261220,dst=/validation,readonly",
+      "--workdir",
+      "/src/worker",
+      "--env",
+      "PYTHONPATH=/src/worker",
+      "--env",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "python@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+      "/validation/native315-contracts-clean/bin/python",
+      "-m",
+      "pytest",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--tb=short",
+      "tests/test_heartbeat_file_publication.py"
+    ],
+    "exit": 0,
+    "seconds": 1.168,
+    "log_sha256": "9c714207acdb4637742c0d3473ba4d87be7b978f65d5b0063c39ad919e6fa9d7",
+    "source_hashes": {
+      "worker/worker/main.py": "4eafc57926d2bad2dbd440158e7539c1f76871ca21438ec27a67d1e33500eb10",
+      "worker/tests/test_heartbeat_file_publication.py": "be812aa9ad59b48f1521d9007a437cd6451f8a8caf940a4758069f7ce24168df"
+    }
+  },
+  "checks": "Scoped Ruff passes after import-spacing-only test closure; independent reviewer confirms final hashes before/after four native tests",
+  "limitations": [
+    "Parent directory and configuration remain operator-controlled; no blanket shared-host safety, process-isolation or production proof.",
+    "Heartbeat is liveness data, not a durable database/artifact checkpoint; storage fsync semantics unchanged.",
+    "Previous worker candidate1b06 is superseded for final restore by the rebuilt image from this committed change."
+  ]
+}

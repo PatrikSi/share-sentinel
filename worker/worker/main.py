@@ -8,6 +8,7 @@ import re
 import signal
 import socket
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -6329,16 +6330,30 @@ def _persist_worker_heartbeat(payload: dict[str, Any]) -> None:
     global _heartbeat_last_error_log_at
 
     heartbeat_path = Path(WORKER_HEARTBEAT_PATH)
+    tmp_path: Path | None = None
     try:
         heartbeat_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = heartbeat_path.with_suffix(heartbeat_path.suffix + ".tmp")
-        tmp_path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+        # Exclusive random creation avoids following a planted predictable
+        # .tmp symlink on native hosts. The file stays private after replace.
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=heartbeat_path.parent,
+            prefix=f".{heartbeat_path.name}.", suffix=".tmp", delete=False,
+        ) as temporary:
+            tmp_path = Path(temporary.name)
+            temporary.write(json.dumps(payload, separators=(",", ":")))
         tmp_path.replace(heartbeat_path)
+        tmp_path = None
     except OSError:
         now = time.monotonic()
         if now - _heartbeat_last_error_log_at >= HEARTBEAT_ERROR_LOG_INTERVAL_SECONDS:
             _heartbeat_last_error_log_at = now
             logger.exception("failed writing worker heartbeat path=%s", heartbeat_path)
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.warning("worker heartbeat temporary cleanup failed exception_type=%s", type(exc).__name__)
 
 
 def _base_worker_heartbeat(timestamp: str) -> dict[str, Any]:
