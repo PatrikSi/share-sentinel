@@ -24,6 +24,7 @@ def main() -> int:
     locks = sorted(path for component in ["api", "worker", "collector"]
                    for path in (ROOT / component).glob("requirements*.lock"))
     locks.append(ROOT / "scripts/requirements-tools-linux-py315.lock")
+    locks.append(ROOT / "scripts/security/requirements-linux-py315.lock")
     outcomes = []
     for lock in locks:
         relative = str(lock.relative_to(ROOT))

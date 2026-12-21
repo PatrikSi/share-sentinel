@@ -98,6 +98,7 @@ def extra_locks(command: str, upgrade: bool) -> None:
     for manifest_name, output_name in [
         ("requirements-tools.txt", "requirements-tools-linux-py315.lock"),
         ("requirements-build.txt", "requirements-build.lock"),
+        ("security/requirements.txt", "security/requirements-linux-py315.lock"),
     ]:
         manifest = ROOT / "scripts" / manifest_name
         path = ROOT / "scripts" / output_name
@@ -106,10 +107,10 @@ def extra_locks(command: str, upgrade: bool) -> None:
             if importlib.metadata.version("uv") != UV_VERSION:
                 raise ValueError(f"lock generation requires uv=={UV_VERSION}")
             argv = [
-                sys.executable, "-m", "uv", "pip", "compile", manifest_name, "--python-version", "3.15",
+                sys.executable, "-m", "uv", "pip", "compile", manifest.name, "--python-version", "3.15",
                 "--python-platform", "x86_64-unknown-linux-gnu", "--no-python-downloads",
                 "--generate-hashes", "--index-url", "https://pypi.org/simple",
-                "--no-header", "--no-annotate", "--no-config", "--output-file", output_name,
+                "--no-header", "--no-annotate", "--no-config", "--output-file", path.name,
             ]
             if upgrade:
                 argv.append("--upgrade")

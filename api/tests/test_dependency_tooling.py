@@ -98,3 +98,29 @@ def test_exact_image_audit_rejects_mutable_latest_before_docker(tmp_path, monkey
     with pytest.raises(SystemExit) as exc:
         module.main()
     assert exc.value.code == 2
+
+
+def test_extra_lock_compilation_anchors_nested_security_manifest_to_its_directory(tmp_path, monkeypatch):
+    module = _load("dependencies")
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.setattr(module.importlib.metadata, "version", lambda _: module.UV_VERSION)
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "security").mkdir()
+    for name in ["requirements-tools.txt", "requirements-build.txt", "security/requirements.txt"]:
+        (scripts / name).write_text("example==1.0\n")
+    for component in ["api", "worker", "collector"]:
+        (tmp_path / component).mkdir()
+    compiled = []
+
+    def compile_lock(command, *, cwd, check):
+        assert (cwd / command[5]).is_file()
+        output = cwd / command[command.index("--output-file") + 1]
+        assert output.parent == cwd
+        compiled.append(output)
+        output.write_text(_lock().split("\n", 1)[1])
+
+    monkeypatch.setattr(module.subprocess, "run", compile_lock)
+    module.extra_locks("compile", False)
+    assert scripts / "security/requirements-linux-py315.lock" in compiled
+    module.extra_locks("check", False)

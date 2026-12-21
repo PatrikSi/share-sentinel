@@ -1,0 +1,552 @@
+{
+  "unit": "D3 complementary immutable-source static/secret gates",
+  "status": "independent code/native/CLI baseline passes;44exactdispositions independently reviewed after8newpublicUIhashmatches; final staged metadata scan follows",
+  "source_parent": "ac3d494f1e6f21b985a8cc72a4ad4d598606c91e",
+  "files": {
+    ".github/workflows/ci.yml": "b9a6a871a4b6f4f5526cc723f264e92dcdf52990c0b44bfb777fc34f1306e79c",
+    ".github/workflows/release.yml": "7ec6cbf8f14103a5797e52d5d6cc9e4e198281e65f03f80a495dc0e79dc2bfd0",
+    "api/tests/test_dependency_tooling.py": "1b26753d507556356e510a97addcf57b09361b736002d54bc44192a176c17e91",
+    "api/tests/test_source_security_tool.py": "30d27e1dac5aaea53a42751de67dc21a5accf3e54599e5a0052f4e39bb1bf9b4",
+    "scripts/audit-dependencies.py": "3e94be3850f5912fa61728c274b915600d743dd2947b4333e7248b5902e0315e",
+    "scripts/check-source-security.py": "1d14c241763c0fb53743fde9d2b9a73ad369a57c893370d58dc081574873b596",
+    "scripts/dependencies.py": "84f2bca99385af37b7c103763bb7b6b4ed0a64ed8c47b20db4fff8afd9b6a671",
+    "scripts/security/requirements-linux-py315.lock": "c5e5bdb91dd1681c839dfce0a0665b1f8719b2de2d227d06a3ab082e63eafba8",
+    "scripts/security/requirements.txt": "2fdfbe681a2d2b5d80afb1041911c2ba0570968783d6e2848111ebf3ef2858bd",
+    "scripts/security/reviewed-findings.json": "9195e708248ee76dbc051e10a28b346bcc0506c31bbc74c515432f8f97b14936",
+    "scripts/security/README.md": "4e470f036aa9aa78ecef9b95bee71d88c9d26777db464dc7d54180d9e23eb6f9"
+  },
+  "root_native": {
+    "tests": 34,
+    "skips": 0,
+    "combined_tests": 61,
+    "combined_seconds": 0.52,
+    "combined_log_sha256": "887e906dfbdac66b1667b0ac5eeda85c0f52f4811a0c1fc44469765bbd31a4b8",
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "--user",
+      "1000:1000",
+      "--read-only",
+      "--cap-drop",
+      "ALL",
+      "--cpus",
+      "2",
+      "--memory",
+      "2g",
+      "--memory-swap",
+      "2g",
+      "--pids-limit",
+      "128",
+      "--tmpfs",
+      "/tmp:size=256m",
+      "--mount",
+      "type=bind,src=/tmp/share-sentinel-implementation-20261220/root-c1-security-v3-source,dst=/src,readonly",
+      "--mount",
+      "type=bind,src=/tmp/share-sentinel-implementation-20261220,dst=/validation",
+      "--workdir",
+      "/src/api",
+      "--env",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "sha256:c79556f6437cbb63c82c340c76a110a82d1d7d6135c59dd51ba435d121c2b824",
+      "/validation/native315-contracts-clean/bin/python",
+      "-m",
+      "pytest",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--tb=short",
+      "tests/test_profile_metrics.py",
+      "tests/test_profile_format.py",
+      "tests/test_source_security_tool.py",
+      "tests/test_dependency_tooling.py"
+    ],
+    "source_snapshot": "/tmp/share-sentinel-implementation-20261220/root-c1-security-v3-source"
+  },
+  "root_scan": {
+    "schema_version": 1,
+    "state": "passed",
+    "source_revision": "5720561500036a244d2bde1299a6d515317415f5",
+    "tools": {
+      "bandit": "1.9.4",
+      "gitleaks": "8.30.1"
+    },
+    "files": 601,
+    "source_tree_sha256": "236d67f2a28283b88790565ec6f80a3108e184084a66e4444c65064a5aeda38b",
+    "findings_by_rule": {
+      "bandit:B101:LOW": 10,
+      "bandit:B105:LOW": 19,
+      "bandit:B106:LOW": 1,
+      "bandit:B108:MEDIUM": 8,
+      "bandit:B110:LOW": 16,
+      "bandit:B112:LOW": 1,
+      "bandit:B311:LOW": 3,
+      "bandit:B404:LOW": 11,
+      "bandit:B603:LOW": 15,
+      "bandit:B606:LOW": 1,
+      "bandit:B607:LOW": 5,
+      "bandit:B608:MEDIUM": 12,
+      "gitleaks:generic-api-key:SECRET": 15,
+      "gitleaks:private-key:SECRET": 1
+    },
+    "reviewed": 36,
+    "unreviewed": [],
+    "limitations": [
+      "MEDIUM/HIGH static and all secret matches require exact-version/file-hash/line review with expiry; LOW static counts remain informational.",
+      "Tracked source only; no ignored environment, Git history, live target, runtime exploitability or all-stack clearance."
+    ],
+    "duration_seconds": 4.652
+  },
+  "root_scan_command": {
+    "tree": "5720561500036a244d2bde1299a6d515317415f5",
+    "paths": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml",
+      "api/tests/test_dependency_tooling.py",
+      "api/tests/test_source_security_tool.py",
+      "scripts/audit-dependencies.py",
+      "scripts/check-source-security.py",
+      "scripts/dependencies.py",
+      "scripts/security/requirements-linux-py315.lock",
+      "scripts/security/requirements.txt",
+      "scripts/security/reviewed-findings.json"
+    ],
+    "command": [
+      "/tmp/share-sentinel-implementation-20261220/source-security/host-venv315/bin/python",
+      "-I",
+      "/home/patrik/share-sentinel/scripts/check-source-security.py",
+      "--revision",
+      "5720561500036a244d2bde1299a6d515317415f5",
+      "--gitleaks",
+      "/tmp/share-sentinel-implementation-20261220/source-security/gitleaks",
+      "--output",
+      "/tmp/share-sentinel-implementation-20261220/source-security/root-rawgit-summary-v4.json"
+    ],
+    "exit_code": 0,
+    "seconds": 4.693,
+    "output": "{\"state\": \"passed\", \"error_code\": null}\n",
+    "file_hashes": {
+      ".github/workflows/ci.yml": "b9a6a871a4b6f4f5526cc723f264e92dcdf52990c0b44bfb777fc34f1306e79c",
+      ".github/workflows/release.yml": "7ec6cbf8f14103a5797e52d5d6cc9e4e198281e65f03f80a495dc0e79dc2bfd0",
+      "api/tests/test_dependency_tooling.py": "1b26753d507556356e510a97addcf57b09361b736002d54bc44192a176c17e91",
+      "api/tests/test_source_security_tool.py": "30d27e1dac5aaea53a42751de67dc21a5accf3e54599e5a0052f4e39bb1bf9b4",
+      "scripts/audit-dependencies.py": "3e94be3850f5912fa61728c274b915600d743dd2947b4333e7248b5902e0315e",
+      "scripts/check-source-security.py": "1d14c241763c0fb53743fde9d2b9a73ad369a57c893370d58dc081574873b596",
+      "scripts/dependencies.py": "84f2bca99385af37b7c103763bb7b6b4ed0a64ed8c47b20db4fff8afd9b6a671",
+      "scripts/security/requirements-linux-py315.lock": "c5e5bdb91dd1681c839dfce0a0665b1f8719b2de2d227d06a3ab082e63eafba8",
+      "scripts/security/requirements.txt": "2fdfbe681a2d2b5d80afb1041911c2ba0570968783d6e2848111ebf3ef2858bd",
+      "scripts/security/reviewed-findings.json": "da554b33da5f251b7ab679f85efcdbf51527b8a0958649535fa8777bd81b1fe7"
+    }
+  },
+  "all_lock_audit": {
+    "auditor": "pip-audit==2.10.1",
+    "observed_at": "2026-12-21T00:51:49.291323+00:00",
+    "scope": "Committed name/version trees, including Windows targets; not native Windows execution",
+    "results": [
+      {
+        "lock": "api/requirements-build.lock",
+        "exit": 0,
+        "report": "api-requirements-build.lock.json"
+      },
+      {
+        "lock": "api/requirements-dev-linux-py315.lock",
+        "exit": 0,
+        "report": "api-requirements-dev-linux-py315.lock.json"
+      },
+      {
+        "lock": "api/requirements-linux-py315.lock",
+        "exit": 0,
+        "report": "api-requirements-linux-py315.lock.json"
+      },
+      {
+        "lock": "collector/requirements-build.lock",
+        "exit": 0,
+        "report": "collector-requirements-build.lock.json"
+      },
+      {
+        "lock": "collector/requirements-dev-linux-py315.lock",
+        "exit": 0,
+        "report": "collector-requirements-dev-linux-py315.lock.json"
+      },
+      {
+        "lock": "collector/requirements-dev-windows-py314.lock",
+        "exit": 0,
+        "report": "collector-requirements-dev-windows-py314.lock.json"
+      },
+      {
+        "lock": "collector/requirements-dev-windows-py315.lock",
+        "exit": 0,
+        "report": "collector-requirements-dev-windows-py315.lock.json"
+      },
+      {
+        "lock": "collector/requirements-linux-py315.lock",
+        "exit": 0,
+        "report": "collector-requirements-linux-py315.lock.json"
+      },
+      {
+        "lock": "collector/requirements-windows-py314.lock",
+        "exit": 0,
+        "report": "collector-requirements-windows-py314.lock.json"
+      },
+      {
+        "lock": "collector/requirements-windows-py315.lock",
+        "exit": 0,
+        "report": "collector-requirements-windows-py315.lock.json"
+      },
+      {
+        "lock": "worker/requirements-build.lock",
+        "exit": 0,
+        "report": "worker-requirements-build.lock.json"
+      },
+      {
+        "lock": "worker/requirements-dev-linux-py315.lock",
+        "exit": 0,
+        "report": "worker-requirements-dev-linux-py315.lock.json"
+      },
+      {
+        "lock": "worker/requirements-linux-py315.lock",
+        "exit": 0,
+        "report": "worker-requirements-linux-py315.lock.json"
+      },
+      {
+        "lock": "scripts/requirements-tools-linux-py315.lock",
+        "exit": 0,
+        "report": "scripts-requirements-tools-linux-py315.lock.json"
+      },
+      {
+        "lock": "scripts/security/requirements-linux-py315.lock",
+        "exit": 0,
+        "report": "scripts-security-requirements-linux-py315.lock.json"
+      }
+    ]
+  },
+  "license_inventory": [
+    {
+      "name": "bandit",
+      "version": "1.9.4",
+      "license_expression": null,
+      "license": "Apache-2.0",
+      "classifiers": [],
+      "license_files": [
+        {
+          "path": "bandit-1.9.4.dist-info/licenses/LICENSE",
+          "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+          "bytes": 10142
+        }
+      ]
+    },
+    {
+      "name": "markdown-it-py",
+      "version": "4.4.0",
+      "license_expression": null,
+      "license": null,
+      "classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "license_files": [
+        {
+          "path": "markdown_it_py-4.4.0.dist-info/licenses/LICENSE",
+          "sha256": "4a2260d6e2cd0f5a151a1e86dbfe7d3ed552b1e2beabf9941c1ba5c49cbce484",
+          "bytes": 1078
+        },
+        {
+          "path": "markdown_it_py-4.4.0.dist-info/licenses/LICENSE.markdown-it",
+          "sha256": "792c48c5a849a15fdf9e37e8bcf9e6d1dd13b32b46c642a748a0a46a9919d473",
+          "bytes": 1073
+        }
+      ]
+    },
+    {
+      "name": "mdurl",
+      "version": "0.1.2",
+      "license_expression": null,
+      "license": null,
+      "classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "license_files": [
+        {
+          "path": "mdurl-0.1.2.dist-info/LICENSE",
+          "sha256": "7c605df6e28667a9603118e98274f64a49ce3eed0d26fccce9534a345e0ef955",
+          "bytes": 2338
+        }
+      ]
+    },
+    {
+      "name": "Pygments",
+      "version": "2.21.0",
+      "license_expression": "BSD-2-Clause",
+      "license": null,
+      "classifiers": [],
+      "license_files": [
+        {
+          "path": "pygments-2.21.0.dist-info/licenses/AUTHORS",
+          "sha256": "71a83872ad82f57be692cf827e048e2cd51d45169cfa1ea3f28706d97a872c0f",
+          "bytes": 11048
+        },
+        {
+          "path": "pygments-2.21.0.dist-info/licenses/LICENSE",
+          "sha256": "a9d66f1d526df02e29dce73436d34e56e8632f46c275bbdffc70569e882f9f17",
+          "bytes": 1331
+        }
+      ]
+    },
+    {
+      "name": "PyYAML",
+      "version": "6.0.5",
+      "license_expression": null,
+      "license": "MIT",
+      "classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "license_files": [
+        {
+          "path": "pyyaml-6.0.5.dist-info/licenses/LICENSE",
+          "sha256": "8d3928f9dc4490fd635707cb88eb26bd764102a7282954307d3e5167a577e8a4",
+          "bytes": 1101
+        }
+      ]
+    },
+    {
+      "name": "rich",
+      "version": "15.0.0",
+      "license_expression": null,
+      "license": "MIT",
+      "classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "license_files": [
+        {
+          "path": "rich-15.0.0.dist-info/licenses/LICENSE",
+          "sha256": "deed7c17a4318158190a3ea239cc879a5a50271cebb98ae7025f48fbe58dca15",
+          "bytes": 1056
+        }
+      ]
+    },
+    {
+      "name": "stevedore",
+      "version": "5.10.0",
+      "license_expression": "Apache-2.0",
+      "license": null,
+      "classifiers": [],
+      "license_files": [
+        {
+          "path": "stevedore-5.10.0.dist-info/licenses/AUTHORS",
+          "sha256": "98ca7d18500d131b111a5a006a77a7187d04958e1c8dcb9d6bba595146f70b24",
+          "bytes": 2860
+        },
+        {
+          "path": "stevedore-5.10.0.dist-info/licenses/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358
+        }
+      ]
+    }
+  ],
+  "gitleaks": {
+    "version": "8.30.1",
+    "release_archive_sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+    "binary_sha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509",
+    "license": "MIT",
+    "license_sha256": "e3884b252b3bfc045e55be43a34d1e80da070bc6f804ac95bf4660e97d62ebc6",
+    "copyright": "2019 Zachary Rice"
+  },
+  "workflow_syntax": {
+    "yaml_parse": true,
+    "bash_syntax": {
+      ".github/workflows/ci.yml": 51,
+      ".github/workflows/release.yml": 44
+    },
+    "remote_execution": false,
+    "scope": "YAML parsed;95non-explicit-PowerShell run strings passed bash -n, including shared matrix command strings. This is not native Windows/PowerShell or remote workflow execution."
+  },
+  "negative_and_rejected_evidence": {
+    "archive_bypass": "Independent tracked export-ignore fixture was omitted by initial archive loader; raw Git admission now scans it unchanged. Actual export-subst regression retains raw bytes.",
+    "heartbeat": "Actual fixture-owned victim overwritten by prior predictable temporary writer, fixed and independently tested in d25b4c6. Not cleared by an exception.",
+    "initial_scan": "Initial staged35matches had27reviewed+8unreviewed; the gate correctly failed those new source-hash metadata matches. Then35registry reviewed; subsequent raw-Git v3 rejected four shifted heartbeat findings and one new fixed-table seed SQL composition. Every new row was reviewed before the passing36registry scan.",
+    "unit_boundaries": "Invalid/unscanned/oversized report, status disagreement, expired/hash/version/line disposition, canary/raw diagnostics privacy, real Git attributes and .env metadata admission, exclusive output and invalid revision checks.",
+    "final_ui_hash_control": "After E5commit, exactstaged614file scan correctly failed8new public source-hash attestations in identity-ui evidence. Peer verified all8lines/4unique values against committed UI blobs and immutable build-image proof;44registry remains exact and expiring."
+  },
+  "limitations": [
+    "Tracked source only; no ignored environment, Git history, live target, runtime exploitability or all-stack clearance.",
+    "LOW static results remain informational,20MEDIUM static and24synthetic/hash secret matches require exact reviewed dispositions with expiry2027-03-20.",
+    "No remote CI/nativeWindows/WAM or source publication from this increment.",
+    "Fresh15lock audit does not replace retained service-image advisory findings."
+  ],
+  "independent_native": {
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "--pull=never",
+      "--name",
+      "ss-peer-static-units-65dc99db",
+      "--label",
+      "io.share-sentinel.peer-review=static-tools",
+      "--network",
+      "none",
+      "--user",
+      "1000:1000",
+      "--read-only",
+      "--cap-drop",
+      "ALL",
+      "--cpus",
+      "1",
+      "--memory",
+      "512m",
+      "--memory-swap",
+      "512m",
+      "--pids-limit",
+      "64",
+      "--tmpfs",
+      "/tmp:size=64m",
+      "--mount",
+      "type=bind,src=/home/patrik/share-sentinel,dst=/src,readonly",
+      "--mount",
+      "type=bind,src=/tmp/share-sentinel-implementation-20261220,dst=/validation,readonly",
+      "--workdir",
+      "/src/api",
+      "--env",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "sha256:c79556f6437cbb63c82c340c76a110a82d1d7d6135c59dd51ba435d121c2b824",
+      "/validation/native315-contracts-clean/bin/python",
+      "-m",
+      "pytest",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--tb=short",
+      "tests/test_source_security_tool.py",
+      "tests/test_dependency_tooling.py"
+    ],
+    "exit": 0,
+    "seconds": 1.069,
+    "log_sha256": "9f1ce868a329f1ed2a67540215f7bbf6bc36bd3b682e9546f12dec0b8d1c7865",
+    "freeze": "final-source-freeze-v5.json",
+    "source_file_hashes": {
+      "scripts/check-source-security.py": "1d14c241763c0fb53743fde9d2b9a73ad369a57c893370d58dc081574873b596",
+      "api/tests/test_source_security_tool.py": "30d27e1dac5aaea53a42751de67dc21a5accf3e54599e5a0052f4e39bb1bf9b4",
+      "scripts/security/reviewed-findings.json": "8eb0a6d8b916d8f70a45b470e65cddee66eb8452d73cb8da61fa510e5db533ac",
+      "scripts/security/README.md": "d3b14b1cb5b859373d5c655900248f282475b04743b480cee9831195bfad800c"
+    }
+  },
+  "independent_scan": {
+    "schema_version": 1,
+    "state": "passed",
+    "source_revision": "73d0415ced9d213a47375ad605d032b06f4962ed",
+    "tools": {
+      "bandit": "1.9.4",
+      "gitleaks": "8.30.1"
+    },
+    "files": 603,
+    "source_tree_sha256": "a3c89d957dee526b90e6e3f3a45d363d5aad215c8b1fda0c92cef6b2f4a3cddc",
+    "findings_by_rule": {
+      "bandit:B101:LOW": 10,
+      "bandit:B105:LOW": 19,
+      "bandit:B106:LOW": 1,
+      "bandit:B108:MEDIUM": 8,
+      "bandit:B110:LOW": 16,
+      "bandit:B112:LOW": 1,
+      "bandit:B311:LOW": 3,
+      "bandit:B404:LOW": 11,
+      "bandit:B603:LOW": 15,
+      "bandit:B606:LOW": 1,
+      "bandit:B607:LOW": 5,
+      "bandit:B608:MEDIUM": 12,
+      "gitleaks:generic-api-key:SECRET": 15,
+      "gitleaks:private-key:SECRET": 1
+    },
+    "reviewed": 36,
+    "unreviewed": [],
+    "limitations": [
+      "MEDIUM/HIGH static and all secret matches require exact-version/file-hash/line review with expiry; LOW static counts remain informational.",
+      "Tracked source only; no ignored environment, Git history, live target, runtime exploitability or all-stack clearance."
+    ],
+    "duration_seconds": 4.59
+  },
+  "independent_scan_sha256": "be71148f47b24d7abf22913684515e095c2af7b589b6856a132a3c6a67472f49",
+  "review_closure": "Peer confirmed exact11source hashes, raw Git attribute negative cases, all36disposition source hashes, fixed literal-table SQL and secure heartbeat rationale. README/doc literal.env scope and staleREADMEhash bookkeeping corrected. Only final metadata/staged rescan remains; core code unchanged.",
+  "new_public_source_hash_review": {
+    "registry_sha256": "9195e708248ee76dbc051e10a28b346bcc0506c31bbc74c515432f8f97b14936",
+    "additions": [
+      {
+        "tool": "gitleaks",
+        "version": "8.30.1",
+        "rule": "generic-api-key",
+        "file": "docs/engineering/evidence/2026-12-21-identity-ui.json",
+        "line": 131,
+        "severity": "SECRET",
+        "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898"
+      },
+      {
+        "tool": "gitleaks",
+        "version": "8.30.1",
+        "rule": "generic-api-key",
+        "file": "docs/engineering/evidence/2026-12-21-identity-ui.json",
+        "line": 133,
+        "severity": "SECRET",
+        "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898"
+      },
+      {
+        "tool": "gitleaks",
+        "version": "8.30.1",
+        "rule": "generic-api-key",
+        "file": "docs/engineering/evidence/2026-12-21-identity-ui.json",
+        "line": 139,
+        "severity": "SECRET",
+        "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898"
+      },
+      {
+        "tool": "gitleaks",
+        "version": "8.30.1",
+        "rule": "generic-api-key",
+        "file": "docs/engineering/evidence/2026-12-21-identity-ui.json",
+        "line": 140,
+        "severity": "SECRET",
+        "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898"
+      },
+      {
+        "tool": "gitleaks",
+        "version": "8.30.1",
+        "rule": "generic-api-key",
+        "file": "docs/engineering/evidence/2026-12-21-identity-ui.json",
+        "line": 160,
+        "severity": "SECRET",
+        "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898"
+      },
+      {
+        "tool": "gitleaks",
+        "version": "8.30.1",
+        "rule": "generic-api-key",
+        "file": "docs/engineering/evidence/2026-12-21-identity-ui.json",
+        "line": 162,
+        "severity": "SECRET",
+        "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898"
+      },
+      {
+        "tool": "gitleaks",
+        "version": "8.30.1",
+        "rule": "generic-api-key",
+        "file": "docs/engineering/evidence/2026-12-21-identity-ui.json",
+        "line": 168,
+        "severity": "SECRET",
+        "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898"
+      },
+      {
+        "tool": "gitleaks",
+        "version": "8.30.1",
+        "rule": "generic-api-key",
+        "file": "docs/engineering/evidence/2026-12-21-identity-ui.json",
+        "line": 169,
+        "severity": "SECRET",
+        "source_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898"
+      }
+    ],
+    "source_file_sha256": "c8c75a2a118d768d1f68b350cf80cbac6b63ffeb14265ecf37cdce432efd6898",
+    "negative_scan": "root-exact-staged-summary-final.json",
+    "scope": "Eight public UI source-hash evidence lines newly included through E5 commit; no code/scanner/config change.",
+    "independent_review": "Peer verified all8exact lines,4unique values against committed22e1257UIblobs and actual17file build-image proof; no credentials. Registry44finalhash acknowledged."
+  }
+}

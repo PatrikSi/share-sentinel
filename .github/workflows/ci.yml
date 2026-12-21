@@ -173,6 +173,49 @@ jobs:
           path: ${{ runner.temp }}/python-audits
           retention-days: 14
 
+  source-security:
+    name: Reviewed static and secret checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: |
+            scripts/security/requirements.txt
+            scripts/security/requirements-linux-py315.lock
+      - name: Install locked static analysis tools
+        run: python -m pip install --require-hashes -r scripts/security/requirements-linux-py315.lock
+      - name: Prepare checksum-verified Gitleaks
+        run: |
+          mkdir -m 700 "${RUNNER_TEMP}/source-security-tools" "${RUNNER_TEMP}/source-security-results"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            --output "${RUNNER_TEMP}/source-security-tools/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb \
+            "${RUNNER_TEMP}/source-security-tools/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "${RUNNER_TEMP}/source-security-tools/gitleaks.tar.gz" \
+            -C "${RUNNER_TEMP}/source-security-tools" gitleaks LICENSE
+      - name: Check immutable tracked source without raw diagnostics
+        run: |
+          python -I scripts/check-source-security.py --revision "$(git rev-parse HEAD)" \
+            --gitleaks "${RUNNER_TEMP}/source-security-tools/gitleaks" \
+            --output "${RUNNER_TEMP}/source-security-results/summary.json"
+      - name: Preserve sanitized source security summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-security-${{ github.job }}
+          path: ${{ runner.temp }}/source-security-results/summary.json
+          retention-days: 7
+          if-no-files-found: warn
+
   audit-attribution-postgres:
     name: Native authorization, persistence and recovery contracts
     runs-on: ubuntu-latest
@@ -239,7 +282,7 @@ jobs:
     name: Compose, containers, and live smoke tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: [python-tests, sharepoint-windows, ui, python-audit, audit-attribution-postgres]
+    needs: [python-tests, sharepoint-windows, ui, python-audit, audit-attribution-postgres, source-security]
     env:
       POSTGRES_PASSWORD: CiDatabasePassword123
       JWT_SECRET: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
