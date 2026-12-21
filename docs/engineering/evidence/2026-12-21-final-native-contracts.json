@@ -1,0 +1,425 @@
+{
+  "unit": "Final coherent full API and six actual native worker contracts",
+  "state": "passed_in_scope",
+  "source_revision": "65a4132d2070b3cf0ec8ca00e602af36dfd7a791",
+  "scope": "Complete API tests plus worker comparison/claim/recovery PostgreSQL modules (six worker cases); collector code is also exercised by API round trips, not the full standalone collector suite.",
+  "command": {
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "--pull=never",
+      "--name",
+      "ss-final-native-e9750a98f3",
+      "--label",
+      "io.share-sentinel.peer-review=final-native-65a4132",
+      "--network",
+      "host",
+      "--user",
+      "1000:1000",
+      "--read-only",
+      "--cap-drop",
+      "ALL",
+      "--cpus",
+      "2",
+      "--memory",
+      "2g",
+      "--memory-swap",
+      "2g",
+      "--pids-limit",
+      "128",
+      "--tmpfs",
+      "/tmp:size=256m",
+      "--mount",
+      "type=bind,src=/tmp/share-sentinel-implementation-20261220/final-native-65a4132/source,dst=/src,readonly",
+      "--mount",
+      "type=bind,src=/tmp/share-sentinel-implementation-20261220,dst=/validation",
+      "--workdir",
+      "/src",
+      "--env",
+      "NATIVE_CONTRACT_DATABASE_URL",
+      "--env",
+      "NATIVE_CONTRACT_REDIS_URL",
+      "--env",
+      "NATIVE_CONTRACT_WORKER_PYTHON=/validation/native315-contracts-clean/bin/python",
+      "--env",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "sha256:c79556f6437cbb63c82c340c76a110a82d1d7d6135c59dd51ba435d121c2b824",
+      "/validation/native315-contracts-clean/bin/python",
+      "/validation/final-native-65a4132/container-runner.py"
+    ],
+    "exit": 0,
+    "seconds": 324.483,
+    "log_sha256": "052b777abcf2db5a6174c5b487b357f98599f2ab42adba998725b55b8893926d",
+    "source_manifest_sha256": "3b1989673d2da63eed342c8d73f084aca816fbe84a5b29f5001834e4710f0f79",
+    "url_scope": "protected synthetic b-staged contract DB and dedicated security Redis only; no URL values retained",
+    "expected_database_variable_count": 11,
+    "source_revision": "65a4132d2070b3cf0ec8ca00e602af36dfd7a791"
+  },
+  "summary": {
+    "schema_version": 1,
+    "scope": "Synthetic native cross-component API/worker/collector contracts",
+    "state": "passed",
+    "pytest_exit_code": 0,
+    "outcomes": {
+      "passed": 2449
+    },
+    "collection_failed": 0,
+    "collection_skipped": 0,
+    "duration_seconds": 321.741,
+    "files": {
+      "test_admission.py": {
+        "passed": 4
+      },
+      "test_api_scale_migration.py": {
+        "passed": 4
+      },
+      "test_artifact_reconcile_tool.py": {
+        "passed": 7
+      },
+      "test_audit_attribution_migration.py": {
+        "passed": 7
+      },
+      "test_audit_service.py": {
+        "passed": 7
+      },
+      "test_auth_rate_limit.py": {
+        "passed": 4
+      },
+      "test_auth_router_change_password.py": {
+        "passed": 2
+      },
+      "test_auth_router_login.py": {
+        "passed": 8
+      },
+      "test_auth_router_refresh.py": {
+        "passed": 11
+      },
+      "test_auth_router_register.py": {
+        "passed": 4
+      },
+      "test_auth_token_audit_attribution.py": {
+        "passed": 2
+      },
+      "test_auth_token_scope_policy.py": {
+        "passed": 3
+      },
+      "test_authorization_matrix_postgres.py": {
+        "passed": 392
+      },
+      "test_bootstrap.py": {
+        "passed": 5
+      },
+      "test_bounded_body.py": {
+        "passed": 8
+      },
+      "test_comparison_batches_postgres.py": {
+        "passed": 4
+      },
+      "test_comparison_item_pivots.py": {
+        "passed": 5
+      },
+      "test_comparison_recovery_postgres.py": {
+        "passed": 2
+      },
+      "test_comparisons.py": {
+        "passed": 34
+      },
+      "test_config.py": {
+        "passed": 75
+      },
+      "test_cors.py": {
+        "passed": 2
+      },
+      "test_db.py": {
+        "passed": 2
+      },
+      "test_dependency_fixture_cleanup_postgres.py": {
+        "passed": 4
+      },
+      "test_dependency_resilience_postgres.py": {
+        "passed": 2
+      },
+      "test_dependency_tooling.py": {
+        "passed": 16
+      },
+      "test_dependency_work_recovery_postgres.py": {
+        "passed": 2
+      },
+      "test_deps_auth_context.py": {
+        "passed": 23
+      },
+      "test_deps_csrf.py": {
+        "passed": 3
+      },
+      "test_deps_ip_resolution.py": {
+        "passed": 4
+      },
+      "test_error_contract.py": {
+        "passed": 13
+      },
+      "test_evidence_history_postgres.py": {
+        "passed": 125
+      },
+      "test_evidence_reports.py": {
+        "passed": 40
+      },
+      "test_external_identity_admin.py": {
+        "passed": 8
+      },
+      "test_external_identity_migration.py": {
+        "passed": 1
+      },
+      "test_health_router.py": {
+        "passed": 4
+      },
+      "test_identity_api_limits_postgres.py": {
+        "passed": 34
+      },
+      "test_identity_api_postgres.py": {
+        "passed": 128
+      },
+      "test_identity_api_publication_postgres.py": {
+        "passed": 53
+      },
+      "test_identity_api_worker_postgres.py": {
+        "passed": 2
+      },
+      "test_identity_contract.py": {
+        "passed": 38
+      },
+      "test_identity_ingest_postgres.py": {
+        "passed": 18
+      },
+      "test_inventory_export_boundaries.py": {
+        "passed": 7
+      },
+      "test_inventory_query.py": {
+        "passed": 21
+      },
+      "test_inventory_router.py": {
+        "passed": 44
+      },
+      "test_inventory_search_postgres.py": {
+        "passed": 41
+      },
+      "test_inventory_service_postgres.py": {
+        "passed": 7
+      },
+      "test_inventory_services.py": {
+        "passed": 10
+      },
+      "test_metrics.py": {
+        "passed": 3
+      },
+      "test_monitoring_backend.py": {
+        "passed": 30
+      },
+      "test_native_contract_runner.py": {
+        "passed": 22
+      },
+      "test_notification_network.py": {
+        "passed": 4
+      },
+      "test_notification_smtp_network.py": {
+        "passed": 12
+      },
+      "test_notifications.py": {
+        "passed": 36
+      },
+      "test_notifications_postgres.py": {
+        "passed": 21
+      },
+      "test_oidc.py": {
+        "passed": 37
+      },
+      "test_oidc_auth.py": {
+        "passed": 16
+      },
+      "test_operational_metrics.py": {
+        "passed": 2
+      },
+      "test_operator_lifecycle.py": {
+        "passed": 41
+      },
+      "test_operator_lifecycle_postgres.py": {
+        "passed": 9
+      },
+      "test_pagination.py": {
+        "passed": 22
+      },
+      "test_permission_evidence_migrations.py": {
+        "passed": 6
+      },
+      "test_policy_configuration.py": {
+        "passed": 34
+      },
+      "test_policy_configuration_postgres.py": {
+        "passed": 41
+      },
+      "test_profile_format.py": {
+        "passed": 11
+      },
+      "test_profile_metrics.py": {
+        "passed": 16
+      },
+      "test_project_audit_router.py": {
+        "passed": 1
+      },
+      "test_projects_router.py": {
+        "passed": 4
+      },
+      "test_queue.py": {
+        "passed": 2
+      },
+      "test_rate_limit.py": {
+        "passed": 4
+      },
+      "test_redis_client.py": {
+        "passed": 3
+      },
+      "test_request_boundary_server.py": {
+        "passed": 7
+      },
+      "test_request_context.py": {
+        "passed": 15
+      },
+      "test_run_diagnostics.py": {
+        "passed": 31
+      },
+      "test_run_retention_migration.py": {
+        "passed": 7
+      },
+      "test_run_retention_tool.py": {
+        "passed": 39
+      },
+      "test_runs_diff.py": {
+        "passed": 23
+      },
+      "test_runs_status_api.py": {
+        "passed": 8
+      },
+      "test_runs_upload.py": {
+        "passed": 70
+      },
+      "test_safe_boundary_logging.py": {
+        "passed": 5
+      },
+      "test_safe_error_logging.py": {
+        "passed": 13
+      },
+      "test_saved_investigation_definition_migration.py": {
+        "passed": 2
+      },
+      "test_security.py": {
+        "passed": 23
+      },
+      "test_security_concurrency_postgres.py": {
+        "passed": 5
+      },
+      "test_security_evidence_matrix_postgres.py": {
+        "passed": 138
+      },
+      "test_security_evidence_mutation_revocation_postgres.py": {
+        "passed": 34
+      },
+      "test_security_export_revocation_postgres.py": {
+        "passed": 12
+      },
+      "test_security_feature_lock_order_postgres.py": {
+        "passed": 2
+      },
+      "test_security_global_admin_matrix_postgres.py": {
+        "passed": 133
+      },
+      "test_security_iam_capability_revocation_postgres.py": {
+        "passed": 8
+      },
+      "test_security_iam_revocation_postgres.py": {
+        "passed": 9
+      },
+      "test_security_input_output_postgres.py": {
+        "passed": 21
+      },
+      "test_security_membership_revocation_postgres.py": {
+        "passed": 6
+      },
+      "test_security_oidc_network_postgres.py": {
+        "passed": 22
+      },
+      "test_security_ordered_revocation_postgres.py": {
+        "passed": 27
+      },
+      "test_security_personal_mutation_postgres.py": {
+        "passed": 7
+      },
+      "test_security_settings_revocation_postgres.py": {
+        "passed": 28
+      },
+      "test_security_token_boundaries_postgres.py": {
+        "passed": 4
+      },
+      "test_security_upload_delivery_postgres.py": {
+        "passed": 8
+      },
+      "test_service_persistence_tool.py": {
+        "passed": 9
+      },
+      "test_settings_router.py": {
+        "passed": 31
+      },
+      "test_share_types.py": {
+        "passed": 2
+      },
+      "test_sharepoint_migrations.py": {
+        "passed": 7
+      },
+      "test_source_history.py": {
+        "passed": 18
+      },
+      "test_source_security_tool.py": {
+        "passed": 18
+      },
+      "test_storage.py": {
+        "passed": 20
+      },
+      "test_token_scopes.py": {
+        "passed": 4
+      },
+      "test_user_admin_safety.py": {
+        "passed": 5
+      },
+      "test_user_project_assignment.py": {
+        "passed": 6
+      },
+      "test_user_session_revocation.py": {
+        "passed": 5
+      }
+    },
+    "file_reports_omitted": 0,
+    "file_coverage_truncated": false,
+    "limitations": [
+      "No production, live vendor, Windows/WAM or remote CI acceptance is implied."
+    ]
+  },
+  "summary_sha256": "2d498abb6c3e9e2167dfa6ccad84670fccf59051ac975a6f5d44ccd887d06761",
+  "source_unchanged": {
+    "actual_source": "/src",
+    "expected_source_sha256": "2feb1c8f2608c131625b303c747e3b038c7b43e83e1ab299f77e6f448f999b78",
+    "unchanged_after": true,
+    "python": "3.15.3"
+  },
+  "tracked_component_bytes_unchanged_through": "db0ad1c9f8e0c1a5f035f720710931b5f2cbdb17",
+  "source_files": 614,
+  "python_files": 287,
+  "pytest_console_seconds": 320.8,
+  "summary_wall_seconds": 321.741,
+  "container_wall_seconds": 324.483,
+  "limitations": [
+    "Synthetic UUID schemas, owned loopback PostgreSQL/Redis and artifact services only; no existing deployment environment or data.",
+    "The Git-enabled pinned3.15.3 validation image and clean hash-locked development union are test tooling, not a new product runtime image.",
+    "No skips, collection failures, omitted or truncated file reports were treated as passes.",
+    "Earlier standalone worker461 and collector544/two platform skips remain separate byte-scoped evidence; no native Windows/WAM, live vendor, production, remoteCI or new published-image claim.",
+    "Subsequent UI/docs-only commits do not relabel this source snapshot as a new full runtime certification."
+  ]
+}
