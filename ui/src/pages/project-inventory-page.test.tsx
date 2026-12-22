@@ -244,6 +244,42 @@ describe("ProjectInventoryPage listing/security boundaries", () => {
     Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
   });
 
+  it.each(["items", "resources", "endpoints"])("defers unused extension facets on direct%s visits and freshly loads them for files", async (tab) => {
+    window.history.replaceState({}, "", `/projects/project-1/inventory?tab=${tab}`);
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (/\/inventory\/(items|resources|endpoints)\?/.test(path)) return { items: [], next_cursor: null };
+      return contextResponse(path);
+    });
+    renderInventory();
+    await waitFor(() => expect(apiFetchMock.mock.calls.some(([path]) => String(path).includes(`/inventory/${tab}?`))).toBe(true));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export CSV" })).toBeEnabled());
+    expect(apiFetchMock.mock.calls.filter(([path]) => String(path).includes("/inventory/extensions?"))).toHaveLength(0);
+    expect(apiFetchMock).toHaveBeenCalledTimes(6);
+    fireEvent.click(screen.getByRole("button", { name: "Files & Folders" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Filters(?: \d+)?$/ }));
+    await screen.findByText("Common", { exact: true });
+    expect(apiFetchMock.mock.calls.filter(([path]) => String(path).includes("/inventory/extensions?"))).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Resources" }));
+    fireEvent.click(screen.getByRole("button", { name: "Files & Folders" }));
+    await screen.findByText("Common", { exact: true });
+    expect(apiFetchMock.mock.calls.filter(([path]) => String(path).includes("/inventory/extensions?"))).toHaveLength(2);
+  });
+
+  it("loads facets immediately for URL-guided file filters and revalidates after closing/reopening them", async () => {
+    window.history.replaceState({}, "", "/projects/project-1/inventory?ext=.txt");
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path.includes("/inventory/items?")) return { items: [], next_cursor: null };
+      return contextResponse(path);
+    });
+    renderInventory();
+    await screen.findByText("Common", { exact: true });
+    expect(apiFetchMock.mock.calls.filter(([path]) => String(path).includes("/inventory/extensions?"))).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Filters(?: \d+)?$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Filters(?: \d+)?$/ }));
+    await screen.findByText("Common", { exact: true });
+    expect(apiFetchMock.mock.calls.filter(([path]) => String(path).includes("/inventory/extensions?"))).toHaveLength(2);
+  });
+
   it("resets a paged cursor before sending a changed guided query", async () => {
     apiFetchMock.mockImplementation(async (path: string) => {
       if (path.includes("/inventory/items?")) {

@@ -1123,8 +1123,115 @@ body {
   border-color: rgba(51, 65, 85, 0.75);
 }
 
-.inventory-table-scroll.is-compact .inventory-table td {
-  @apply h-9 py-1;
+/* Keep the compact layout scoped to tables. The tallest evidence cell sets
+   the height for the entire row, including when it is off screen. */
+.inventory-table-scroll.is-compact {
+  .inventory-table {
+    @apply text-[13px] leading-4;
+  }
+
+  .inventory-table th,
+  .inventory-table td {
+    @apply px-1.5;
+  }
+
+  .inventory-table th > span {
+    @apply py-1;
+  }
+
+  .inventory-table td {
+    @apply h-7 py-px;
+  }
+
+  .inventory-connection-cell > button {
+    @apply min-h-6 px-1.5;
+  }
+
+  .inventory-cell-actions {
+    @apply gap-0 border-0 p-0;
+  }
+
+  .inventory-cell-actions button {
+    @apply min-h-6 min-w-6 px-1;
+  }
+
+  .inventory-assessment-scope {
+    @apply gap-0 leading-3;
+  }
+
+  .inventory-access-cell {
+    @apply min-w-[25rem] items-center;
+  }
+
+  .inventory-access-summary {
+    @apply gap-x-1 gap-y-0;
+  }
+
+  .inventory-access-state,
+  .inventory-capability-chip,
+  .inventory-access-compatibility {
+    @apply py-0;
+  }
+
+  .inventory-access-evidence > summary {
+    @apply min-h-6;
+  }
+
+  /* Put actions alongside their evidence. Keep limitations and the full
+     expandable evidence available even at increased text sizes. */
+  .access-evidence-summary-cell {
+    @apply min-w-[24rem] max-w-none grid-cols-[minmax(0,1fr)_auto] items-center gap-1;
+  }
+
+  .access-evidence-summary-trigger {
+    @apply grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1 gap-y-0 px-1 py-px;
+  }
+
+  .access-evidence-summary-state {
+    @apply py-0;
+  }
+
+  .access-evidence-summary-meta,
+  .access-evidence-summary-permissions {
+    @apply whitespace-normal leading-3;
+    overflow-wrap: anywhere;
+  }
+
+  .access-evidence-summary-meta {
+    @apply col-start-2 row-start-1;
+  }
+
+  .access-evidence-summary-permissions {
+    @apply col-span-2 row-start-2;
+  }
+
+  .access-evidence-summary-action {
+    @apply col-start-3 row-span-2 row-start-1;
+  }
+
+  .access-evidence-compatibility-actions {
+    @apply grid grid-cols-2 gap-x-1 gap-y-0 px-0;
+  }
+
+  .access-evidence-compatibility-actions > span {
+    @apply col-span-2;
+  }
+
+  .access-evidence-compatibility-actions > button {
+    @apply h-6 min-w-6;
+  }
+
+  .inventory-assessment-cell {
+    @apply min-w-[310px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 gap-y-0;
+  }
+
+  .inventory-assessment-actions {
+    @apply col-start-2 row-span-2 row-start-1;
+  }
+
+  .inventory-assessment-actions button {
+    @apply min-h-6;
+  }
 }
 
 .inventory-table-scroll.is-comfortable .inventory-table td {

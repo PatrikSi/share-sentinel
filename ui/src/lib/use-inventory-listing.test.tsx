@@ -1,3 +1,4 @@
+import { Profiler, type ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -257,4 +258,40 @@ it("rejects an oversized server cursor instead of retaining it", async () => {
   await waitFor(() => expect(view.result.current.error).toMatch(/valid bounded page/));
   expect(view.result.current.items).toEqual([]);
   expect(view.result.current.nextCursor).toBeNull();
+});
+
+it("avoids an extra loading commit for initial and refreshed listing requests", async () => {
+  const first = deferred<unknown>(), second = deferred<unknown>();
+  const loader = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const commits = vi.fn();
+  const wrapper = ({ children }: { children: ReactNode }) => <Profiler id="listing" onRender={commits}>{children}</Profiler>;
+  const view = renderHook(({ refreshNonce }) => useInventoryListing({ scope, refreshNonce, loader }), { initialProps: { refreshNonce: 0 }, wrapper });
+  await waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
+  expect(view.result.current.loading).toBe(true);
+  expect(view.result.current.items).toEqual([]);
+  expect(commits).toHaveBeenCalledTimes(1);
+  await act(async () => first.resolve(page("initial")));
+  expect(commits).toHaveBeenCalledTimes(2);
+  view.rerender({ refreshNonce: 1 });
+  await waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+  expect(view.result.current.loading).toBe(true);
+  expect(view.result.current.items).toEqual([]);
+  expect(commits).toHaveBeenCalledTimes(3);
+  await act(async () => second.resolve(page("refreshed")));
+  expect(view.result.current.items[0]?.name).toBe("refreshed");
+  expect(commits).toHaveBeenCalledTimes(4);
+});
+
+it("clears prior rows while a replacement loader revalidates the same request", async () => {
+  const replacement = deferred<unknown>();
+  const loader = vi.fn().mockResolvedValue(page("initial"));
+  const nextLoader = vi.fn().mockReturnValue(replacement.promise);
+  const view = renderHook(({ fetchPage }) => useInventoryListing({ scope, refreshNonce: 0, loader: fetchPage }), { initialProps: { fetchPage: loader } });
+  await waitFor(() => expect(view.result.current.items[0]?.name).toBe("initial"));
+  view.rerender({ fetchPage: nextLoader });
+  await waitFor(() => expect(nextLoader).toHaveBeenCalledTimes(1));
+  expect(view.result.current.loading).toBe(true);
+  expect(view.result.current.items).toEqual([]);
+  await act(async () => replacement.resolve(page("revalidated")));
+  expect(view.result.current.items[0]?.name).toBe("revalidated");
 });

@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -142,9 +143,13 @@ def test_serialized_summary_budget_rejects_compressed_scope_before_json_hydratio
     budget = 100_000 if over_budget else int(serialized) + 1
     monkeypatch.setattr(inventory, "INVENTORY_AGGREGATE_SCOPE_MAX_BYTES", budget)
     hydrated = []
+    projected = []
 
     def observe(_connection, _cursor, _statement, _parameters, execution_context, _executemany):
         query = getattr(getattr(execution_context, "compiled", None), "statement", None)
+        names = {getattr(column, "name", None) for column in getattr(query, "selected_columns", [])}
+        if {"inventory_aggregate", "estimated_items"} <= names:
+            projected.append(True)
         for column in getattr(query, "selected_columns", []):
             if (
                 getattr(column, "name", None) == "summary"
@@ -166,7 +171,8 @@ def test_serialized_summary_budget_rejects_compressed_scope_before_json_hydratio
     assert response.status_code == 200, response.text
     body = response.json()
     coverage = body["coverage"]
-    assert bool(hydrated) is not over_budget, "an over-budget scope must never project whole summary JSON"
+    assert not hydrated, "aggregate reads must not transfer whole summary JSON"
+    assert bool(projected) is not over_budget, "projection must still follow the full serialized-byte admission"
     assert coverage["scope_summary_bytes"] == serialized
     assert coverage["scope_admitted"] is not over_budget
     assert coverage["counts_available"] is not over_budget
@@ -179,8 +185,58 @@ def test_serialized_summary_budget_rejects_compressed_scope_before_json_hydratio
             assert body["items"] == [] and body["counts_are_lower_bounds"]
     else:
         assert coverage["state"] == "complete" and coverage["extensions_complete"]
-        assert len(hydrated) == 1
+        assert len(projected) == 1
         if endpoint == "stats":
             assert body["items"] == body["files"] == body["confirmed_items"] == 600
         else:
             assert body["items"] and all(row["count"] == 3 for row in body["items"])
+
+
+@pytest.mark.parametrize("status", [RunStatus.COMPLETE, RunStatus.INGESTING])
+@pytest.mark.parametrize("shape", ["aggregate", "legacy", "array", "scalar", "null"])
+def test_aggregate_projection_preserves_legacy_quality_and_project_run_scope(security_data, shape, status):
+    data = security_data
+    aggregate = {
+        "schema_version": 1,
+        "state": "complete",
+        "semantics": "active_normalized_items_v1",
+        "generated_at": datetime.now(UTC).isoformat(),
+        "items": 2,
+        "files": 2,
+        "directories": 0,
+        "file_types": 1,
+        "extensions": [{"ext": ".txt", "count": 2}],
+        "extensions_materialized": 1,
+        "extensions_truncated": False,
+        "extension_limit": 2048,
+    }
+    summaries = {
+        "aggregate": {"_inventory_aggregate": aggregate, "items": 2, "unrelated_diagnostics": "CANARY" * 10_000},
+        "legacy": {"items": 2, "unrelated_diagnostics": "CANARY" * 10_000},
+        "array": ["not an object"],
+        "scalar": 42,
+        "null": None,
+    }
+    with data.factory.begin() as db:
+        run = ScanRun(project_id=data.a.project, name="Synthetic aggregate projection", status=status,
+                      summary=summaries[shape])
+        db.add(run)
+        db.flush()
+        run_id = run.id
+    service = inventory._listing_service()
+    with data.factory() as db:
+        # A foreign run ID must not contribute even when explicitly requested.
+        selected = [run_id, data.b.run]
+        original = db.execute(
+            select(ScanRun.id, ScanRun.status, ScanRun.summary).where(
+                ScanRun.project_id == data.a.project, ScanRun.id.in_(selected)
+            )
+        ).all()
+        projected = service._inventory_scope_rows(db, data.a.project, selected)
+    assert [row[0] for row in projected] == [run_id]
+    assert service._inventory_aggregate_scope(projected) == service._inventory_aggregate_scope(original)
+    assert "CANARY" not in json.dumps(projected[0][2])
+    if shape in {"aggregate", "legacy"}:
+        # A normal bounded diagnostic field should never cross the DB/API
+        # boundary just to calculate inventory totals or extension facets.
+        assert len(json.dumps(original[0][2])) > 50 * len(json.dumps(projected[0][2]))

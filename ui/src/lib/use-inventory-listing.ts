@@ -103,7 +103,12 @@ export function useInventoryListing({
     const controller = new AbortController();
     const id = ++sequence.current;
     const active = () => mounted.current && !controller.signal.aborted && sequence.current === id && currentRequest.current === request;
-    setResult({ ...EMPTY, request, loading: true, error: null });
+    // A changed request already derives empty/loading synchronously. Avoid a
+    // second commit before its response; a loader-only revalidation still
+    // clears the matching request's previously confirmed rows.
+    setResult((previous) => previous.request === request
+      ? { ...EMPTY, request, loading: true, error: null }
+      : previous);
     Promise.resolve().then(() => active() ? loader(inventoryListingPath(scope, currentNavigation.cursor), { signal: controller.signal }) : null)
       .then((payload) => {
         if (!active()) return;

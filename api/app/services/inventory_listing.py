@@ -194,6 +194,23 @@ class InventoryListingService:
             "reasons": reasons,
         }
 
+    def _inventory_scope_rows(self, db: Session, project_id: uuid.UUID, run_id_list: list[uuid.UUID]) -> list:
+        # Admission still accounts for the complete serialized summary. Once
+        # admitted, transfer/decode only the two members used by aggregation;
+        # diagnostics and other run metadata do not participate in these reads.
+        stmt = select(
+            ScanRun.id,
+            ScanRun.status,
+            ScanRun.summary["_inventory_aggregate"].label("inventory_aggregate"),
+            ScanRun.summary["items"].label("estimated_items"),
+        ).where(*_base_project_filters(project_id))
+        if run_id_list:
+            stmt = stmt.where(ScanRun.id.in_(run_id_list))
+        return [
+            (row[0], row[1], {"_inventory_aggregate": row[2], "items": row[3]})
+            for row in db.execute(stmt).all()
+        ]
+
     def _inventory_aggregate_scope(self, run_rows: list[object], *, admission: dict | None = None) -> dict:
         aggregates: list[dict] = []
         fallback_run_ids: list[uuid.UUID] = []
@@ -343,12 +360,7 @@ class InventoryListingService:
             scope_runs_stmt = scope_runs_stmt.where(ScanRun.id.in_(run_id_list))
         scope_admission = self._inventory_scope_admission(db, project_id, run_id_list)
         if scope_admission["admitted"]:
-            scope_rows_stmt = select(ScanRun.id, ScanRun.status, ScanRun.summary).where(
-                *_base_project_filters(project_id)
-            )
-            if run_id_list:
-                scope_rows_stmt = scope_rows_stmt.where(ScanRun.id.in_(run_id_list))
-            scope_rows = db.execute(scope_rows_stmt).all()
+            scope_rows = self._inventory_scope_rows(db, project_id, run_id_list)
             aggregate_scope = self._inventory_aggregate_scope(scope_rows, admission=scope_admission)
         else:
             aggregate_scope = self._unavailable_inventory_aggregate_scope(scope_admission)
@@ -490,12 +502,7 @@ class InventoryListingService:
         run_id_list = _parse_run_ids(run_ids)
         scope_admission = self._inventory_scope_admission(db, project_id, run_id_list)
         if scope_admission["admitted"]:
-            scope_rows_stmt = select(ScanRun.id, ScanRun.status, ScanRun.summary).where(
-                *_base_project_filters(project_id)
-            )
-            if run_id_list:
-                scope_rows_stmt = scope_rows_stmt.where(ScanRun.id.in_(run_id_list))
-            scope_rows = db.execute(scope_rows_stmt).all()
+            scope_rows = self._inventory_scope_rows(db, project_id, run_id_list)
             aggregate_scope = self._inventory_aggregate_scope(scope_rows, admission=scope_admission)
         else:
             aggregate_scope = self._unavailable_inventory_aggregate_scope(scope_admission)

@@ -170,8 +170,10 @@ export function InventoryTable(props: InventoryTableProps) {
   const { runs, selectedAccessEvidence, onFilter: applyCellFilter, onCopy: copyExactValue,
     onAssessment: setSelectedSharePointAssessment, onResourceItems: viewCollectedResourceItems,
     onAccessEvidence: setSelectedAccessEvidence } = props;
+  const contexts = new Map(runs.map((run) => [run.id, run.collection_context]));
+
   function assessmentScopeCell(runId: string, label: string): ReactNode {
-    const context = runs.find((run) => run.id === runId)?.collection_context;
+    const context = contexts.get(runId);
     if (!context || Object.keys(context).length === 0) {
       return <InventoryCell text="Context not recorded" label={label} onFilter={applyCellFilter} onCopy={copyExactValue} />;
     }
@@ -196,8 +198,7 @@ export function InventoryTable(props: InventoryTableProps) {
     );
   }
 
-  function itemCell(row: InventoryItem, column: ItemColumnKey): ReactNode {
-    const label = ITEM_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
+  function itemContext(row: InventoryItem) {
     const provider = normalizedProvider(row.provider, row.share_type, row.resource_type);
     const resourceType = row.resource_type || (provider === "sharepoint" ? "sharepoint_library" : `${provider}_share`);
     const exposure = row.exposure || (provider === "sharepoint" ? "UNKNOWN" : null);
@@ -206,6 +207,12 @@ export function InventoryTable(props: InventoryTableProps) {
     const driveId = metadataString(row.metadata, "drive_id", "driveId");
     const fileArchiveStatus = metadataString(row.metadata, "file_archive_status", "fileArchiveStatus");
     const webUrl = safeExternalUrl(row.web_url);
+    return { provider, resourceType, exposure, siteId, siteName, driveId, fileArchiveStatus, webUrl };
+  }
+
+  function itemCell(row: InventoryItem, column: ItemColumnKey, context: ReturnType<typeof itemContext>): ReactNode {
+    const label = ITEM_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
+    const { provider, resourceType, exposure, siteId, siteName, driveId, fileArchiveStatus, webUrl } = context;
     if (column === "connection") {
       return (
         <ConnectionCell
@@ -315,15 +322,14 @@ export function InventoryTable(props: InventoryTableProps) {
     return <InventoryCell text={row.is_dir ? "Directory" : "File"} label={label} badge="neutral" filterField="item_type" filterValue={row.is_dir ? "directory" : "file"} onFilter={applyCellFilter} onCopy={copyExactValue} />;
   }
 
-  function resourceCell(row: InventoryResource, column: ResourceColumnKey): ReactNode {
-    const label = RESOURCE_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
+  function resourceContext(row: InventoryResource) {
     const provider = normalizedProvider(row.provider, row.share_type, row.resource_type);
     const resourceType = row.resource_type || (provider === "sharepoint" ? "sharepoint_library" : `${provider}_share`);
     const exposure = row.exposure || (provider === "sharepoint" ? "UNKNOWN" : null);
     const siteId = metadataString(row.metadata, "site_id", "siteId");
     const siteName = metadataString(row.endpoint_metadata, "display_name", "displayName", "site_name", "siteName", "name");
     const webUrl = safeExternalUrl(row.web_url);
-    const collectionContext = runs.find((run) => run.id === row.run_id)?.collection_context;
+    const collectionContext = contexts.get(row.run_id);
     const sharePointAssessment = provider === "sharepoint"
       ? deriveSharePointAssessment({
           scope: "resource",
@@ -333,6 +339,12 @@ export function InventoryTable(props: InventoryTableProps) {
           collectionContext,
         })
       : null;
+    return { provider, resourceType, exposure, siteId, siteName, webUrl, sharePointAssessment };
+  }
+
+  function resourceCell(row: InventoryResource, column: ResourceColumnKey, context: ReturnType<typeof resourceContext>): ReactNode {
+    const label = RESOURCE_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
+    const { provider, resourceType, exposure, siteId, siteName, webUrl, sharePointAssessment } = context;
     if (column === "connection") {
       return (
         <ConnectionCell
@@ -416,8 +428,7 @@ export function InventoryTable(props: InventoryTableProps) {
     return <InventoryCell text={row.remark || "—"} label={label} filterField="search" filterScopeLabel="any searchable resource field" onFilter={applyCellFilter} onCopy={copyExactValue} />;
   }
 
-  function endpointCell(row: InventoryEndpoint, column: EndpointColumnKey): ReactNode {
-    const label = ENDPOINT_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
+  function endpointContext(row: InventoryEndpoint) {
     const requestedTarget = metadataString(row.metadata, "requested_target", "requestedTarget");
     const siteName = metadataString(row.metadata, "display_name", "displayName", "site_name", "siteName", "name") || requestedTarget;
     const rawWebUrl = metadataString(row.metadata, "web_url", "webUrl");
@@ -425,7 +436,7 @@ export function InventoryTable(props: InventoryTableProps) {
     const siteId = metadataString(row.metadata, "site_id", "siteId");
     const provider = normalizedProvider(row.provider, metadataString(row.metadata, "provider"), siteId ? "sharepoint" : "network");
     const tenantId = metadataString(row.metadata, "tenant_id", "tenantId");
-    const collectionContext = runs.find((run) => run.id === row.run_id)?.collection_context;
+    const collectionContext = contexts.get(row.run_id);
     const sharePointAssessment = provider === "sharepoint"
       ? deriveSharePointAssessment({
           scope: "endpoint",
@@ -434,6 +445,12 @@ export function InventoryTable(props: InventoryTableProps) {
           collectionContext,
         })
       : null;
+    return { requestedTarget, siteName, rawWebUrl, webUrl, siteId, provider, tenantId, sharePointAssessment };
+  }
+
+  function endpointCell(row: InventoryEndpoint, column: EndpointColumnKey, context: ReturnType<typeof endpointContext>): ReactNode {
+    const label = ENDPOINT_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column;
+    const { requestedTarget, siteName, rawWebUrl, webUrl, siteId, provider, tenantId, sharePointAssessment } = context;
     if (column === "connection") {
       return (
         <ConnectionCell
@@ -494,30 +511,57 @@ export function InventoryTable(props: InventoryTableProps) {
     const { rows: items, columns: itemColumns, onToggleColumn: toggleItemColumn } = props;
     return (
       <table className="inventory-table">
-                <caption className="sr-only">Files and folders in the selected inventory scope</caption>
-                <thead><tr>{itemColumns.map((column) => <th key={column} scope="col"><span>{ITEM_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{itemColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleItemColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
-                <tbody>{items.map((row) => <tr className={row.deleted ? "is-deleted" : undefined} key={`${row.run_id}-${row.id}`}>{itemColumns.map((column) => <td key={`${row.id}-${column}`}>{itemCell(row, column)}</td>)}</tr>)}</tbody>
-              </table>
+        <caption className="sr-only">Files and folders in the selected inventory scope</caption>
+        <thead><tr>{itemColumns.map((column) => <th key={column} scope="col"><span>{ITEM_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{itemColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleItemColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
+        <tbody>
+          {items.map((row) => {
+            const context = itemContext(row);
+            return (
+              <tr className={row.deleted ? "is-deleted" : undefined} key={`${row.run_id}-${row.id}`}>
+                {itemColumns.map((column) => <td key={column}>{itemCell(row, column, context)}</td>)}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     );
   }
   if (props.tab === "resources") {
     const { rows: resources, columns: resourceColumns, onToggleColumn: toggleResourceColumn } = props;
     return (
       <table className="inventory-table">
-                <caption className="sr-only">Shares, exports, and document libraries in the selected inventory scope</caption>
-                <thead><tr>{resourceColumns.map((column) => <th key={column} scope="col"><span>{RESOURCE_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{resourceColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleResourceColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
-                <tbody>{resources.map((row) => <tr className={selectedAccessEvidence?.runId === row.run_id && selectedAccessEvidence.resourceId === row.id ? "is-selected" : undefined} key={`${row.run_id}-${row.id}`}>{resourceColumns.map((column) => <td key={`${row.id}-${column}`}>{resourceCell(row, column)}</td>)}</tr>)}</tbody>
-              </table>
+        <caption className="sr-only">Shares, exports, and document libraries in the selected inventory scope</caption>
+        <thead><tr>{resourceColumns.map((column) => <th key={column} scope="col"><span>{RESOURCE_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{resourceColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleResourceColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
+        <tbody>
+          {resources.map((row) => {
+            const context = resourceContext(row);
+            return (
+              <tr className={selectedAccessEvidence?.runId === row.run_id && selectedAccessEvidence.resourceId === row.id ? "is-selected" : undefined} key={`${row.run_id}-${row.id}`}>
+                {resourceColumns.map((column) => <td key={column}>{resourceCell(row, column, context)}</td>)}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     );
   }
   if (props.tab === "endpoints") {
     const { rows: endpoints, columns: endpointColumns, onToggleColumn: toggleEndpointColumn } = props;
     return (
       <table className="inventory-table">
-                <caption className="sr-only">SharePoint sites and network endpoints in the selected inventory scope</caption>
-                <thead><tr>{endpointColumns.map((column) => <th key={column} scope="col"><span>{ENDPOINT_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{endpointColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleEndpointColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
-                <tbody>{endpoints.map((row) => <tr key={`${row.run_id}-${row.id}`}>{endpointColumns.map((column) => <td key={`${row.id}-${column}`}>{endpointCell(row, column)}</td>)}</tr>)}</tbody>
-              </table>
+        <caption className="sr-only">SharePoint sites and network endpoints in the selected inventory scope</caption>
+        <thead><tr>{endpointColumns.map((column) => <th key={column} scope="col"><span>{ENDPOINT_COLUMN_OPTIONS.find((entry) => entry.key === column)?.label || column}</span>{endpointColumns.length > 1 ? <button aria-label={`Hide ${column} column`} onClick={() => toggleEndpointColumn(column)} title="Hide column" type="button">×</button> : null}</th>)}</tr></thead>
+        <tbody>
+          {endpoints.map((row) => {
+            const context = endpointContext(row);
+            return (
+              <tr key={`${row.run_id}-${row.id}`}>
+                {endpointColumns.map((column) => <td key={column}>{endpointCell(row, column, context)}</td>)}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     );
   }
   return null;

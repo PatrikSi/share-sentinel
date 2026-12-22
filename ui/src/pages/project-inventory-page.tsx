@@ -334,7 +334,7 @@ export function ProjectInventoryPage() {
   const { items, resources, endpoints, cursorHistory, nextCursor, paginationNotice, loading: inventoryLoading,
     error: inventoryError, lastLoadedAt, moveNext, movePrev, moveToPage } = listing;
   const facets = useInventoryFacets({ projectId: projectId || "", generation: securityGeneration,
-    runIds: runIdsParam, enabled: sessionReady && !listing.denied, onAccessDenied: listing.withdraw });
+    runIds: runIdsParam, enabled: sessionReady && !listing.denied && activeTab === "items" && showGuidedFilters, onAccessDenied: listing.withdraw });
   const { extensions, countsLowerBound: extensionCountsLowerBound } = facets;
   const pageError = error || facets.error;
   const canImport = roleGeneration === securityGeneration && (projectRole === "operator" || projectRole === "admin");
