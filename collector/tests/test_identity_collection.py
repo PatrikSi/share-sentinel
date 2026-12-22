@@ -19,7 +19,13 @@ from sharepoint import identities
 from sharepoint.auth import GraphTokenContext, TokenAcquisitionError
 from sharepoint.graph import GraphClient, GraphRunAttemptBudget
 from sharepoint.identities import IdentityCollectionConfig, collect_identity_snapshot
-from windows_identity import private_windows_open, read_process_token, sid_from_buffer, token_snapshot
+from windows_identity import (
+    _token_has_restrictions,
+    private_windows_open,
+    read_process_token,
+    sid_from_buffer,
+    token_snapshot,
+)
 
 
 class Response:
@@ -345,6 +351,42 @@ def test_ndjson_writer_preserves_identity_records_and_compact_refuses(tmp_path):
         compact.emit(bundle["header"])
     with pytest.raises(OSError):
         compact.close(keep_output=False)
+
+
+@pytest.mark.parametrize(
+    "length, raw, expected",
+    [(1, 0x5A5A5A00, False), (1, 0x5A5A5A01, True), (4, 0, False), (4, 0x100, True)],
+)
+def test_native_token_restriction_uses_only_returned_bytes(length, raw, expected):
+    from ctypes import wintypes
+
+    handle = object()
+
+    def query(token, kind, output, capacity, returned):
+        assert token is handle and kind == 21
+        assert capacity == 4 and ctypes.cast(output, ctypes.c_void_p).value % 4 == 0
+        ctypes.cast(output, ctypes.POINTER(ctypes.c_uint32)).contents.value = raw
+        ctypes.cast(returned, ctypes.POINTER(wintypes.DWORD)).contents.value = length
+        return True
+
+    assert _token_has_restrictions(query, handle) is expected
+
+
+@pytest.mark.parametrize("length", [0, 2, 3, 5])
+def test_native_token_restriction_rejects_unexpected_lengths(length):
+    from ctypes import wintypes
+
+    def query(token, kind, output, capacity, returned):
+        ctypes.cast(returned, ctypes.POINTER(wintypes.DWORD)).contents.value = length
+        return True
+
+    with pytest.raises(ValueError, match="native_token_restriction_buffer_invalid"):
+        _token_has_restrictions(query, object())
+
+
+def test_native_token_restriction_query_failure_does_not_imply_unfiltered():
+    with pytest.raises(ValueError, match="native_token_query_failed"):
+        _token_has_restrictions(lambda *args: False, object())
 
 
 def test_native_sid_buffer_parser_bounds_actual_pointer_reads():

@@ -27,6 +27,22 @@ def sid_from_buffer(pointer, buffer_start, buffer_size):
     return contract.sid("S-1-" + str(authority) + "".join("-" + str(value) for value in values))
 
 
+def _token_has_restrictions(get_token_information, token):
+    from ctypes import wintypes
+
+    # TokenHasRestrictions (21) can return a one-byte BOOLEAN despite the
+    # documented DWORD. Supply DWORD-aligned storage and read only valid bytes.
+    flag = ctypes.c_uint32()
+    returned = wintypes.DWORD()
+    if not get_token_information(token, 21, ctypes.byref(flag), ctypes.sizeof(flag), ctypes.byref(returned)):
+        raise ValueError("native_token_query_failed")
+    if returned.value == 1:
+        return bool(ctypes.c_ubyte.from_buffer(flag).value)
+    if returned.value == ctypes.sizeof(flag):
+        return bool(flag.value)
+    raise ValueError("native_token_restriction_buffer_invalid")
+
+
 def read_process_token():
     if sys.platform != "win32":
         raise ValueError("windows_native_token_requires_windows")
@@ -86,10 +102,7 @@ def read_process_token():
             groups.append(
                 (sid_from_buffer(item.sid, ctypes.addressof(groups_buffer), len(groups_buffer)), item.attributes)
             )
-        restriction = query(21)  # TokenHasRestrictions, not an effective access computation.
-        if len(restriction) < ctypes.sizeof(wintypes.DWORD):
-            raise ValueError("native_token_restriction_buffer_invalid")
-        has_been_filtered = bool(wintypes.DWORD.from_buffer(restriction).value)
+        has_been_filtered = _token_has_restrictions(security.GetTokenInformation, token)
     finally:
         kernel.CloseHandle(token)
     with winreg.OpenKey(
