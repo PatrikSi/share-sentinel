@@ -6,6 +6,14 @@ Polling waits for the entire request graph to settle, pauses hidden/offline view
 
 Only descriptive finding-policy labels use memory reuse: 32 entries/8 MiB total, 256 KiB/entry and a 15-second presentation lifetime, scoped by API/subject/generation/project/query/snapshot/schema. A mounted view always requests fresh server admission; retained labels show a last-confirmed indicator and disappear on denial. Concurrent identical reference reads may coalesce. Identity/project changes, mutations and current-generation 401/403 responses invalidate reuse. Evidence, role/IAM, token/session, report/export/download and mutation response bodies never enter this store. Authenticated API JSON and JSON errors have explicit `private, no-store` policy; there is no server response/authorization cache or new 304 path.
 
+## Inventory browsing
+
+The files view requests extension counts when guided filters open. A URL that opens those filters loads the counts immediately. Closing or changing scope cancels stale reads. The standard inventory visit makes six page requests instead of seven. Listing loads derive the empty state as the request changes and revalidate on refresh, including when returning to an earlier page.
+
+The table prepares connection, provider and assessment data once per row. Compact mode places evidence and actions alongside each other and allows long coverage labels to wrap. Comfortable mode keeps its previous spacing. In a Chromium demo with default columns, 150 of 200 compact file rows measured 28 px and the other 50 measured 41–45 px. Compact resource rows measured 43–63 px compared with 102 px in comfortable mode. Expanded evidence, touch controls and the selected columns can change these heights. [Row measurements and image checks](engineering/evidence/2026-12-22-remediation.json)
+
+The API still enforces the full serialized run summary budget before reading the inventory aggregate and legacy item estimate. A PostgreSQL regression case with 60 KB of unrelated diagnostics reduced the projected JSON by over 50×. The database still evaluates the full admission query. These checks do not establish a general latency improvement or supersede earlier timing results.
+
 ## Runtime switches and static checks
 
 | Setting | Default | Reversible effect |

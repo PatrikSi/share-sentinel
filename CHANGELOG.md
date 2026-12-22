@@ -22,9 +22,11 @@ The project follows a simple release-first workflow:
 - Recheck current credentials, session/version, role and scope at protected evidence/mutation/export publication boundaries; extend native ordered-revocation/concurrency, local-IdP, hostile-input and output-redaction contracts. Preserve safe ASGI stream/background failures without a second raw server traceback.
 - Verify real Redis-unavailable multi-process admission, lease expiry after process death, retention/unlink recovery and worker comparison checkpoints. Publish heartbeat files through exclusive private temporary files and atomic replacement.
 - Require checksum-verified static/secret checks on immutable raw Git blobs, exact expiring finding dispositions, safe bounded CI evidence and strict no-skip native PostgreSQL/Redis contracts before image builds. Add scheduled dependency/image advisory evidence and private security-reporting guidance.
+- Replace PostgreSQL’s vulnerable startup helper with Debian’s `setpriv` and update BusyBox packages in the gateway. CI and release workflows scan all seven shipping images.
 
 ### Loading and maintainability
 
+- Make compact inventory rows shorter across files, resources and endpoints while keeping permission evidence expandable. Prepare metadata once per row, request extension counts only when needed and avoid transferring unrelated run diagnostics for aggregate reads.
 - Upgrade the compatible Python/UI toolchain, migrate React 19/Tailwind 4 and refresh pinned runtime/service images and reproducible target locks. Remove unused vulnerable orjson; retain legacy password-hash compatibility. Windows 3.14 remains supported and 3.15 is a native-CI candidate, not a local WAM claim.
 - Split route code, compress public assets, coordinate settled visibility-aware polling, separate dashboard insights from list changes and bound subject/project/query memory reuse. Dynamic authenticated data retains current authorization/audit admission and explicit private no-store policy.
 - Improve selective inventory search/indexes and bound serialized aggregate admission before decoding large summaries. Retain SQL/write/storage costs and measured tail-latency misses; local byte/request reductions are not uniform browser-latency or production-capacity claims.
@@ -33,6 +35,7 @@ The project follows a simple release-first workflow:
 
 ### Upgrade notes
 
+- Both Compose modes now build the database and gateway locally from pinned bases. For production, follow the [build steps](docs/deployment.md#upgrades). Retain the reviewed database image and set `postgres_image_id` for new [operator backup plans](docs/operator-lifecycle.md#cold-backup-prerequisites).
 - Deploy matching API, worker and UI and apply schema migrations 0022–0026 after coordinated backup. They add notification state, policy history/applied snapshots, maintenance plans/jobs, a concurrent selective provider-text index and identity snapshots. Existing schema 1 producers remain supported; identity records require explicit schema 2 feature declaration. Follow the component guides for opt-in provider permissions and operator configuration.
 - PostgreSQL 19 remains the supported image major; existing 16 installations still need the documented dump/restore migration into a new 19 volume. Do not repoint an old data directory or overwrite protected deployment configuration.
 - Review [dependency maintenance](docs/dependency-maintenance.md), [native/platform support](docs/reference/testing.md) and [actual implementation evidence](docs/engineering/implementation-2026-12-20.md) before rollout. Retained service-image advisories, live vendor/native Windows/WAM, intended-deployment acceptance and new remote CI/publication are not converted into local passes.

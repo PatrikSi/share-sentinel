@@ -1,0 +1,252 @@
+{
+  "date": "2026-12-22",
+  "scope": "Local linux/amd64 Docker exports with scanner config ID verification. Package matches are occurrences, including repeats across images. No deployment or remote CI results.",
+  "trivy": "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36",
+  "database_updated_at": "2026-12-22T13:16:59.982225113Z",
+  "gate": "--scanners vuln --ignore-unfixed --severity HIGH,CRITICAL",
+  "previous": {
+    "traefik": {
+      "image": "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+      "config": "sha256:2a571719e34b95bef2c4a449f503f73547829fbacdc9eb96f4035f18eb3f0634",
+      "all_severities": {
+        "UNKNOWN": 0,
+        "LOW": 3,
+        "MEDIUM": 6,
+        "HIGH": 3,
+        "CRITICAL": 0
+      },
+      "with_fixed_version": 12,
+      "gate_occurrences": 3
+    },
+    "postgres": {
+      "image": "sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6",
+      "config": "sha256:aaedd39cfb96d19ad2b279709e36360b25a6e1fd6251e65979eb71d3e96dd021",
+      "all_severities": {
+        "UNKNOWN": 23,
+        "LOW": 155,
+        "MEDIUM": 191,
+        "HIGH": 110,
+        "CRITICAL": 2
+      },
+      "with_fixed_version": 66,
+      "gate_occurrences": 30
+    }
+  },
+  "candidate": {
+    "api": {
+      "image": "sha256:a257ff1a55414f40c5c2cb87510e95871473dfe717b58bc6fe53541f56346b78",
+      "config": "sha256:4d8937719c3a7236447f37b61f1f430783bb37af45e7f843a18b81ff005b3a9b",
+      "all_severities": {
+        "UNKNOWN": 19,
+        "LOW": 68,
+        "MEDIUM": 71,
+        "HIGH": 53,
+        "CRITICAL": 0
+      },
+      "with_fixed_version": 0,
+      "gate_occurrences": 0
+    },
+    "worker": {
+      "image": "sha256:4a4520fbef14bc33da4ea16593c4953ad3cca8aff447335a20e61c7ec98d1d2a",
+      "config": "sha256:1e51270cedcd11c37f52f1750aef533e62bfb2fabc7fb0e7b635c01aa99cf0f4",
+      "all_severities": {
+        "UNKNOWN": 19,
+        "LOW": 68,
+        "MEDIUM": 71,
+        "HIGH": 53,
+        "CRITICAL": 0
+      },
+      "with_fixed_version": 0,
+      "gate_occurrences": 0
+    },
+    "collector": {
+      "image": "sha256:d43f7fd5324e466b58f865796becdb0bce5ea0b6e5b73e4ec9bbe42dceb54b6e",
+      "config": "sha256:4f2bf1a0b4aaf4baf70fe4f3b01d79a32ed079344804c294449d0822da22bd0e",
+      "all_severities": {
+        "UNKNOWN": 19,
+        "LOW": 89,
+        "MEDIUM": 117,
+        "HIGH": 62,
+        "CRITICAL": 0
+      },
+      "with_fixed_version": 0,
+      "gate_occurrences": 0
+    },
+    "ui": {
+      "image": "sha256:a2f09ab92238e9e9e93016a0118d8f8707cc5ac229956c58c67b416e32e632ad",
+      "config": "sha256:7de02e92ea8100d839c1415e0140033294357468322a30944d4cbef56f559be4",
+      "all_severities": {
+        "UNKNOWN": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "HIGH": 0,
+        "CRITICAL": 0
+      },
+      "with_fixed_version": 0,
+      "gate_occurrences": 0
+    },
+    "traefik": {
+      "image": "sha256:0922979da218036fdd920b02ed1b262c6683ab3bfde3e3e53758c323ce11be21",
+      "config": "sha256:06a087619ab31df4a05e31478f4a4a514e796e49eff4c6dbd74b2c134372f31a",
+      "all_severities": {
+        "UNKNOWN": 0,
+        "LOW": 0,
+        "MEDIUM": 0,
+        "HIGH": 0,
+        "CRITICAL": 0
+      },
+      "with_fixed_version": 0,
+      "gate_occurrences": 0
+    },
+    "postgres": {
+      "image": "sha256:4c320add1b02cebc251112df08ccec5fd848a9ee0d6f863211a89a232c1729fa",
+      "config": "sha256:5b35e08164727e263717f4c2d14fcb11df1ff48c13d9f652651027bb4425b1a3",
+      "all_severities": {
+        "UNKNOWN": 23,
+        "LOW": 151,
+        "MEDIUM": 159,
+        "HIGH": 81,
+        "CRITICAL": 1
+      },
+      "with_fixed_version": 0,
+      "gate_occurrences": 0
+    },
+    "redis": {
+      "image": "sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a",
+      "config": "sha256:ecbf5f004271802de91b6274f9e05aebcab31a7a82cd448a420c506f1733a1f7",
+      "all_severities": {
+        "UNKNOWN": 19,
+        "LOW": 66,
+        "MEDIUM": 70,
+        "HIGH": 52,
+        "CRITICAL": 0
+      },
+      "with_fixed_version": 0,
+      "gate_occurrences": 0
+    }
+  },
+  "residual_critical": {
+    "postgres": "CVE-2026-6653, libxml2 on Debian 13. No fixed version listed by this scanner for the installed distribution."
+  },
+  "source_commit": "93affd0e421d8136e0b14ff26cca80ddb7bdde14",
+  "inventory": {
+    "scope": "Playwright on Linux, 1500x950 CSS pixels, default columns on a loopback demo with synthetic data and a demo-only login alias. Counts are by rendered row height in pixels.",
+    "Chromium": {
+      "Files": {
+        "Compact": {
+          "28": 150,
+          "41": 2,
+          "45": 48
+        },
+        "Comfortable": {
+          "48": 102,
+          "54": 2,
+          "58": 48,
+          "105": 48
+        }
+      },
+      "Resources": {
+        "Compact": {
+          "43": 20,
+          "63": 5
+        },
+        "Comfortable": {
+          "102": 25
+        }
+      },
+      "Sites": {
+        "Compact": {
+          "28": 7,
+          "39": 1
+        },
+        "Comfortable": {
+          "48": 4,
+          "78": 1,
+          "82": 3
+        }
+      }
+    },
+    "Firefox": {
+      "Files": {
+        "Compact": {
+          "28": 150,
+          "41": 2,
+          "45": 48
+        },
+        "Comfortable": {
+          "48": 102,
+          "54": 2,
+          "58": 48,
+          "105": 48
+        }
+      },
+      "Resources": {
+        "Compact": {
+          "43": 20,
+          "63": 5
+        },
+        "Comfortable": {
+          "102": 25
+        }
+      },
+      "Sites": {
+        "Compact": {
+          "28": 4,
+          "39": 1,
+          "47": 3
+        },
+        "Comfortable": {
+          "48": 4,
+          "82": 3,
+          "100": 1
+        }
+      }
+    },
+    "WebKit": {
+      "Files": {
+        "Compact": {
+          "28": 150,
+          "41": 2,
+          "45": 48
+        },
+        "Comfortable": {
+          "48": 102,
+          "54": 2,
+          "58": 48,
+          "105": 48
+        }
+      },
+      "Resources": {
+        "Compact": {
+          "43": 20,
+          "63": 5
+        },
+        "Comfortable": {
+          "102": 25
+        }
+      },
+      "Sites": {
+        "Compact": {
+          "28": 7,
+          "39": 1
+        },
+        "Comfortable": {
+          "48": 4,
+          "78": 1,
+          "82": 3
+        }
+      }
+    }
+  },
+  "synthetic_restore": {
+    "migration": "0026",
+    "plan_and_manifest_image_verified": true,
+    "artifact_reference_count": 1,
+    "redis_queue_state_verified": true,
+    "resumed_ingestion_count": 1,
+    "row_count": 7,
+    "sequence_count": 12,
+    "table_count": 38,
+    "owned_resources_removed": true
+  }
+}

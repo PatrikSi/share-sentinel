@@ -2,14 +2,20 @@
 
 Use this checklist before publishing a public release of the current tree. It is split between items already present in the repository and maintainer-run checks that should happen for each tagged release.
 
-## 2026-12-21 local implementation assessment
+## 2026-12-22 local follow-up
+
+The [seven local image scans and inventory measurements](engineering/evidence/2026-12-22-remediation.json) supersede the December 21 service-image results for this checkout. Trivy reported no occurrences with a fixed version for the scanned distribution packages. The unfiltered inventory includes one critical libxml2 match in PostgreSQL and other unfixed advisories. See [dependency maintenance](dependency-maintenance.md#scheduled-advisory-evidence) before rollout.
+
+The native API and worker database checks passed 2,481 tests without skips. The UI passed 454 tests, typecheck, production build and static delivery. Chromium, Firefox and WebKit passed the inventory density and keyboard checks on synthetic data. A local cold backup restored 38 tables and one artifact into fresh volumes. A worker resumed one queued run. Earlier latency limits and external acceptance requirements remain open. The [deployment procedure](deployment.md#upgrades) now includes two local service builds and requires retaining the database image for backup recovery.
+
+## 2026-12-21 local implementation assessment (historical)
 
 The December20 programme is implemented in local reviewed increments, with team/SLA features and local AI deferred. The live [implementation ledger](engineering/implementation-2026-12-20.md) distinguishes completed evidence from remaining gates. Source version remains **2.0.0** with new behavior under **Unreleased**; no new release tag, source push or deployment has been performed. The December3 assessment below is historical.
 
 | Requirement | Local evidence / remaining gate |
 |---|---|
 | Features and maintenance | Durable notifications, revisioned policy settings, operator maintenance/recovery and bounded identity snapshots have independently reviewed implementation and component/native contracts. See the ledger for scope and opt-in configuration. |
-| Coherent backend contracts | Complete strict native API plus six worker database/recovery cases: **2,449 passed**, no skips/omitted file reports, Python3.15.3. Backend component/tool bytes remain identical to that gate. [Evidence](engineering/evidence/2026-12-21-final-native-contracts.json). |
+| Coherent backend contracts | Complete strict native API plus six worker database/recovery cases: **2,449 passed**, no skips/omitted file reports, Python3.15.3. [Evidence](engineering/evidence/2026-12-21-final-native-contracts.json). |
 | Final UI source/build | **448 tests/60 files**, no skips, typecheck/build,191 committed build inputs and46 served application-dist files verified against local image; runtime configuration and actual static delivery pass. [Evidence](engineering/evidence/2026-12-21-ui-boundaries.json). |
 | Recovery and feature HTTP workflows | Actual merged-image coldbackup/freshrestore, ordinary-worker interrupted identity/policy resume, session/key expiry, TLS delivery/retry/redrive and policy/conflict/rollback pass on owned synthetic services. [Evidence](engineering/evidence/2026-12-21-merged-backend-recovery.json). Intended-deployment recovery/TLS remains required. |
 | Final application browser | All64 real-backend checks pass across Chromium22/Firefox21/WebKit21 on the final immutable UI/API/worker set, with owned cleanup complete. Earlier observation/CSS/PID-limit failures are preserved as harness evidence. [Exact workflows, source and conditions](engineering/evidence/2026-12-21-real-backend-browser.json). This is not native Safari/vendor/TLS-deployment acceptance. |
