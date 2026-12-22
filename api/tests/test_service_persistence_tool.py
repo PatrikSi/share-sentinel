@@ -13,7 +13,9 @@ spec = importlib.util.spec_from_file_location(
     "service_persistence", Path(__file__).parents[2] / "scripts/check-service-persistence.py"
 )
 module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+with pytest.MonkeyPatch.context() as patch:
+    patch.syspath_prepend(str(Path(__file__).parents[2] / "scripts"))
+    spec.loader.exec_module(module)
 
 
 def test_target_images_are_exactly_the_public_compose_pins():

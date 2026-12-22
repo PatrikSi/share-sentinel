@@ -15,6 +15,8 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from service_images import CONTEXTS, build_arguments, built_image, service_images
+
 ROOT = Path(__file__).resolve().parents[1]
 SCANNER = "aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 SCANNER_USER = f"{os.getuid()}:{os.getgid()}"
@@ -47,28 +49,28 @@ def audit_failed(summary: dict) -> bool:
     ))
 
 
-def service_images(compose: Path) -> dict[str, str]:
-    entries = re.findall(r"^\s+image:\s+((traefik|postgres|redis):\S+@sha256:[0-9a-f]{64})\s*$",
-                         compose.read_text(encoding="utf-8"), re.MULTILINE)
-    refs = {name: ref for ref, name in entries}
-    if set(refs) != {"traefik", "postgres", "redis"}:
-        raise ValueError("expected exactly three digest-pinned official service images")
-    return refs
-
-
 def scan_one(name: str, ref: str, output: Path, cache: Path) -> dict:
     result = {"name": name, "requested_ref": ref}
-    pull = ["docker", "pull", ref]
-    result["pull_exit"] = run(pull, output / f"{name}-pull.log")
-    if result["pull_exit"]:
-        result["error"] = "image unavailable; no scan assurance"
-        return result
     archive = output / f"{name}.tar"
     try:
+        if name in CONTEXTS:
+            iid = output / f"{name}.iid"
+            command = ["docker", *build_arguments(ROOT, name, iid)]
+            result["build_exit"] = run(command, output / f"{name}-build.log")
+            if result["build_exit"]:
+                result["error"] = "service build failed; no scan assurance"
+                return result
+            ref = built_image(iid)
+            result.update(build_context=CONTEXTS[name], built_image_id=ref)
+        else:
+            result["pull_exit"] = run(["docker", "pull", ref], output / f"{name}-pull.log")
+            if result["pull_exit"]:
+                result["error"] = "image unavailable; no scan assurance"
+                return result
         info = json.loads(subprocess.check_output(["docker", "image", "inspect", ref], timeout=30))[0]
         result.update(manifest_or_index_id=info["Id"], repo_digests=info.get("RepoDigests", []),
                       platform=f"{info['Os']}/{info['Architecture']}", labels=info["Config"].get("Labels"))
-        # Pin the local object after pull, so a moving tag cannot change export.
+        # Pin the local object after pull/build so a moving tag cannot change export.
         subprocess.run(["docker", "image", "save", "--output", str(archive), info["Id"]], check=True, timeout=120)
         with tarfile.open(archive) as image:
             manifest = json.load(image.extractfile("manifest.json"))
@@ -125,7 +127,7 @@ def main() -> int:
                f"type=bind,src={cache},dst=/cache", SCANNER, "image", "--cache-dir", "/cache", "--download-db-only"]
     code = run(command, output / "database-download.log")
     summary = {"observed_at": datetime.now(UTC).isoformat(), "scanner": SCANNER,
-               "scope": "Exact pulled artifacts only; no deployment inspection, suppression or exploitability claim",
+               "scope": "Exact pulled artifacts and local service builds; no deployment or exploitability claim",
                "database_download_exit": code, "images": []}
     if not code:
         try:

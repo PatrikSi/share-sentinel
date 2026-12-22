@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "scope": "Exact scanner-version/source-file-hash/line dispositions; changes or expiry require fresh independent review. LOW static results remain informational, not silently cleared.",
-  "reviewed_at": "2026-12-21",
+  "reviewed_at": "2026-12-22",
   "reviewer": "Root source review; independent final gate evidence is required for every disposition change",
   "entries": [
     {
@@ -9,9 +9,9 @@
       "version": "1.9.4",
       "rule": "B108",
       "file": "api/app/maintenance/backup.py",
-      "line": 846,
+      "line": 888,
       "severity": "MEDIUM",
-      "source_sha256": "7b40a58e771925e59e39d0eb9c69c744d7859a23a7161727925d30a9692855a5",
+      "source_sha256": "bd895c7bc0ce527c1f7bc3509fc6fc5d8846bb64fd5d775861dab5c8dba33e88",
       "expires_on": "2027-03-20",
       "reason": "Docker tmpfs specification in a labelled newly owned restore container; no insecure host temporary-file open. Private backup data and ownership-checked volumes retain separate guards."
     },
@@ -20,9 +20,9 @@
       "version": "1.9.4",
       "rule": "B108",
       "file": "api/app/maintenance/backup.py",
-      "line": 923,
+      "line": 965,
       "severity": "MEDIUM",
-      "source_sha256": "7b40a58e771925e59e39d0eb9c69c744d7859a23a7161727925d30a9692855a5",
+      "source_sha256": "bd895c7bc0ce527c1f7bc3509fc6fc5d8846bb64fd5d775861dab5c8dba33e88",
       "expires_on": "2027-03-20",
       "reason": "Docker tmpfs specification in a labelled newly owned restore container; no insecure host temporary-file open. Private backup data and ownership-checked volumes retain separate guards."
     },
@@ -31,9 +31,9 @@
       "version": "1.9.4",
       "rule": "B108",
       "file": "api/app/maintenance/backup.py",
-      "line": 1005,
+      "line": 1047,
       "severity": "MEDIUM",
-      "source_sha256": "7b40a58e771925e59e39d0eb9c69c744d7859a23a7161727925d30a9692855a5",
+      "source_sha256": "bd895c7bc0ce527c1f7bc3509fc6fc5d8846bb64fd5d775861dab5c8dba33e88",
       "expires_on": "2027-03-20",
       "reason": "Docker tmpfs specification in a labelled newly owned restore container; no insecure host temporary-file open. Private backup data and ownership-checked volumes retain separate guards."
     },
@@ -119,9 +119,9 @@
       "version": "1.9.4",
       "rule": "B108",
       "file": "scripts/check-service-persistence.py",
-      "line": 124,
+      "line": 117,
       "severity": "MEDIUM",
-      "source_sha256": "89cbdabe9b27a4eb2285680e3c9f4e19559ada19434cca42010fc36e0384a1c1",
+      "source_sha256": "add8cbbf1356aca482d3d68e451c9fe4ff7db3b8853b45b12bc4eaa798a13821",
       "expires_on": "2027-03-20",
       "reason": "Docker tmpfs mount specification for a new label-owned service fixture with exact ownership checks, not a host temporary-file operation."
     },

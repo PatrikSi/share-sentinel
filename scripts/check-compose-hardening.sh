@@ -32,7 +32,7 @@ if (( ${#app_host} > 253 )) || [[ ! "$app_host" =~ $hostname_pattern ]]; then
   exit 1
 fi
 
-jq -e '
+jq -e --arg postgres_context "$root_dir/deploy/postgres" --arg gateway_context "$root_dir/deploy/gateway" '
   def has_security($service):
     (.services[$service].security_opt // []) | index("no-new-privileges:true") != null;
   def drops_all($service):
@@ -45,6 +45,11 @@ jq -e '
     any((.services[$service].volumes // [])[];
       .target == $target and (.read_only // false) == false
     );
+  def local_build($service; $context):
+    .services[$service].pull_policy == "build"
+    and .services[$service].build.context == $context
+    and (.services[$service].build.dockerfile // "Dockerfile") == "Dockerfile"
+    and (.services[$service].build.dockerfile_inline // null) == null;
 
   (.services.gateway.command | join(" ")) as $gateway_command
   | (.services.gateway.environment.GATEWAY_MAX_REQUEST_BODY_BYTES | tonumber) as $gateway_limit
@@ -66,11 +71,13 @@ jq -e '
     and ($gateway_command | contains("--entrypoints.web.transport.respondingtimeouts.readtimeout=" + ($read_timeout | tostring) + "s"))
     and ((.services.gateway.healthcheck.test | join(" ")) | contains("APP_HOST"))
     and has_security("gateway") and drops_all("gateway") and read_only("gateway")
+    and local_build("gateway"; $gateway_context)
     and has_security("api") and drops_all("api") and read_only("api")
     and has_security("worker") and drops_all("worker") and read_only("worker")
     and has_security("bootstrap") and drops_all("bootstrap") and read_only("bootstrap")
     and has_security("ui") and drops_all("ui")
     and has_security("db") and read_only("db")
+    and local_build("db"; $postgres_context)
     and (.services.db.environment.PGDATA == "/var/lib/postgresql/19/docker")
     and has_writable_mount("db"; "/var/lib/postgresql")
     and ([.services.db.volumes[] | select(.target == "/var/lib/postgresql/data")] | length == 0)

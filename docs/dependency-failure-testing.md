@@ -4,22 +4,22 @@ These are opt-in, synthetic tests for an approved disposable environment. They d
 
 ## Pinned service persistence
 
-`scripts/check-service-persistence.py` requires Python on a POSIX host, Docker administration and an approved test daemon. It reads only the tracked public Compose image pins, pulls exact official `linux/amd64` source/target images and creates its own labelled containers/volumes. It does not read `.env`, change Docker context, expose ports, mount deployment directories or select an existing data volume.
+`scripts/check-service-persistence.py` requires Python on a POSIX host, Docker administration and an approved test daemon. It reads the public Compose and Dockerfile pins, pulls official `linux/amd64` sources and target Redis, builds the target PostgreSQL service, records its base and build ID, and creates labelled disposable containers and volumes. It does not read `.env`, change Docker context, expose ports, mount deployment directories or select an existing data volume.
 
 For the implemented same-major update, run from the repository with a **new output file** in a private directory:
 
 ```bash
 python scripts/check-service-persistence.py \
-  --source-postgres-image postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e \
-  --source-redis-image redis:8.12.0@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed \
+  --source-postgres-image postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 \
+  --source-redis-image redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a \
   --output /private/service-persistence.json
 ```
 
-The target pins come from `docker-compose.yml`. Existing names are rejected and post-create ownership/identity is verified before any mount. All services have no network, read-only root filesystems and CPU/memory/PID bounds. PostgreSQL uses its versioned `/var/lib/postgresql/19` parent directory. Redis uses AOF with synchronous append. Docker stdout/stderr go to private files with kernel-enforced 64 KiB limits before bounded parent reads; exceeding a limit fails the check. Cleanup checks exact ownership, continues other owned resources after a failure, and reports incomplete cleanup as failure. It never uses global prune.
+The target pins come from `docker-compose.yml` and the referenced Dockerfiles. Existing names are rejected and post-create ownership/identity is verified before any mount. All services have no network, read-only root filesystems and CPU/memory/PID bounds. PostgreSQL uses its versioned `/var/lib/postgresql/19` parent directory. Redis uses AOF with synchronous append. Docker stdout/stderr go to private files with kernel-enforced 64 KiB limits before bounded parent reads; exceeding a limit fails the check. Cleanup checks exact ownership, continues other owned resources after a failure, and reports incomplete cleanup as failure. It never uses global prune.
 
-The actual native Python 3.15 rehearsal verified 100 PostgreSQL rows across the refreshed 19.0 digest, sequence 101 after another insert, 101 rows after restart, and matching stored/actual default database collation version 2.41. It then deliberately changed **only that disposable fixture's** `PG_VERSION` marker to 18 and verified refusal. This is not a real 18→19 migration test or all-collation clearance; follow the [major-upgrade runbook](postgresql-19-upgrade.md) for a deployment-specific upgrade.
+The December 22 run verified 100 PostgreSQL rows across the switch to the local 19.0 build, sequence 101 after another insert, 101 rows after restart, and matching stored/actual default database collation version 2.41. It then deliberately changed **only that disposable fixture's** `PG_VERSION` marker to 18 and verified refusal. This is not a real 18→19 migration test or all-collation clearance; follow the [major-upgrade runbook](postgresql-19-upgrade.md) for a deployment-specific upgrade.
 
-Redis 8.12.0→8.12.2 preserved three stream entries, consumer-group state, a pending message's owner/delivery count and a durable key through update and another restart. A one-second volatile key expired normally. Elapsed pending idle times are excluded from equality. This small fixture is not a full application queue or session recovery test.
+Redis 8.12.2 restart checks and the previous 8.12.0→8.12.2 rehearsal preserved three stream entries, consumer-group state, a pending message's owner/delivery count and a durable key through update and another restart. A one-second volatile key expired normally. Elapsed pending idle times are excluded from equality. This small fixture is not a full application queue or session recovery test.
 
 Successful output includes exact image identities and verified cleanup. A timed-out/killed Docker client does not cancel work already accepted by the daemon. A killed host/process can leave labelled test resources, and produces no successful report. Inspect the exact `ss-persistence-*` resource identities/labels and daemon state before manual cleanup; do not remove another concurrent rehearsal's resources.
 

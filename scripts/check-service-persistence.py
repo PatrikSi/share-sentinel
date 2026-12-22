@@ -14,12 +14,10 @@ import time
 import uuid
 from pathlib import Path
 
+from service_images import PATTERNS, build_arguments, built_image, service_images
+
 LABEL = "io.share-sentinel.persistence-check"
 OUTPUT_LIMIT = 65536
-PATTERNS = {
-    "postgres": r"postgres:19\.[0-9]+(?:\.[0-9]+)?@sha256:[0-9a-f]{64}",
-    "redis": r"redis:8\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}",
-}
 
 
 def command(arguments: list[str], *, timeout: int = 60, check: bool = True) -> subprocess.CompletedProcess:
@@ -67,15 +65,8 @@ def command(arguments: list[str], *, timeout: int = 60, check: bool = True) -> s
 
 
 def target_images(compose: Path) -> dict[str, str]:
-    # Read only this tracked public manifest, never Compose environment files.
-    source = compose.read_text()
-    result = {}
-    for service, pattern in PATTERNS.items():
-        matches = re.findall(r"^\s+image:\s+(" + pattern + r")\s*$", source, flags=re.MULTILINE)
-        if len(matches) != 1:
-            raise ValueError("Exactly one supported, digest-pinned official service image is required")
-        result[service] = matches[0]
-    return result
+    refs = service_images(compose)
+    return {service: refs[service] for service in ("postgres", "redis")}
 
 
 class Rehearsal:
@@ -102,6 +93,8 @@ class Rehearsal:
         name = self.prefix + "-" + suffix
         arguments = [
             "run",
+            "--pull",
+            "never",
             "--detach",
             "--name",
             name,
@@ -380,8 +373,14 @@ def main() -> int:
             parser.error("Source images must be supported official images pinned by digest")
     if args.output.exists() or args.output.is_symlink() or not args.output.parent.is_dir():
         parser.error("Output must be a new file in an existing operator-owned directory")
-    target = target_images(Path(__file__).resolve().parents[1] / "docker-compose.yml")
-    for image in sorted(set(source.values()) | set(target.values())):
+    root = Path(__file__).resolve().parents[1]
+    target = target_images(root / "docker-compose.yml")
+    postgres_base = target["postgres"]
+    with tempfile.TemporaryDirectory() as directory:
+        iid = Path(directory) / "postgres.iid"
+        command(build_arguments(root, "postgres", iid), timeout=300)
+        target["postgres"] = built_image(iid)
+    for image in sorted(set(source.values()) | {target["redis"]}):
         command(["pull", "--platform", "linux/amd64", image], timeout=300)
     rehearsal = Rehearsal()
     report = {
@@ -389,6 +388,7 @@ def main() -> int:
         "scope": "synthetic owned volumes; no application or production recovery claim",
         "source_images": source,
         "target_images": target,
+        "target_postgres_base": postgres_base,
         "platform": "linux/amd64",
     }
     report["image_identities"] = {}

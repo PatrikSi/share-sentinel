@@ -101,3 +101,13 @@ updates:
     directory: /collector
     schedule:
       interval: weekly
+
+  - package-ecosystem: docker
+    directory: /deploy/postgres
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /deploy/gateway
+    schedule:
+      interval: weekly

@@ -28,6 +28,8 @@ from app.maintenance.lifecycle_service import MaintenanceError
 
 PYTHON_IMAGE = "python:3.15.3-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f"
 PG_IMAGE = "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6"
+PG_BASE_IMAGE = "postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8"
+PG_BASE_LABEL = "io.share-sentinel.postgres-base"
 REDIS_IMAGE = "redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a"
 WRITERS = {"api", "worker", "bootstrap", "notifications"}
 ALLOWED_SERVICES = WRITERS | {"db", "redis", "gateway", "ui", "collector"}
@@ -132,6 +134,39 @@ def docker(arguments, *, timeout=60, input_bytes=None, output_path=None, max_byt
 
 def _inspect(kind, identifier):
     return json.loads(docker([kind, "inspect", identifier]))[0]
+
+
+def _postgres_binding(options):
+    if options.postgres_image_id is None:
+        return {"postgres_image": PG_IMAGE}
+    return {
+        "postgres_image": options.postgres_image_id,
+        "postgres_image_id": options.postgres_image_id,
+        "postgres_base_image": PG_BASE_IMAGE,
+    }
+
+
+def _checked_postgres_image(options):
+    reference = options.postgres_image_id or PG_IMAGE
+    image = _inspect("image", reference)
+    identifier = image.get("Id", "")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", identifier):
+        raise MaintenanceError("BACKUP_DATABASE_IMAGE_NOT_APPROVED")
+    if options.postgres_image_id is not None and (
+        identifier != options.postgres_image_id
+        or (image.get("Config", {}).get("Labels") or {}).get(PG_BASE_LABEL) != PG_BASE_IMAGE
+    ):
+        raise MaintenanceError("BACKUP_DATABASE_IMAGE_NOT_APPROVED")
+    return identifier
+
+
+def _check_postgres_manifest(options, manifest):
+    expected = _postgres_binding(options)
+    if any(manifest.get(key) != value for key, value in expected.items()) or (
+        options.postgres_image_id is None
+        and any(key in manifest for key in ("postgres_image_id", "postgres_base_image"))
+    ):
+        raise MaintenanceError("RESTORE_MANIFEST_CONTRACT_MISMATCH")
 
 
 def _pg_parameters(container):
@@ -323,7 +358,9 @@ def capture_plan(policy: SchedulePolicy) -> dict:
         raise MaintenanceError("BACKUP_DEPENDENCY_NOT_RUNNING")
     if full["bootstrap"]["State"]["Running"]:
         raise MaintenanceError("BACKUP_BOOTSTRAP_MUST_HAVE_FINISHED")
-    for name, image in [("db", PG_IMAGE), ("redis", REDIS_IMAGE)]:
+    if _checked_postgres_image(options) != full["db"]["Image"]:
+        raise MaintenanceError("BACKUP_DATABASE_IMAGE_NOT_APPROVED")
+    for name, image in [("redis", REDIS_IMAGE)]:
         if _inspect("image", image)["Id"] != full[name]["Image"]:
             raise MaintenanceError("BACKUP_DATABASE_IMAGE_NOT_APPROVED")
     volumes = {
@@ -353,7 +390,7 @@ def capture_plan(policy: SchedulePolicy) -> dict:
         "writers": sorted(WRITERS),
         "volumes": volumes,
         "database": {**identity, "user": user},
-        "postgres_image": PG_IMAGE,
+        **_postgres_binding(options),
         "redis_image": REDIS_IMAGE,
     }
     return {**details, "plan_sha256": fingerprint(details)}
@@ -609,7 +646,7 @@ def cold_backup(policy, plan, run_id):
         "redis_key_count": redis_keys,
         "redis_queue_state": queue_state,
         "configuration_sha256": details["configuration_sha256"],
-        "postgres_image": PG_IMAGE,
+        **_postgres_binding(policy.backup),
         "redis_image": REDIS_IMAGE,
         "worker_image_id": by_service["worker"]["image_id"],
         "files": {
@@ -768,10 +805,10 @@ def restore_validate(policy, run_id):
     if (
         manifest.get("version") != 1
         or manifest.get("backup_id") != str(policy.backup_id)
-        or manifest.get("postgres_image") != PG_IMAGE
         or manifest.get("redis_image") != REDIS_IMAGE
     ):
         raise MaintenanceError("RESTORE_MANIFEST_CONTRACT_MISMATCH")
+    _check_postgres_manifest(policy.backup, manifest)
     total_bytes = 0
     for name in [
         "database.dump",
@@ -796,6 +833,9 @@ def restore_validate(policy, run_id):
         )
     if total_bytes > policy.backup.max_bytes:
         raise MaintenanceError("RESTORE_TOTAL_BYTE_LIMIT")
+    # Resolve and verify before allocating any disposable target. Exact local
+    # IDs cannot be replaced by retagging or fetched from a registry at restore.
+    postgres_image_id = _checked_postgres_image(policy.backup)
     token = str(uuid.UUID(str(run_id)))
     prefix = "ss-restore-" + token.replace("-", "")[:20]
     state = {"version": 1, "token": token, "container": [], "volume": [], "network": []}
@@ -832,6 +872,8 @@ def restore_validate(policy, run_id):
                     [
                         "run",
                         "--detach",
+                        "--pull",
+                        "never",
                         "--name",
                         prefix + "-pg",
                         "--network",
@@ -852,7 +894,7 @@ def restore_validate(policy, run_id):
                         f"type=volume,src={volumes['postgres']},dst=/var/lib/postgresql",
                         "--mount",
                         f"type=bind,src={folder},dst=/backup,readonly",
-                        PG_IMAGE,
+                        postgres_image_id,
                     ]
                 )
                 .decode()

@@ -68,7 +68,7 @@ The tracked mixed-provider fixture is available at [`examples/sample-artifact.js
 
 The bundled Compose file keeps the gateway on `127.0.0.1:80` by default. That is intentional. If you expose the stack on a real network, put it behind TLS and review [SECURITY.md](./SECURITY.md) first.
 
-The base Compose stack pulls versioned application images from `ghcr.io/patriksi`; the development override replaces them with local builds. Neither topology is a turnkey internet-facing appliance. Use the production bootstrap mode, exact release image tags, TLS, backups, and the deployment guide before network exposure.
+The base Compose stack pulls versioned application images from `ghcr.io/patriksi`. The development override builds them locally. Both modes build PostgreSQL and Traefik from the pinned Dockerfiles under `deploy/`. See the [deployment guide](./docs/deployment.md#upgrades) for the build and backup steps. Neither topology is a turnkey internet-facing appliance. Use the production bootstrap mode, exact release image tags, TLS, backups, and the deployment guide before network exposure.
 
 The gateway uses a checked-in static Traefik route and never mounts the host Docker socket. It gives only the exact artifact-upload route the `UPLOAD_MAX_BYTES` allowance, applies a much smaller default ceiling to every other API route, bounds both ordinary requests and artifact buffering before the API is reached, uses an explicit long-upload read deadline, and keeps its temporary request spool on a dedicated volume.
 

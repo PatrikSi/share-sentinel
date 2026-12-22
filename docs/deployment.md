@@ -4,11 +4,11 @@
 
 The checked-in Compose stack is the supported reference topology for a single-host, initial deployment. It pulls application images from GitHub Container Registry (GHCR), can sit behind a separately managed TLS reverse proxy, and is not a turnkey HA design, Kubernetes manifest, or unattended internet-facing appliance.
 
-`docker-compose.dev.yml` is the separate local-development override. It builds API, worker, UI, and collector images from the checkout while preserving the production service topology. Upstream service images and Dockerfile bases use explicit version tags with immutable registry digests. Application deployments should select one exact release or commit tag across all four GHCR packages; the publication workflows verify their revision and refuse to replace an existing exact tag with a different runnable image.
+`docker-compose.dev.yml` is the separate local-development override. It builds API, worker, UI, and collector images from the checkout while preserving the production service topology. Both modes build the database and gateway locally from digest-pinned official bases. Redis uses a pinned official image directly. Application deployments should select one exact release or commit tag across all four GHCR packages; the publication workflows verify their revision and refuse to replace an existing exact tag with a different runnable image.
 
 ## Prerequisites
 
-- Docker Engine with Compose v2
+- Docker Engine with BuildKit and Compose v2, the matching checkout and access to the pinned base images and Alpine package mirror
 - enough durable disk for Postgres plus retained raw artifacts
 - a TLS-terminating reverse proxy for any non-local deployment
 - backups for Postgres and the artifact volume
@@ -73,7 +73,7 @@ It defaults to `latest` when `--image-tag` is omitted. Use an exact `vX.Y.Z` or 
 docker login ghcr.io
 ```
 
-GitHub controls package visibility separately from repository visibility. Maintainers publishing a public deployment should mark all four `share-sentinel-*` packages public in the repository package settings; otherwise every deployment host must authenticate before `docker compose pull`.
+GitHub controls package visibility separately from repository visibility. Maintainers publishing a public deployment should mark all four `share-sentinel-*` packages public in the repository package settings; otherwise every deployment host must authenticate before `docker compose pull --ignore-buildable`.
 
 `APP_HOST` is the single hostname accepted by the bundled Traefik routers. It must be one canonical DNS-name/IPv4-style value without a scheme, port, path, empty label, or rule metacharacter; both the hardening check and gateway health check fail otherwise. `TRUSTED_HOSTS` is the API-level host allowlist. The deployed `APP_HOST` must also appear in `TRUSTED_HOSTS`; the latter may contain additional names only when another trusted ingress normalizes them to `APP_HOST` before the bundled gateway. Direct `localhost` or `127.0.0.1` access is not an implicit production alias—set `APP_HOST` to the exact name used by local automation. Keeping one gateway host also keeps Traefik's request-host-keyed in-flight limits to one pool.
 
@@ -152,8 +152,9 @@ Gateway, bootstrap, API, worker, and collector containers run with read-only roo
 ```bash
 docker compose config --quiet
 ./scripts/check-compose-hardening.sh
-docker compose pull
-docker compose up -d
+docker compose pull --ignore-buildable
+docker compose build --pull --no-cache db gateway
+docker compose up -d --no-build --pull never
 docker compose ps
 ./scripts/smoke-routes.sh https://sentinel.example.com
 export SHARE_SENTINEL_SMOKE_PASSWORD='<the SEED_ADMIN_PASSWORD value>'
@@ -235,14 +236,18 @@ The current source pins Traefik 3.8.3, PostgreSQL 19.0, Redis 8.12.2, Python 3.1
 
 Redis 7.4 to 8.12 also requires a persistence backup and rollback plan. Stop API, worker, bootstrap, and external collectors before stopping Redis cleanly, and retain an offline copy of its entire `/data` volume, including the multipart AOF directory/manifest and any RDB. Rehearse on a copy before upgrading the live volume. Once Redis 8 writes persistence, rollback uses the retained Redis 7 copy with the old checkout; do not assume Redis 7 can read files rewritten by Redis 8. Quiesce writes before switching, and account for queued jobs and pending stream entries. Redis 8 offers RSALv2, SSPLv1, or AGPLv3 licensing; the earlier RSALv2/SSPLv1 options remain available. Record the deployment/distribution's applicable choice rather than treating the image as BSD-licensed. See [Redis licensing](https://redis.io/legal/licenses/).
 
-Current upstream service images retain scanner advisories in OS packages and the PostgreSQL entrypoint helper. The [December21 final local audit](engineering/evidence/2026-12-21-final-images.json) retains Traefik 3 HIGH and PostgreSQL 30 HIGH/1 CRITICAL fixable gate matches, plus full inventories; application-image gates pass within that scanner scope. This source increment retains official service images and does not publish derived infrastructure images. Obtain vendor remediation or separately reviewed derived images and repeat deployment/image gates before claiming all-stack security clearance. Production bootstrap normalizes accepted DNS hostnames to lowercase. UI runtime API settings require a same-origin path and reject protocol-relative URLs.
+The local PostgreSQL 19 build switches to the Debian `setpriv` utility in both startup scripts and removes the vulnerable Go helper. It keeps the data layout, locale provider and UID/GID 999. A 19.0 to 19.0 update requires no major-version migration. The gateway build updates the signed Alpine packages while retaining the Traefik binary. These builds are local to the deployment host. Only the four application images are published to GHCR.
+
+Keep the exact inspected image IDs and retain the images for rollback. The `-local1` tags are mutable and a fresh build can select newer Alpine fixes. For scheduled cold backups, set the reviewed PostgreSQL image ID in [the operator policy](operator-lifecycle.md#cold-backup-prerequisites), review the new plan and retain the previous image and policy for older backups. Use `--no-build --pull never` on restarts to avoid replacing a reviewed image. See [the image audit](dependency-maintenance.md#scheduled-advisory-evidence) for remaining distribution advisories.
+
+Production bootstrap normalizes accepted DNS hostnames to lowercase. UI runtime API settings require a same-origin path and reject protocol-relative URLs.
 
 1. Read `CHANGELOG.md` for migrations, environment changes, and caveats.
 2. Back up Postgres, Redis persistence, artifacts, and deployment configuration. Complete the major-version migration above when upgrading an existing PostgreSQL 16 installation.
 3. Pull or check out the intended tag.
 4. Set `SHARE_SENTINEL_IMAGE_TAG` to the intended exact release tag.
-5. Run `docker compose config --quiet` and `docker compose pull`.
-6. Run `docker compose up -d` and watch the one-shot `bootstrap` service.
+5. Run `docker compose config --quiet`, `docker compose pull --ignore-buildable` and `docker compose build --pull --no-cache db gateway`. Review the resulting images.
+6. Run `docker compose up -d --no-build --pull never` and watch the one-shot `bootstrap` service.
 7. Confirm all long-running services are healthy, run the route smoke test, and verify a synthetic ingest.
 
 Alembic migrations are applied forward by bootstrap. Monitoring upgrade `0014` creates source, finding, occurrence, and item-history state while staging foreign keys for existing large tables; `0015` validates those constraints and creates query indexes concurrently outside a transaction. Audit migration `0016` adds nullable retained-attribution columns and the new-row trigger; `0017` creates its lookup indexes concurrently; restart-safe `0018` installs idempotent parent triggers and backfills live-parent legacy rows in committed ID-ordered batches of at most 5,000. Migration `0019` creates the small external-identity binding table and does not enable OIDC by itself. Migration `0020` builds concurrent indexes for every run-retention cascade/reference path and must complete before retention is applied on populated data. Migration `0021` adds nullable saved-investigation trust/version/encoded-size metadata without expanding legacy JSONB during DDL. Small uncompressed legacy definitions are admitted only through conservative database-size checks plus bounded application validation and are promoted when safely rewritten; compressed, large, or invalid legacy definitions remain visibly unavailable until an operator replaces or deletes them. Back up first, pause user/token/project rename and deletion until `0018` completes, and test the full chain against production-sized data. A legacy row receives its parent's label at upgrade time, not a historical label that may already have changed; an already orphaned parent cannot be reconstructed. If bootstrap is interrupted, resolve the underlying failure and rerun it—the concurrent-index and trigger steps are recovery-safe. Automated downgrade or zero-downtime multi-version compatibility is not promised in the current release line.

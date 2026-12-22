@@ -56,6 +56,7 @@ class BackupOptions(BaseModel):
     restore_redis_memory_mib: int = Field(default=512, ge=128, le=8192)
     copy_memory_mib: int = Field(default=512, ge=128, le=2048)
     validation_cpus: int = Field(default=2, ge=1, le=8)
+    postgres_image_id: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
     # This is an operator assertion about alternate ingress/collectors; a probe
     # cannot prove their absence. It is never inferred from elapsed time.
     external_writers_paused: bool = False
@@ -105,7 +106,10 @@ class SchedulePolicy(BaseModel):
         return self
 
     def public_dict(self) -> dict:
-        return json.loads(self.model_dump_json())
+        value = json.loads(self.model_dump_json())
+        if value.get("backup") is not None and value["backup"].get("postgres_image_id") is None:
+            value["backup"].pop("postgres_image_id", None)
+        return value
 
 
 class OperatorPolicy(BaseModel):
@@ -148,6 +152,10 @@ def approval_inputs(policy: SchedulePolicy) -> dict:
         if item is not None:
             value[name] = json.loads(item.model_dump_json())
     if "backup" in value:
+        # Preserve existing approvals byte-for-byte when no derived image is
+        # selected. The omission retains only the legacy exact official pin.
+        if value["backup"].get("postgres_image_id") is None:
+            value["backup"].pop("postgres_image_id", None)
         # These remain mandatory current assertions at execution, not evidence
         # that could establish a permanent external-writer/ingress freeze.
         value["backup"].pop("external_writers_paused")

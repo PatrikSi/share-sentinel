@@ -33,10 +33,13 @@ CURRENT_ENV=/absolute/protected/path/current.env
 BACKUP_DIR=/absolute/protected/path/upgrade-backup
 DEPLOYMENT_PROJECT=replace-with-existing-compose-project-name
 PG19_DATA_VOLUME="${DEPLOYMENT_PROJECT}_pgdata19"
-PG19_IMAGE=postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+docker build --pull --no-cache -t share-sentinel-postgres:19.0-local1 "$NEW_CHECKOUT/deploy/postgres"
+docker build --pull --no-cache -t share-sentinel-gateway:3.8.3-local1 "$NEW_CHECKOUT/deploy/gateway"
+PG19_IMAGE=$(docker image inspect --format '{{.Id}}' share-sentinel-postgres:19.0-local1)
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
+printf '%s\n' "$PG19_IMAGE" > "$BACKUP_DIR/postgres19-image-id.txt"
 
 old_compose() {
   docker compose --project-name "$DEPLOYMENT_PROJECT" --env-file "$CURRENT_ENV" \
@@ -64,7 +67,7 @@ git -C "$OLD_CHECKOUT" rev-parse HEAD > "$BACKUP_DIR/old-source-commit.txt"
 cp "$CURRENT_ENV" "$BACKUP_DIR/original.env"
 ```
 
-Stop if the server is not PostgreSQL 16, any expected named-volume lookup is empty, or the project/volume identities differ from the intended deployment. Adapt the procedure for bind mounts or a non-reference topology rather than guessing volume names. Pull and record the exact PostgreSQL 19 image digest used for the migration client and target before downtime.
+Stop if the server is not PostgreSQL 16, any expected named-volume lookup is empty, or the project/volume identities differ from the intended deployment. Adapt the procedure for bind mounts or a non-reference topology rather than guessing volume names. Review and retain the local PostgreSQL 19 image used for both the migration client and target. Keep the recorded ID with the backup and avoid rebuilding or retagging it during migration.
 
 ## 2. Quiesce writers and take one recovery point
 
@@ -155,7 +158,9 @@ new_compose() {
 }
 
 new_compose config --quiet
-new_compose up -d --no-deps --wait --wait-timeout 180 db
+test "$(docker image inspect --format '{{.Id}}' share-sentinel-postgres:19.0-local1)" = "$PG19_IMAGE"
+new_compose up --no-build --pull never -d --no-deps --wait --wait-timeout 180 db
+test "$(docker inspect --format '{{.Image}}' "$(new_compose ps -q db)")" = "$PG19_IMAGE"
 test "$(new_compose exec -T db psql -X -U share_sentinel -d share_sentinel \
   -Atc 'SHOW data_directory;')" = /var/lib/postgresql/19/docker
 test "$(new_compose exec -T db psql -X -U share_sentinel -d share_sentinel \
@@ -194,8 +199,8 @@ A logical restore rebuilds indexes using the target server. PostgreSQL 19 change
 Only after restore validation succeeds, run bootstrap and bring up the services without the gateway. Keep the external maintenance restriction active:
 
 ```bash
-new_compose up --no-deps --exit-code-from bootstrap bootstrap
-new_compose up -d --wait --wait-timeout 180 db redis api worker ui
+new_compose up --no-build --no-deps --exit-code-from bootstrap bootstrap
+new_compose up --no-build -d --wait --wait-timeout 180 db redis api worker ui
 ```
 
 If the selected release also upgrades Redis, apply its documented persistence/backup checks before admitting writers. Redis 8 can upgrade supported Redis 7.x datasets, but a rollback must restore the pre-upgrade Redis files; pointing Redis 7.4 at files already written by Redis 8 is not a recovery plan.
@@ -205,7 +210,7 @@ Before resuming external writers, verify service readiness, a retained project/r
 If the gateway is the only ingress, leave it stopped until operator-only access can be enforced. Start it for route/browser/ingest smoke checks only while the external maintenance restriction or operator allowlist remains effective:
 
 ```bash
-new_compose up -d --wait --wait-timeout 180 gateway
+new_compose up --no-build -d --wait --wait-timeout 180 gateway
 ```
 
 Run the deployment's route and ingest smoke commands with the correct configured Host, TLS, and synthetic account. Count checks alone do not prove application behavior or backup integrity. **Admit production writers only after all checks are accepted:** remove the maintenance restriction, then resume external integrations, collectors, and maintenance schedules. Record that cutover time; do not treat starting the gateway as approval to admit users.

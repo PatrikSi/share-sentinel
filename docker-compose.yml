@@ -19,7 +19,9 @@ x-stateful-runtime: &stateful-runtime
 services:
   gateway:
     <<: *restricted-runtime
-    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    image: share-sentinel-gateway:3.8.3-local1
+    build: ./deploy/gateway
+    pull_policy: build
     restart: unless-stopped
     environment:
       APP_HOST: ${APP_HOST:-localhost}
@@ -69,7 +71,9 @@ services:
 
   db:
     <<: *stateful-runtime
-    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    image: share-sentinel-postgres:19.0-local1
+    build: ./deploy/postgres
+    pull_policy: build
     restart: unless-stopped
     environment:
       PGDATA: /var/lib/postgresql/19/docker

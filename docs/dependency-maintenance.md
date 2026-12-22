@@ -60,8 +60,8 @@ included in CI cache keys. Cached wheels do not replace hash verification.
 
 The daily `dependency-audit.yml` workflow and manual dispatch audit every supported
 Python lock and the locked npm tree. The image job accepts only exact
-`sha-<40 lowercase hex>` application tags, pulls all four applications plus the
-three digest-pinned official service images, refreshes a private Trivy cache, and
+`sha-<40 lowercase hex>` application tags, pulls all four applications and pinned Redis,
+builds PostgreSQL and Traefik from the checked-out Dockerfiles, refreshes a private Trivy cache, and
 retains both full and policy-filtered JSON with artifact/config IDs and database
 dates. It starts no application stack and has package-read permission only.
 
@@ -83,17 +83,24 @@ filtered gate with the full inventory or replace pip-audit with Trivy: their
 advisory coverage differs. Preserve raw results and make explicit, owned,
 time-bounded mitigation/vendor decisions rather than suppressing whole packages.
 
-As observed on December 20, the patched official Redis 8.12.2 candidate had zero
-fixable HIGH/CRITICAL matches. Traefik 3.8.3 retained three HIGH package matches
-for the same BusyBox FTP-resume advisory; configured health checks use HTTP
-without resume. The refreshed official PostgreSQL 19.0 image retained 30 HIGH and
-one CRITICAL Go-version matches in startup helper `gosu`. Its process/user-switch
-code does not call the reported TLS/HTTP/XML parsers; this is bounded source
-triage, not a blanket scanner suppression or an independently executed
-`govulncheck` result. The scheduled job continues to fail these gates visibly.
-Refresh these observations before rollout. Keep PostgreSQL's distro, parent data
-mount, `PGDATA`, UID and socket conventions, and rehearse backups, migrations,
-collation/index checks and rollback before any intended-deployment update.
+On 2026-12-22, a fresh local scan of the previous service pins found 66 fixable
+package occurrences in PostgreSQL’s `gosu` helper and 12 in Traefik’s Alpine
+packages. The local service builds remove `gosu` and require BusyBox,
+`busybox-binsh` and `ssl_client` at 1.38.0-r13 or newer. The seven final local
+images had zero occurrences with a fixed version in that database. Unfiltered
+results still include distribution advisories, including
+[Debian’s libxml2 record for CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653)
+on PostgreSQL’s Debian 13 base. Keep tracking vendor updates. The gate does
+not establish exploitability or cover a separately built deployment.
+
+For an image refresh, review both Dockerfiles, the Compose local tags and
+the `PG_BASE_IMAGE` contract in `api/app/maintenance/backup.py`. Keep the
+PostgreSQL base label identical to the actual `FROM` pin. Re-run the
+[persistence rehearsal](dependency-failure-testing.md#pinned-service-persistence),
+storage refusal, restore, collation and rollback checks. Rebuild the gateway
+without a layer cache to include newer signed Alpine packages. The scheduled
+job exports each derived image by build ID and fails on build or scan failure.
+Record actual IDs and rescan the deployment builds separately.
 
 ## Password hash maintenance
 

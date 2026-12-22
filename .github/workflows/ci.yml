@@ -221,19 +221,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
-      postgres:
-        image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
-        env:
-          POSTGRES_DB: share_sentinel_test
-          POSTGRES_USER: share_sentinel
-          POSTGRES_PASSWORD: CiAuditDatabasePassword123
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U share_sentinel -d share_sentinel_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
       redis:
         image: redis:8.12.2@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a
         ports:
@@ -244,7 +231,6 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      NATIVE_CONTRACT_DATABASE_URL: postgresql+psycopg://share_sentinel:CiAuditDatabasePassword123@127.0.0.1:5432/share_sentinel_test
       NATIVE_CONTRACT_REDIS_URL: redis://127.0.0.1:6379/0
     steps:
       - name: Check out source
@@ -268,7 +254,7 @@ jobs:
           python -m pip install --require-hashes --no-build-isolation -r worker/requirements-dev-linux-py315.lock
           python -m pip install --require-hashes --no-build-isolation -r collector/requirements-dev-linux-py315.lock
       - name: Exercise all native API and cross-component contracts without skips
-        run: python scripts/run-native-contracts.py --output "${RUNNER_TEMP}/native-contracts.json"
+        run: ./scripts/run-native-contracts-ci.sh --output "${RUNNER_TEMP}/native-contracts.json"
       - name: Preserve sanitized native contract summary
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -321,11 +307,13 @@ jobs:
             | all(.environment.PGPASSWORD == "reserved:@/?#[]%value")
               and all(.environment.DATABASE_URL == "postgresql+psycopg://share_sentinel@db:5432/share_sentinel")
           ' "${RUNNER_TEMP}/compose-reserved-password.json" >/dev/null
-      - name: Build all application images from source
-        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile tools build
+      - name: Build all shipping images from source
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile tools build
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml pull redis
       - name: Verify application image contracts
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps api python -c 'from app.main import app; print(f"API configuration accepted for {app.version}")'
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm --no-deps --pull never api python -c 'from app.main import app; print(f"API configuration accepted for {app.version}")'
           ./scripts/check-postgres-storage.sh "$(docker compose -f docker-compose.yml config --format json | jq -er '.services.db.image')"
           docker run --rm --entrypoint sh share-sentinel-api:dev -c 'test "$(id -u)" = 10001 && touch /artifacts/write-check && rm /artifacts/write-check'
           docker run --rm --entrypoint sh share-sentinel-worker:dev -c 'test "$(id -u)" = 10001 && touch /artifacts/write-check && rm /artifacts/write-check'
@@ -336,18 +324,20 @@ jobs:
           docker run --rm -e VITE_API_BASE_URL=/runtime-api -e VITE_CSRF_COOKIE_NAME=runtime_csrf -e VITE_CSRF_HEADER_NAME=x-runtime-csrf --entrypoint sh share-sentinel-ui:dev -c 'test "$(id -u)" = 10001 && test "$(id -g)" = 10001 && /docker-entrypoint.d/40-runtime-config.sh && grep -q '\''apiBase:"/runtime-api"'\'' /usr/share/nginx/html/runtime-config.js'
           docker run --rm --entrypoint nginx share-sentinel-ui:dev -t
           ./scripts/check-ui-runtime-config.sh share-sentinel-ui:dev
-      - name: Scan application images
+      - name: Scan all shipping images
         run: |
           set -euo pipefail
-          for image in share-sentinel-api:dev share-sentinel-worker:dev share-sentinel-ui:dev share-sentinel-collector:dev; do
+          images=$(docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile tools config --images | sort -u)
+          test -n "$images"
+          while IFS= read -r image; do
             docker run --rm \
               -v /var/run/docker.sock:/var/run/docker.sock \
               -v share-sentinel-trivy-cache:/root/.cache \
               aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
               --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln "$image"
-          done
+          done <<<"$images"
       - name: Start development stack
-        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait --wait-timeout 120
+        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up --no-build --pull never -d --wait --wait-timeout 120
       - name: Verify routes and complete ingest lifecycle
         run: |
           ./scripts/check-ui-static-delivery.sh "$(docker compose -f docker-compose.yml -f docker-compose.dev.yml ps -q ui)" > "${RUNNER_TEMP}/ui-static-source.json"
@@ -374,7 +364,7 @@ jobs:
           GATEWAY_MAX_REQUEST_BODY_BYTES: "2048"
           GATEWAY_DEFAULT_MAX_REQUEST_BODY_BYTES: "1024"
           GATEWAY_UI_MAX_REQUEST_BODY_BYTES: "512"
-        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait --wait-timeout 120
+        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml up --no-build --pull never -d --wait --wait-timeout 120
       - name: Verify production security posture
         env:
           SHARE_SENTINEL_SMOKE_GATEWAY_MAX_BYTES: "2048"
@@ -552,32 +542,39 @@ jobs:
         run: ./bootstrap.sh --production sentinel.example.com --image-tag "candidate-sha-${GITHUB_SHA}" --output "${RUNNER_TEMP}/share-sentinel-published.env" >/dev/null
       - name: Pull and verify published image candidates
         run: |
-          docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" --profile tools pull
+          docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" --profile tools pull --ignore-buildable
           for component in api worker ui collector; do
             revision=$(docker image inspect \
               "ghcr.io/patriksi/share-sentinel-${component}:candidate-sha-${GITHUB_SHA}" \
               --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')
             test "$revision" = "$GITHUB_SHA"
           done
+      - name: Build and verify local infrastructure images
+        run: |
+          ./scripts/check-compose-hardening.sh --env-file "${RUNNER_TEMP}/share-sentinel-published.env"
+          docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" build db gateway
+          ./scripts/check-postgres-storage.sh "$(docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" config --format json | jq -er '.services.db.image')"
       - name: Verify published collector contract
         run: |
           image="ghcr.io/patriksi/share-sentinel-collector:candidate-sha-${GITHUB_SHA}"
           docker run --rm --entrypoint sh "$image" -c 'test "$(id -u)" = 10001 && touch /data/write-check && rm /data/write-check'
           docker run --rm "$image" --help >/dev/null
           docker run --rm "$image" sharepoint --help >/dev/null
-      - name: Scan published image candidates
+      - name: Scan published candidates and local infrastructure
         run: |
           set -euo pipefail
-          for component in api worker ui collector; do
+          images=$(docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" --profile tools config --images | sort -u)
+          test -n "$images"
+          while IFS= read -r image; do
             docker run --rm \
               -v /var/run/docker.sock:/var/run/docker.sock \
               -v share-sentinel-trivy-cache:/root/.cache \
               aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
               --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --scanners vuln \
-              "ghcr.io/patriksi/share-sentinel-${component}:candidate-sha-${GITHUB_SHA}"
-          done
+              "$image"
+          done <<<"$images"
       - name: Start production stack from published images
-        run: docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" up -d --wait --wait-timeout 180
+        run: docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" up --no-build --pull never -d --wait --wait-timeout 180
       - name: Verify published production stack
         run: |
           ./scripts/check-ui-static-delivery.sh "$(docker compose --env-file "${RUNNER_TEMP}/share-sentinel-published.env" ps -q ui)" > "${RUNNER_TEMP}/ui-static-published.json"

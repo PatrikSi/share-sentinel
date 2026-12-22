@@ -399,9 +399,150 @@ def test_backup_failure_after_stops_preserves_recovery_state_without_restart(tmp
 
 
 def test_approved_backup_database_images_track_compose_pins():
-    compose = (Path(__file__).parents[2] / "docker-compose.yml").read_text()
-    assert backup.PG_IMAGE in compose
+    root = Path(__file__).parents[2]
+    compose = (root / "docker-compose.yml").read_text()
+    postgres = (root / "deploy/postgres/Dockerfile").read_text()
+    assert "share-sentinel-postgres:19.0-local1" in compose
+    assert f"FROM {backup.PG_BASE_IMAGE}" in postgres.splitlines()
+    assert f'LABEL {backup.PG_BASE_LABEL}="{backup.PG_BASE_IMAGE}"' in postgres.splitlines()
     assert backup.REDIS_IMAGE in compose
+
+
+def backup_policy(**options):
+    return policy(
+        operation="backup",
+        retention=None,
+        backup={
+            "compose_project": "synthetic",
+            "compose_file": "/unused",
+            "env_file": "/unused",
+            "backup_root": "/unused",
+            "maintenance_base_url": "http://localhost",
+            "expected_host": "test.example",
+            **options,
+        },
+    )
+
+
+@pytest.mark.parametrize("image", ["share-sentinel-postgres:19.0-local1", "sha256:abc", "a" * 64, "sha256:" + "A" * 64])
+def test_backup_policy_rejects_nonexact_postgres_images(image):
+    with pytest.raises(ValidationError):
+        backup_policy(postgres_image_id=image)
+
+
+def test_absent_postgres_image_keeps_legacy_scope_and_public_policy():
+    value = backup_policy()
+    legacy = json.loads(value.backup.model_dump_json())
+    legacy.pop("postgres_image_id")
+    expected = deepcopy(legacy)
+    for key in ["external_writers_paused", "ingress_maintenance_confirmed", "validate_resumed_ingestion"]:
+        expected.pop(key)
+    assert approval_inputs(value) == {"operation": "backup", "storage_path": "/artifacts", "backup": expected}
+    assert value.public_dict()["backup"] == legacy
+    changed = backup_policy(postgres_image_id="sha256:" + "a" * 64)
+    assert approval_inputs(changed) != approval_inputs(value)
+    assert backup._postgres_binding(value.backup) == {"postgres_image": backup.PG_IMAGE}
+
+
+@pytest.mark.parametrize("wrong", [None, "id", "base", "missing_label"])
+def test_local_postgres_requires_operator_exact_id_and_matching_base_label(monkeypatch, wrong):
+    identifier = "sha256:" + "a" * 64
+    value = backup_policy(postgres_image_id=identifier)
+    calls = []
+
+    def inspect(kind, reference):
+        calls.append((kind, reference))
+        return {
+            "Id": "sha256:" + "b" * 64 if wrong == "id" else identifier,
+            "Config": {
+                "Labels": {}
+                if wrong == "missing_label"
+                else {backup.PG_BASE_LABEL: backup.PG_IMAGE if wrong == "base" else backup.PG_BASE_IMAGE}
+            },
+        }
+
+    monkeypatch.setattr(backup, "_inspect", inspect)
+    if wrong:
+        with pytest.raises(MaintenanceError, match="DATABASE_IMAGE_NOT_APPROVED"):
+            backup._checked_postgres_image(value.backup)
+    else:
+        assert backup._checked_postgres_image(value.backup) == identifier
+    assert calls == [("image", identifier)]
+
+
+@pytest.mark.parametrize("wrong", [None, "postgres_image", "postgres_image_id", "postgres_base_image"])
+def test_local_postgres_manifest_binds_id_base_and_policy(wrong):
+    value = backup_policy(postgres_image_id="sha256:" + "a" * 64)
+    manifest = backup._postgres_binding(value.backup)
+    if wrong:
+        manifest[wrong] = "sha256:" + "b" * 64
+        with pytest.raises(MaintenanceError, match="MANIFEST_CONTRACT_MISMATCH"):
+            backup._check_postgres_manifest(value.backup, manifest)
+    else:
+        backup._check_postgres_manifest(value.backup, manifest)
+    with pytest.raises(MaintenanceError, match="MANIFEST_CONTRACT_MISMATCH"):
+        backup._check_postgres_manifest(backup_policy().backup, manifest)
+
+
+@pytest.mark.parametrize("local", [False, True])
+def test_restore_legacy_and_local_postgres_use_verified_id_without_pull(tmp_path, monkeypatch, local):
+    tmp_path.chmod(0o700)
+    identifier = "sha256:" + "a" * 64
+    options = {"backup_root": str(tmp_path), **({"postgres_image_id": identifier} if local else {})}
+    value = backup_policy(**options)
+    backup_id = uuid.uuid4()
+    folder = tmp_path / str(backup_id)
+    folder.mkdir(mode=0o700)
+    (folder / "configuration").mkdir(mode=0o700)
+    names = [
+        "database.dump",
+        "artifacts.json",
+        "redis.json",
+        "configuration/compose.yml",
+        "configuration/deployment.env",
+    ]
+    for name in names:
+        (folder / name).write_bytes(b"{}")
+    manifest = {
+        "version": 1,
+        "backup_id": str(backup_id),
+        **backup._postgres_binding(value.backup),
+        "redis_image": backup.REDIS_IMAGE,
+        "database": {"user": "review", "database": "review"},
+        "files": {name: {"sha256": backup_io.digest(folder / name)[0], "size": 2} for name in names},
+    }
+    (folder / "manifest.json").write_bytes(canonical(manifest))
+    raw = value.public_dict()
+    raw.update(
+        operation="restore_validate",
+        backup_id=str(backup_id),
+        backup_manifest_sha256=backup_io.digest(folder / "manifest.json")[0],
+    )
+    value = SchedulePolicy.model_validate_json(canonical(raw))
+    inspected, started = [], []
+
+    def inspect(kind, reference):
+        inspected.append((kind, reference))
+        return {"Id": identifier, "Config": {"Labels": {backup.PG_BASE_LABEL: backup.PG_BASE_IMAGE}}}
+
+    def command(arguments, **kwargs):
+        if arguments[:2] == ["network", "create"]:
+            return b"owned-network"
+        if arguments[:2] == ["volume", "create"]:
+            return b"owned-volume"
+        started.append(arguments)
+        raise MaintenanceError("SYNTHETIC_BEFORE_CONTAINER_START")
+
+    monkeypatch.setattr(backup, "_inspect", inspect)
+    monkeypatch.setattr(backup, "docker", command)
+    monkeypatch.setattr(backup.backup_io, "validate", lambda *args, **kwargs: 0)
+    monkeypatch.setattr(backup, "_copy_volume", lambda *args: None)
+    monkeypatch.setattr(backup, "cleanup_validation", lambda *args: None)
+    with pytest.raises(MaintenanceError, match="SYNTHETIC_BEFORE_CONTAINER_START"):
+        backup.restore_validate(value, uuid.uuid4())
+    assert inspected == [("image", identifier if local else backup.PG_IMAGE)]
+    assert len(started) == 1 and started[0][-1] == identifier
+    assert started[0][started[0].index("--pull") + 1] == "never"
 
 
 def test_redis_queue_state_preserves_pel_but_ignores_elapsed_metrics(monkeypatch):
