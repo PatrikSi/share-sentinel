@@ -8,6 +8,6 @@ pydantic-settings==2.16.4
 PyJWT[crypto]==2.15.1
 passlib[argon2]==1.9.6
 python-multipart==0.0.37
-redis==5.3.1
+redis==8.2.1
 email-validator==2.4.0
 cryptography==51.0.1
